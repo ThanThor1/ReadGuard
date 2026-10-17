@@ -1,0 +1,267 @@
+"""Vong kiem B1 -> B9 (muc 10).
+
+Thu tu bat buoc: B5 va B6 xong TRUOC B7. Neu chuong trinh dung giua chung, bao cao chi bi giu
+thua, khong bao gio doc snapshot sai chua ghim.
+"""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from contractgate.core import decide
+from contractgate.core.drift import detect, detect_structural
+from contractgate.core.model import DRIFT_TYPE_VI, Contract, DriftLabel, Pin, Report
+from contractgate.core.ports import LakehouseAdapter, StateStore
+from contractgate.core.profile import learn_profiles
+
+TABLE = "raw.orders"
+
+# Mot khoa cho moi thao tac doi so sach (vong kiem, Sua/Bo cua nguoi duyet): nguoi duyet ghi
+# fix_snapshot xong roi vong kiem moi duoc xet snapshot sua (B8).
+GATE_LOCK = threading.RLock()
+
+
+@dataclass
+class SnapshotResult:
+    snapshot_id: int
+    seq: int
+    status: str  # 'clean' | 'drift' | 'thieu_du_lieu'
+    rows_changed: int
+    labels: list[DriftLabel] = field(default_factory=list)
+    incident_ids: list[int] = field(default_factory=list)
+    released: list[int] = field(default_factory=list)
+
+
+@dataclass
+class CheckResult:
+    processed: list[SnapshotResult] = field(default_factory=list)
+    message: str = ""
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+class Gate:
+    def __init__(
+        self,
+        adapter: LakehouseAdapter,
+        state: StateStore,
+        contract: Contract,
+        table: str = TABLE,
+        publisher: Callable[[], None] | None = None,
+    ) -> None:
+        self.adapter = adapter
+        self.state = state
+        self.contract = contract
+        self.table = table
+        self.publisher = publisher
+
+    # ---- khoi tao (lenh reset) ---------------------------------------------------------------
+    def initialize(self, reports: list[Report]) -> int:
+        """Hoc profile tu cac lo binh thuong da nap va dat moc bang snapshot moi nhat."""
+        with GATE_LOCK:
+            snaps = self.adapter.list_snapshots(self.table)
+            if not snaps:
+                raise RuntimeError(f"Bảng {self.table} chưa có snapshot nào")
+            latest = snaps[-1].id
+            for r in reports:
+                self.state.upsert_report(r)
+            rows = self.adapter.changed_rows(self.table, None, latest)
+            for p in learn_profiles(rows, self.contract).values():
+                self.state.save_profile(p)
+            for i, s in enumerate(snaps):
+                self.state.record_snapshot(
+                    self.table, s.id, i, "clean", 0, "lô khởi tạo (học profile)"
+                )
+            self.state.set_checked_snapshot(self.table, latest)
+            self.state.log_event(
+                "INIT", f"Học profile từ {len(rows)} đơn; mốc đã kiểm = snapshot {latest}"
+            )
+            return latest
+
+    # ---- vong kiem ---------------------------------------------------------------------------
+    def check_once(self) -> CheckResult:
+        with GATE_LOCK:
+            res = self._check_once()
+            if self.publisher is not None:
+                self.publisher()
+            return res
+
+    def pending_snapshots(self) -> list[tuple[int, int, int | None]]:
+        """(seq, snapshot_id, parent_id) cua cac snapshot nam SAU moc da kiem trong chuoi cha -> con."""
+        snaps = self.adapter.list_snapshots(self.table)
+        checked = self.state.get_checked_snapshot(self.table)
+        ids = [s.id for s in snaps]
+        if checked not in ids:
+            return []
+        i = ids.index(checked)
+        return [(j, snaps[j].id, snaps[j - 1].id) for j in range(i + 1, len(snaps))]
+
+    def _check_once(self) -> CheckResult:
+        st, ad, t = self.state, self.adapter, self.table
+        # B1 - snapshot nam SAU moc da kiem, theo chuoi cha -> con (khong so sanh snapshot_id).
+        snaps = ad.list_snapshots(t)
+        checked = st.get_checked_snapshot(t)
+        ids = [s.id for s in snaps]
+        if checked is None or checked not in ids:
+            msg = (
+                "Chưa khởi tạo mốc đã kiểm (chạy Reset)"
+                if checked is None
+                else f"Mốc đã kiểm {checked} không còn trong chuỗi snapshot của {t}"
+            )
+            st.log_event("B1", msg)
+            return CheckResult(message=msg)
+        start = ids.index(checked) + 1
+        new = snaps[start:]
+        if not new:
+            st.log_event("B1", "Không có snapshot mới")
+            return CheckResult(message="Không có snapshot mới")
+        st.log_event(
+            "B1", f"{len(new)} snapshot mới sau mốc {checked}: {', '.join(str(s.id) for s in new)}"
+        )
+
+        result = CheckResult()
+        reports = st.list_reports()
+        for offset, s in enumerate(new):
+            seq = start + offset
+            prev = ids[seq - 1]
+            result.processed.append(self._check_snapshot(s.id, prev, seq, reports))
+        result.message = f"Đã kiểm {len(new)} snapshot"
+        return result
+
+    def _check_snapshot(
+        self, sid: int, prev: int, seq: int, reports: list[Report]
+    ) -> SnapshotResult:
+        st, ad, t = self.state, self.adapter, self.table
+        # B2 - dong thay doi (anh sau) giua prev(S) va S; so danh sach cot de bat drift cau truc.
+        rows = ad.changed_rows(t, prev, sid)
+        structural = detect_structural(ad.table_columns(t, prev), ad.table_columns(t, sid))
+        st.log_event("B2", f"Snapshot {sid}: {len(rows)} dòng mới/bị đổi so với {prev}")
+
+        # B3 - gan nhan drift.
+        det = detect(rows, st.get_profiles(), self.contract)
+        labels = ([structural] if structural else []) + det.labels
+        res = SnapshotResult(sid, seq, "drift" if labels else "clean", len(rows), labels)
+        if not labels:
+            note = det.note or "sạch"
+            if det.insufficient:
+                res.status = "thieu_du_lieu"
+            st.log_event("B3", f"Snapshot {sid}: không có drift ({note}) → nhảy tới B7")
+        else:
+            desc = "; ".join(
+                f"{DRIFT_TYPE_VI[lb.drift_type]} trên {lb.column or 'cả bảng'}"
+                + (f" (k={lb.k:g})" if lb.k else "")
+                for lb in labels
+            )
+            st.log_event("B3", f"Snapshot {sid}: {desc}")
+
+            # B4 - ket luan cho moi bao cao bang phan tich SQL (khong chay lai bao cao).
+            decisions = decide.decide(labels, reports, t)
+            for d in decisions:
+                summary = ", ".join(f"{v.report_id}={v.verdict.vi}" for v in d.verdicts)
+                st.log_event("B4", f"{DRIFT_TYPE_VI[d.group.drift_type]}: {summary}")
+
+            # B5 - ghi ho so (unit_change cung k da gop thanh mot nhom) va ket luan.
+            by_id = {r.report_id: r for r in reports}
+            checked = st.get_checked_snapshot(t)
+            for d in decisions:
+                inc = decide.make_incident(d, t, sid, prev, _now())
+                iid = st.add_incident(inc)
+                res.incident_ids.append(iid)
+                for v in d.verdicts:
+                    st.add_verdict(iid, v)
+                st.log_event(
+                    "B5",
+                    f"Hồ sơ #{iid} ({DRIFT_TYPE_VI[d.group.drift_type]}, mức {'Khẩn' if d.priority == 'khan' else 'Thấp'}),"
+                    f" ảnh hưởng: {', '.join(d.affected) or 'không báo cáo nào'}",
+                )
+                # B6 - ghim cac bao cao bi anh huong theo chinh sach chu bao cao.
+                for rid in d.affected:
+                    old = st.get_pin(rid)
+                    pin = decide.next_pin(old, by_id[rid], iid, checked)
+                    st.set_pin(pin)
+                    if pin.state == "hold" and pin.snapshot_id is not None:
+                        self._protect(pin.snapshot_id)
+                    kept = " (giữ snapshot cũ)" if old is not None else ""
+                    st.log_event(
+                        "B6",
+                        f"{rid}: {'Tạm giữ tại snapshot ' + str(pin.snapshot_id) if pin.state == 'hold' else 'Cảnh báo'}{kept}",
+                    )
+
+        # B7 - dong dau DA KIEM. Chi den day khi B5, B6 da xong.
+        st.set_checked_snapshot(t, sid)
+        st.record_snapshot(
+            t,
+            sid,
+            seq,
+            res.status,
+            len(rows),
+            det.note if not labels else f"{len(labels)} nhãn drift",
+        )
+        st.log_event("B7", f"Mốc đã kiểm = {sid}")
+
+        # B8 - go ghim cho ho so da sua/da bo co fix_snapshot = S, khi S sach.
+        if res.status != "drift":
+            for inc in st.list_incidents():
+                if inc.status in ("da_sua", "da_bo") and inc.fix_snapshot == sid:
+                    self.release_incident(inc.incident_id, f"snapshot sửa {sid} đã kiểm là sạch")
+                    res.released.append(inc.incident_id)
+        if not res.released:
+            st.log_event("B8", "Không có ghim nào cần gỡ")
+        return res
+
+    # ---- go ghim -----------------------------------------------------------------------------
+    def release_incident(self, incident_id: int, reason: str) -> list[str]:
+        """Xoa incident_id khoi moi ghim; ghim rong thi xoa dong ghim (B8, va Chap nhan)."""
+        st = self.state
+        freed: list[str] = []
+        for pin in st.list_pins():
+            if incident_id not in pin.incident_ids:
+                continue
+            nxt = decide.release(pin, incident_id)
+            if nxt is None:
+                st.delete_pin(pin.report_id)
+                freed.append(pin.report_id)
+                if pin.snapshot_id is not None:
+                    self._unprotect_if_unused(pin.snapshot_id)
+                st.log_event("B8", f"{pin.report_id}: gỡ ghim (hồ sơ #{incident_id}, {reason})")
+            else:
+                st.set_pin(nxt)
+                st.log_event(
+                    "B8",
+                    f"{pin.report_id}: bỏ hồ sơ #{incident_id} khỏi ghim, vẫn còn {nxt.incident_ids}",
+                )
+        return freed
+
+    def _protect(self, snapshot_id: int) -> None:
+        fn = getattr(self.adapter, "protect_snapshot", None)
+        if fn is not None:
+            try:
+                fn(self.table, snapshot_id)
+            except Exception as e:  # noqa: BLE001 - bao ve la phong ho, khong chan vong kiem
+                self.state.log_event("B6", f"Không gắn được tag bảo vệ snapshot {snapshot_id}: {e}")
+
+    def _unprotect_if_unused(self, snapshot_id: int) -> None:
+        if any(p.snapshot_id == snapshot_id for p in self.state.list_pins()):
+            return
+        fn = getattr(self.adapter, "release_snapshot", None)
+        if fn is not None:
+            try:
+                fn(self.table, snapshot_id)
+            except Exception as e:  # noqa: BLE001
+                self.state.log_event("B8", f"Không gỡ được tag bảo vệ snapshot {snapshot_id}: {e}")
+
+    # ---- tien ich cho giao dien --------------------------------------------------------------
+    def missing_batches(self, pin: Pin | None) -> int:
+        """So snapshot da kiem nam sau snapshot dang ghim ('so lo bi thieu')."""
+        if pin is None or pin.snapshot_id is None:
+            return 0
+        seen = {r["snapshot_id"]: r["seq"] for r in self.state.list_snapshots_seen(self.table)}
+        checked = self.state.get_checked_snapshot(self.table)
+        if pin.snapshot_id not in seen or checked not in seen:
+            return 0
+        return seen[checked] - seen[pin.snapshot_id]

@@ -1,0 +1,74 @@
+"""Lap rap he thong that: adapter Iceberg/Trino + so sach SQLite + vong kiem (+ xuat bao cao)."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+from contractgate.adapters import pipeline_ctl
+from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
+from contractgate.adapters.sqlite_state import SqliteState
+from contractgate.core.model import load_contract, load_reports
+from contractgate.gate import GATE_LOCK, TABLE, Gate
+
+ROOT = Path(__file__).resolve().parents[2]
+STATE_PATH = Path(os.environ.get("CG_STATE", ROOT / "data" / "cg_state.sqlite"))
+CONTRACT_PATH = ROOT / "config" / "contract_orders.yaml"
+REPORTS_PATH = ROOT / "config" / "reports.yaml"
+INIT_BATCHES = 5
+
+
+class Service:
+    def __init__(
+        self, state_path: str | Path = STATE_PATH, adapter: IcebergTrinoAdapter | None = None
+    ):
+        self.adapter = adapter or IcebergTrinoAdapter()
+        self.state = SqliteState(state_path)
+        self.contract = load_contract(CONTRACT_PATH)
+        self.reports = load_reports(REPORTS_PATH)
+        self.table = TABLE
+        self.publisher = None
+        self.gate = Gate(self.adapter, self.state, self.contract, TABLE, publisher=self._publish)
+
+    def _publish(self) -> None:
+        if self.publisher is not None:
+            self.publisher()
+
+    # ---- pipeline ----------------------------------------------------------------------------
+    def snapshot_ids(self) -> list[int]:
+        return [s.id for s in self.adapter.list_snapshots(self.table)]
+
+    def wait_new_snapshot(self, before: list[int], timeout: float = 30, must_contain=None) -> int:
+        """Cho CDC tao snapshot moi (sau `before`). must_contain: ham kiem tra snapshot moi."""
+        end = time.time() + timeout
+        while time.time() < end:
+            ids = self.snapshot_ids()
+            fresh = [i for i in ids if i not in before]
+            if fresh and (must_contain is None or must_contain(fresh[-1])):
+                return fresh[-1]
+            time.sleep(0.5)
+        raise TimeoutError(f"Hết {timeout:.0f} giây mà CDC chưa tạo snapshot mới cho {self.table}")
+
+    def send_batch(self, scenario: str, wait: bool = True) -> dict:
+        before = self.snapshot_ids()
+        info = pipeline_ctl.send_batch(scenario)
+        if wait:
+            info["snapshot_id"] = self.wait_new_snapshot(before)
+        return info
+
+    # ---- reset -------------------------------------------------------------------------------
+    def reset(self, n_batches: int = INIT_BATCHES) -> int:
+        """Xoa Postgres, truth, bang Iceberg, so sach; gui 5 lo normal; hoc profile; dat moc; B9."""
+        with GATE_LOCK:
+            auto = self.state.get_auto_check(self.table)
+            pipeline_ctl.reset_pipeline()
+            self.adapter.drop_report_tables()
+            self.state.reset()
+            self.state.set_auto_check(self.table, auto)
+            self.state.log_event("RESET", "Đã xóa dữ liệu nguồn, truth, bảng Iceberg và sổ sách")
+            for _ in range(n_batches):
+                self.send_batch("normal")
+            latest = self.gate.initialize(self.reports)
+            self._publish()
+            return latest
