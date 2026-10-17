@@ -16,7 +16,9 @@ with psycopg.connect(PG, autocommit=True) as c:
         """CREATE TABLE orders (order_id BIGINT PRIMARY KEY, created_at TIMESTAMP, price DOUBLE PRECISION,
            discount DOUBLE PRECISION, status VARCHAR, customer_email VARCHAR)"""
     )
-    c.execute("SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name='spike_slot'")
+    c.execute(
+        "SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name='spike_slot'"
+    )
 
 events = []
 
@@ -59,7 +61,9 @@ time.sleep(12)  # cho connector khoi dong, tao slot
 
 with psycopg.connect(PG) as c:  # mot giao dich
     for i in range(1, 4):
-        c.execute("INSERT INTO orders VALUES (%s, now(), %s, 1, 'PAID', %s)", (i, 100.0 * i, f"u{i}@x.vn"))
+        c.execute(
+            "INSERT INTO orders VALUES (%s, now(), %s, 1, 'PAID', %s)", (i, 100.0 * i, f"u{i}@x.vn")
+        )
 with psycopg.connect(PG, autocommit=True) as c:
     c.execute("UPDATE orders SET price = 999 WHERE order_id = 2")
     c.execute("DELETE FROM orders WHERE order_id = 3")

@@ -16,5 +16,8 @@ props = q(cur, 'SELECT key, value FROM iceberg.raw."spike_orders$properties"')
 print(props)
 fv = [v for k, v in props if k == "format-version"]
 print(q(cur, "SHOW CREATE TABLE iceberg.raw.spike_orders")[0][0])
-assert fv == ["2"] or "format_version = 2" in q(cur, "SHOW CREATE TABLE iceberg.raw.spike_orders")[0][0]
+assert (
+    fv == ["2"]
+    or "format_version = 2" in q(cur, "SHOW CREATE TABLE iceberg.raw.spike_orders")[0][0]
+)
 print("OK: bang Iceberg v2 da tao")

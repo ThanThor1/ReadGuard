@@ -7,7 +7,10 @@ T = "iceberg.raw.spike_orders"
 
 
 def snaps():
-    return q(cur, f'SELECT snapshot_id, parent_id, operation, summary FROM {T.replace("spike_orders", chr(34) + "spike_orders$snapshots" + chr(34))} ORDER BY committed_at')
+    return q(
+        cur,
+        f"SELECT snapshot_id, parent_id, operation, summary FROM {T.replace('spike_orders', chr(34) + 'spike_orders$snapshots' + chr(34))} ORDER BY committed_at",
+    )
 
 
 before = len(snaps())

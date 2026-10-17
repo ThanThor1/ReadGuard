@@ -13,6 +13,6 @@ def q(cur, sql: str):
     cur.execute(sql)
     try:
         rows = cur.fetchall()
-    except Exception:  # cau lenh khong tra dong
+    except trino.exceptions.TrinoQueryError:  # cau lenh khong tra dong
         rows = []
     return rows

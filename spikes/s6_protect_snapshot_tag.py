@@ -1,8 +1,7 @@
 """Spike 6: tag Iceberg (tao bang PyIceberg) giu snapshot dang ghim khi Trino expire_snapshots."""
 
-from pyiceberg.catalog import load_catalog
-
 from _common import q, trino_cur
+from pyiceberg.catalog import load_catalog
 
 cat = load_catalog(
     "rest",
@@ -18,12 +17,12 @@ cat = load_catalog(
 )
 cur = trino_cur()
 T = "iceberg.raw.spike_orders"
-snaps = q(cur, f'SELECT snapshot_id FROM iceberg.raw."spike_orders$snapshots" ORDER BY committed_at')
+snaps = q(cur, 'SELECT snapshot_id FROM iceberg.raw."spike_orders$snapshots" ORDER BY committed_at')
 pinned, unpinned = snaps[2][0], snaps[3][0]
 
 tbl = cat.load_table("raw.spike_orders")
 tbl.manage_snapshots().create_tag(snapshot_id=pinned, tag_name=f"cg_pin_{pinned}").commit()
-print(q(cur, f'SELECT name, type, snapshot_id FROM iceberg.raw."spike_orders$refs"'))
+print(q(cur, 'SELECT name, type, snapshot_id FROM iceberg.raw."spike_orders$refs"'))
 
 q(cur, f"ALTER TABLE {T} EXECUTE expire_snapshots(retention_threshold => '0s')")
 left = {r[0] for r in q(cur, 'SELECT snapshot_id FROM iceberg.raw."spike_orders$snapshots"')}

@@ -1,0 +1,7 @@
+# Bao cao SQL (dialect Trino). SQL nam trong reports/<report_id>.sql.
+reports:
+  - {report_id: doanh_thu_ngay,      name: "Doanh thu theo ngày",                  sql_file: reports/doanh_thu_ngay.sql,      policy: hold, owner: "Phòng Tài chính"}
+  - {report_id: so_don_ngay,         name: "Số đơn theo ngày",                     sql_file: reports/so_don_ngay.sql,         policy: warn, owner: "Phòng Vận hành"}
+  - {report_id: don_gia_tri_cao,     name: "Đơn giá trị cao",                      sql_file: reports/don_gia_tri_cao.sql,     policy: warn, owner: "Phòng Kinh doanh"}
+  - {report_id: ti_le_khuyen_mai,    name: "Tỉ lệ khuyến mãi trung bình mỗi đơn",  sql_file: reports/ti_le_khuyen_mai.sql,    policy: hold, owner: "Phòng Marketing"}
+  - {report_id: don_theo_trang_thai, name: "Đơn theo trạng thái",                  sql_file: reports/don_theo_trang_thai.sql, policy: warn, owner: "Phòng Vận hành"}

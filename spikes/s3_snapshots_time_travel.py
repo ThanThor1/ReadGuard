@@ -3,7 +3,10 @@
 from _common import q, trino_cur
 
 cur = trino_cur()
-snaps = q(cur, 'SELECT snapshot_id, parent_id, committed_at, operation FROM iceberg.raw."spike_orders$snapshots"')
+snaps = q(
+    cur,
+    'SELECT snapshot_id, parent_id, committed_at, operation FROM iceberg.raw."spike_orders$snapshots"',
+)
 for s in snaps:
     print(s)
 # Sap theo chuoi cha -> con (khong so sanh snapshot_id).
@@ -21,8 +24,8 @@ for sid in chain[-3:]:
     print(sid, q(cur, wrapped))
 # SQL bao cao co CTE rieng: CTE ngoai bi CTE trong che? Thu dang long nhau.
 nested = (
-    "WITH orders AS (SELECT * FROM iceberg.raw.spike_orders FOR VERSION AS OF %d)\n"
-    "SELECT * FROM (WITH x AS (SELECT price FROM orders) SELECT MAX(price) m FROM x)" % chain[1]
+    f"WITH orders AS (SELECT * FROM iceberg.raw.spike_orders FOR VERSION AS OF {chain[1]})\n"
+    "SELECT * FROM (WITH x AS (SELECT price FROM orders) SELECT MAX(price) m FROM x)"
 )
 print("long nhau:", q(cur, nested))
 print("OK")

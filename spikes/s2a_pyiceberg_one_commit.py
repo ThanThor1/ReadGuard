@@ -3,10 +3,9 @@
 import datetime as dt
 
 import pyarrow as pa
+from _common import q, trino_cur
 from pyiceberg.catalog import load_catalog
 from pyiceberg.expressions import In
-
-from _common import q, trino_cur
 
 cat = load_catalog(
     "rest",
@@ -42,7 +41,9 @@ print("append: them", snap_count() - n0, "snapshot")
 
 # Lo 2: INSERT 6, UPDATE 2, DELETE 3 trong mot transaction
 n0 = snap_count()
-up = batch([(2, now, 999.0, 1.0, "SHIPPED", "u2@x.vn", now), (6, now, 106.0, 0.0, "PAID", None, now)])
+up = batch(
+    [(2, now, 999.0, 1.0, "SHIPPED", "u2@x.vn", now), (6, now, 106.0, 0.0, "PAID", None, now)]
+)
 with tbl.transaction() as tx:
     tx.delete(In("order_id", [2, 3, 6]))  # xoa ban cu cua dong UPDATE va dong DELETE
     tx.append(up)
@@ -52,9 +53,19 @@ print("delete+append trong 1 transaction: them", added, "snapshot", ops)
 
 # Thu upsert co san
 n0 = snap_count()
-tbl.upsert(batch([(4, now, 444.0, 4.0, "PAID", "u4@x.vn", now), (7, now, 107.0, 0.0, "PAID", "u7@x.vn", now)]), join_cols=["order_id"])
+tbl.upsert(
+    batch(
+        [(4, now, 444.0, 4.0, "PAID", "u4@x.vn", now), (7, now, 107.0, 0.0, "PAID", "u7@x.vn", now)]
+    ),
+    join_cols=["order_id"],
+)
 print("upsert: them", snap_count() - n0, "snapshot")
 
 cur = trino_cur()
 print(q(cur, "SELECT order_id, price, status FROM iceberg.raw.spike_orders ORDER BY 1"))
-print(q(cur, 'SELECT snapshot_id, parent_id, operation FROM iceberg.raw."spike_orders$snapshots" ORDER BY committed_at'))
+print(
+    q(
+        cur,
+        'SELECT snapshot_id, parent_id, operation FROM iceberg.raw."spike_orders$snapshots" ORDER BY committed_at',
+    )
+)

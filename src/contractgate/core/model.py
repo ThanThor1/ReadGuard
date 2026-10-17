@@ -1,0 +1,206 @@
+"""Kieu du lieu cua loi ContractGate.
+
+Chi dung thu vien chuan va pyyaml. Moi chuoi hien thi cho nguoi dung viet tieng Viet.
+"""
+
+from __future__ import annotations
+
+import enum
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+class DriftType(str, enum.Enum):
+    UNIT_CHANGE = "unit_change"
+    NEW_VALUE = "new_value"
+    NULL_SPIKE = "null_spike"
+    STRUCTURAL = "structural"
+
+
+DRIFT_TYPE_VI = {
+    DriftType.UNIT_CHANGE: "Đổi đơn vị",
+    DriftType.NEW_VALUE: "Giá trị mới",
+    DriftType.NULL_SPIKE: "Null tăng vọt",
+    DriftType.STRUCTURAL: "Thay đổi cấu trúc",
+}
+
+
+class Verdict(str, enum.Enum):
+    SAI = "sai"
+    KHONG_CHAC = "khong_chac"
+    KHONG_SAI = "khong_sai"
+
+    @property
+    def severity(self) -> int:
+        # Thu tu gop nhan: Sai > Khong chac > Khong sai (muc 8.2).
+        return {Verdict.KHONG_SAI: 0, Verdict.KHONG_CHAC: 1, Verdict.SAI: 2}[self]
+
+    @property
+    def vi(self) -> str:
+        return {
+            Verdict.SAI: "SAI",
+            Verdict.KHONG_CHAC: "KHÔNG CHẮC",
+            Verdict.KHONG_SAI: "KHÔNG SAI",
+        }[self]
+
+    @property
+    def affected(self) -> bool:
+        return self is not Verdict.KHONG_SAI
+
+
+def worst(verdicts: list[Verdict]) -> Verdict:
+    return max(verdicts, key=lambda v: v.severity, default=Verdict.KHONG_SAI)
+
+
+@dataclass(frozen=True)
+class SnapshotInfo:
+    id: int
+    parent_id: int | None
+    committed_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class DriftLabel:
+    """Mot nhan drift: (column, drift_type, params, evidence) - muc 8.1."""
+
+    column: str | None  # None voi drift cau truc (ca bang)
+    drift_type: DriftType
+    params: dict[str, Any] = field(default_factory=dict)
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def k(self) -> float | None:
+        return self.params.get("k")
+
+
+@dataclass
+class LabelGroup:
+    """Cac nhan duoc xet chung tren mot cay: unit_change cung snapshot cung k gop lam mot (muc 8.2)."""
+
+    drift_type: DriftType
+    labels: list[DriftLabel]
+
+    @property
+    def columns(self) -> list[str]:
+        return [lb.column for lb in self.labels if lb.column is not None]
+
+    @property
+    def params(self) -> dict[str, Any]:
+        p: dict[str, Any] = {}
+        for lb in self.labels:
+            p.update(lb.params)
+        return p
+
+    @property
+    def evidence(self) -> dict[str, Any]:
+        return {lb.column or "_table": lb.evidence for lb in self.labels}
+
+
+@dataclass(frozen=True)
+class ReportVerdict:
+    report_id: str
+    verdict: Verdict
+    rule_ids: list[str]
+    trace: str
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    name: str
+    type: str
+    kind: str  # key | time | money | category | text
+    unit: str | None = None
+    allowed: tuple[str, ...] = ()
+    max_null_rate: float | None = None
+
+
+@dataclass(frozen=True)
+class Contract:
+    table: str
+    columns: dict[str, ColumnSpec]
+
+    def by_kind(self, kind: str) -> list[ColumnSpec]:
+        return [c for c in self.columns.values() if c.kind == kind]
+
+
+def load_contract(path: str | Path) -> Contract:
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    cols = {}
+    for name, spec in data["columns"].items():
+        cols[name] = ColumnSpec(
+            name=name,
+            type=spec["type"],
+            kind=spec["kind"],
+            unit=spec.get("unit"),
+            allowed=tuple(spec.get("allowed", ())),
+            max_null_rate=spec.get("max_null_rate"),
+        )
+    return Contract(table=data["table"], columns=cols)
+
+
+@dataclass
+class ColumnProfile:
+    column: str
+    median: float | None
+    null_rate: float
+    categories: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Report:
+    report_id: str
+    name: str
+    sql: str
+    policy: str  # 'hold' | 'warn'
+    owner: str = ""
+
+
+def load_reports(path: str | Path, base_dir: str | Path | None = None) -> list[Report]:
+    """Doc config/reports.yaml. SQL nam ngay trong yaml (`sql`) hoac trong file (`sql_file`)."""
+    path = Path(path)
+    base = Path(base_dir) if base_dir else path.parent.parent
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    out = []
+    for r in data["reports"]:
+        sql = r.get("sql")
+        if sql is None:
+            sql = (base / r["sql_file"]).read_text(encoding="utf-8")
+        out.append(
+            Report(
+                report_id=r["report_id"],
+                name=r["name"],
+                sql=sql.strip().rstrip(";"),
+                policy=r["policy"],
+                owner=r.get("owner", ""),
+            )
+        )
+    return out
+
+
+@dataclass
+class Incident:
+    table_name: str
+    snapshot_id: int
+    prev_snapshot: int | None
+    columns: list[str]
+    drift_type: DriftType
+    params: dict[str, Any]
+    evidence: dict[str, Any]
+    affected: list[str]
+    priority: str  # 'thap' | 'khan'
+    status: str = "cho_duyet"  # 'cho_duyet' | 'da_sua' | 'chap_nhan' | 'da_bo'
+    fix_snapshot: int | None = None
+    created_at: str = ""
+    incident_id: int | None = None
+
+
+@dataclass
+class Pin:
+    report_id: str
+    state: str  # 'hold' | 'warn'
+    snapshot_id: int | None
+    incident_ids: list[int]
