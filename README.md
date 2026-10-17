@@ -1,11 +1,168 @@
 # ContractGate
 
-Dự đoán báo cáo SQL nào bị sai khi dữ liệu nguồn drift ngữ nghĩa, bằng luật theo phép toán trên lineage cấp cột.
-Đặc tả: `SPEC.md`. Cú pháp đã xác minh và quyết định kỹ thuật: `NOTES.md`.
+**Dự đoán báo cáo SQL nào bị sai khi dữ liệu nguồn drift ngữ nghĩa, bằng luật theo phép toán trên lineage cấp cột.**
 
-## Cài đặt nhanh
+ContractGate đứng giữa kho Iceberg và báo cáo. Mỗi khi bảng nguồn có snapshot mới, nó:
+
+1. lấy phần dữ liệu thay đổi và **gắn nhãn drift** (đổi đơn vị tiền, giá trị phân loại mới, null tăng vọt, đổi cấu trúc);
+2. **phân tích câu SQL** của từng báo cáo (lineage cấp cột + bộ luật U1–U10, N1–N3, Z1–Z3, G1–G3) để dự đoán báo cáo nào **thật sự bị sai**, mà không cần chạy lại báo cáo;
+3. chỉ giữ lại đúng các báo cáo đó: ⏸ **Tạm giữ** (giữ kết quả ở snapshot đã kiểm) hoặc ⚠️ **Cảnh báo** (kết quả mới kèm cờ), còn lại ✅ **Bình thường**;
+4. mở **hồ sơ** cho mọi drift để người duyệt **Sửa / Chấp nhận / Bỏ**. Bản sửa đi qua đúng pipeline thật rồi được kiểm lại.
+
+Đặc tả đầy đủ: [`SPEC.md`](SPEC.md). Cú pháp đã xác minh, quyết định kỹ thuật, phiên bản, RAM đo được: [`NOTES.md`](NOTES.md).
+Kịch bản trình bày 8 phút: [`docs/KICH_BAN_TRINH_BAY.md`](docs/KICH_BAN_TRINH_BAY.md).
+
+## Kiến trúc
+
+```
+Bộ sinh đơn ──▶ Postgres 16 (nguồn) ──WAL──▶ Bộ nạp CDC (Debezium nhúng, Python)
+ (pipeline/generator.py)                      (pipeline/cdc_ingest.py, container `cdc`)
+                                                  │ mỗi lô = 1 câu MERGE = 1 snapshot
+                                                  ▼
+                          Iceberg: REST catalog + MinIO
+                          ├── raw.orders          (do pipeline ghi)
+                          └── bao_cao.<report_id> (do ContractGate ghi)
+                                 ▲        │
+                      ghi qua Trino│        │đọc qua Trino
+                                 │        ▼
+                          ContractGate (python -m contractgate.run)
+                          sổ sách: data/cg_state.sqlite · trang quản trị: http://localhost:8000
+                                          │
+                          Superset ◀──────┘ đọc bao_cao.* qua Trino (http://localhost:8088)
+```
+
+- **Lõi** (`src/contractgate/core/`, phần chính của khóa luận) chỉ dùng thư viện chuẩn, `sqlglot`, `pyyaml`;
+  nói chuyện với kho **chỉ qua** giao diện `LakehouseAdapter` (`core/ports.py`). Luật này có test (`tests/test_architecture.py`).
+- **Pipeline** (`src/contractgate/pipeline/`) đóng vai hệ thống có sẵn của công ty, không biết ContractGate tồn tại.
+- **Adapter** (`src/contractgate/adapters/`): Iceberg qua Trino, bộ nhớ (cho test và benchmark), SQLite (sổ sách), Postgres nguồn (chỉ cho Sửa/Bỏ).
+
+## Yêu cầu
+
+| | Tối thiểu |
+|---|---|
+| Hệ điều hành | Linux hoặc macOS có Docker Engine ≥ 24 và Docker Compose v2 |
+| Python | ≥ 3.11 (đã thử 3.12) |
+| RAM trống | ~3 GB cho các container (đo được ≈ 2,1 GB, xem `NOTES.md`) |
+| Đĩa trống | ~8 GB cho image Docker (Trino 2,4 GB, Superset 1,1 GB…) |
+| Cổng trống | 8000, 8080, 8088, 8181, 9000, 9001, 55432 |
+| Mạng | Lần đầu cần Internet để kéo image và gói Python (benchmark tải extension `tpch` của DuckDB) |
+
+## Cài đặt và chạy (máy sạch)
 
 ```bash
-uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e ".[dev,cdc]"
-docker compose up -d
+git clone <repo> contractgate && cd contractgate
+
+# 1. Môi trường Python
+python3 -m venv .venv            # hoặc: uv venv --python 3.12 .venv
+. .venv/bin/activate
+pip install -e ".[dev]"
+
+# 2. Hạ tầng: Postgres, MinIO, Iceberg REST, Trino, bộ nạp CDC, Superset
+docker compose up -d --build
+docker compose ps                # chờ trino "healthy" (~1 phút), superset trả lời /health (~1–2 phút)
+
+# 3. Dịch vụ ContractGate + trang quản trị
+python -m contractgate.run       # lần đầu tự reset: gửi 5 lô bình thường, học profile, đặt mốc (~30 giây)
 ```
+
+Mở:
+- **Trang quản trị**: http://localhost:8000
+- **Superset**, dashboard "Báo cáo bán hàng": http://localhost:8088/superset/dashboard/bao-cao-ban-hang/ (tài khoản `admin` / `admin`).
+  Dashboard được import tự động từ `docker/superset/dashboards/bao_cao_ban_hang.zip`.
+
+Gửi lô bằng dòng lệnh (giống nút "Lô ..." trên trang quản trị):
+
+```bash
+python -m contractgate.pipeline.generator normal          # normal | unit_change | new_value | null_spike
+```
+
+Tắt: `Ctrl+C` dịch vụ, rồi `docker compose down` (thêm `-v` để xóa sạch dữ liệu).
+
+## Trang quản trị
+
+| Khung | Nội dung |
+|---|---|
+| Thanh trên | Chế độ **Từng bước / Tự động** (tự gọi vòng kiểm mỗi 5 giây); nút gửi lô; **Chạy bước kiểm ▶**; **Reset** |
+| Dòng thời gian | Snapshot của `raw.orders`: xanh = sạch, cam = drift, viền đứt = chưa kiểm; vạch ┃ = mốc đã kiểm |
+| Báo cáo | Trạng thái, chính sách, snapshot đang dùng, số lô bị thiếu, kết quả, ba dòng đối chiếu (ContractGate cho xem / Nếu không có ContractGate / Đáp án thật), dự đoán so với thực tế, SQL |
+| Khu cách ly | Hồ sơ drift: loại, mức (Khẩn/Thấp), báo cáo ảnh hưởng, **Sửa / Chấp nhận / Bỏ**, **Xem giải thích** (bằng chứng, trace từng báo cáo, bảng so sánh B1 / B4 / ContractGate) |
+| Nhật ký | Từng bước B1 → B9 của vòng kiểm |
+| Tab "Bên trong" | Dữ liệu thô `state`, `pins`, `incidents`, danh sách snapshot Iceberg |
+
+API (FastAPI): `GET /api/state`, `POST /api/batch`, `POST /api/check-step`, `POST /api/auto`,
+`POST /api/incidents/{id}/fix|accept|drop`, `GET /api/incidents/{id}/explain`, `GET /api/internals`, `POST /api/reset`.
+
+## Ví dụ: một báo cáo được dự đoán ra sao
+
+Lô mới có `price` và `discount` bị nhân 1000 (backend đổi sang đơn vị đồng):
+
+| Báo cáo | SQL | Kết luận | Trace |
+|---|---|---|---|
+| Doanh thu theo ngày | `SUM(price) ... GROUP BY 1` | **Sai** → ⏸ | price của các đơn mới bị nhân 1000 (U1) → SUM(price) trộn đơn cũ và đơn mới (U2, PARTIAL) → cột đầu ra doanh_thu sai (U8) |
+| Đơn giá trị cao | `COUNT(*) ... WHERE price > 1000` | **Sai** → ⚠️ | … → điều kiện price > 1000 so sánh giá trị bị nhân 1000 với ngưỡng cố định (U7) |
+| Tỉ lệ khuyến mãi | `AVG(discount / price)` | **Không sai** → ✅ | … → discount / price: hai vế cùng bị nhân 1000 trên cùng dòng nên triệt tiêu (U4) → AVG gộp trên giá trị không bị ảnh hưởng (U2b) |
+| Số đơn theo ngày | `COUNT(*)` | **Không sai** | báo cáo không tham chiếu cột bị drift (G1) |
+
+Lineage cột thông thường (B4) sẽ giữ cả "Tỉ lệ khuyến mãi" vì nó dùng `price`; ContractGate thì không.
+
+## Kiểm thử
+
+```bash
+pytest -m "not integration"      # 138 test lõi + API (TestClient) + adapter bộ nhớ, ~5 giây, không cần Docker
+pytest -m integration            # 11 test trên hệ thống thật, ~6 phút (cần docker compose up -d)
+ruff format && ruff check
+```
+
+Ma trận kết luận bắt buộc (mục 8.3 của SPEC) nằm ở `tests/test_rules_matrix.py`; từng mã luật ở `tests/test_rules_cases.py`.
+
+## Benchmark
+
+```bash
+python -m contractgate.bench               # 3 seed × 33 kịch bản × 62 báo cáo, ~3 phút
+python -m contractgate.bench --quick --seeds 42   # thử nhanh, ~45 giây
+```
+
+**Benchmark chỉ đo lõi** nên chạy trên môi trường nhẹ hơn hệ thống thật: dữ liệu TPC-H SF 0,1 và đáp án đều
+tính bằng **DuckDB trong bộ nhớ**, lõi được gọi trực tiếp (không qua Iceberg/Trino, không cần Docker).
+Workload: 22 truy vấn TPC-H + 40 báo cáo mẫu (12 báo cáo giữ riêng làm tập kiểm thử, chỉ chạy khi bộ luật
+đã đóng băng bằng git tag `rules-frozen`). Kết quả ghi ra `bench/results/cases.csv`, `summary.csv`, `summary.md`.
+
+Kết quả (nhãn chuẩn, τ = 0,1%, 6 138 ca, chi tiết và nhận xét trong `NOTES.md`):
+
+| Phương pháp | Tỉ lệ lọt | Chặn oan (dữ liệu) | Chặn oan (cấu trúc) | Vi phạm an toàn |
+|---|---|---|---|---|
+| B1 Giữ cả lô (Write-Audit-Publish) | 0% | 88,2% | 100% | 0 |
+| B3 Bỏ qua theo DAG | 0% | 57,0% | 56,4% | 0 |
+| B4 Lineage cột | 0% | 23,2% | 7,4% | 0 |
+| B5 Chạy lại, so snapshot trước | 55,0% | 2,1% | 2,8% | 1 335 |
+| **ContractGate** | **0%** | **19,1%** | **1,9%** | **0** |
+
+## Cấu trúc thư mục
+
+```
+config/                contract_orders.yaml, reports.yaml
+reports/               SQL của 5 báo cáo mẫu
+docker/                cdc/ (Dockerfile bộ nạp), trino/ (catalog), superset/ (Dockerfile, bootstrap, dashboard)
+spikes/                script xác minh kỹ thuật giai đoạn 0
+src/contractgate/
+  core/                LÕI: model, ports, profile, drift, lineage, rules, decide
+  adapters/            iceberg_trino, memory, sqlite_state, source_pg, pipeline_ctl
+  pipeline/            generator, cdc_ingest (hệ thống có sẵn)
+  gate.py              vòng kiểm B1 → B8 (B9 ở publish.py)
+  publish.py review.py truth.py api.py run.py service.py
+  bench/               benchmark (workload, data, experiment)
+web/                   trang quản trị (HTML/CSS/JS thuần, không CDN)
+tests/                 test lõi + tests/integration/
+bench/results/         kết quả benchmark
+```
+
+## Xử lý sự cố
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| `No space left on device` khi `docker compose up` | Docker hết chỗ ở `/var/lib/docker`. Dọn `docker system prune` hoặc chuyển `data-root` sang ổ lớn hơn (xem `NOTES.md`) |
+| Trino `Exited (1)` | `docker compose logs trino`; thường do thiếu RAM: tăng `mem_limit` của trino |
+| Trang quản trị báo "Bộ nạp CDC không phản hồi" | `docker compose logs cdc`; kiểm tra `data/cdc/status.json` |
+| Bấm Sửa báo "CDC chưa tạo snapshot" | CDC chậm hoặc dừng. Lệnh đã chạy ở nguồn; khi CDC tạo snapshot, vòng kiểm tự nhận snapshot sửa |
+| Dashboard Superset trống | Chạy `python -m contractgate.run` trước để có bảng `bao_cao.*`; dựng lại dashboard: `python docker/superset/build_dashboard.py` |
+| Muốn làm lại từ đầu | Nút **Reset**, hoặc `python -m contractgate.run --reset` |
