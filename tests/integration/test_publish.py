@@ -12,8 +12,9 @@ def _vals(rows):
     return [(r["ngay"], round(r["doanh_thu"], 6)) for r in rows]
 
 
-def test_pinned_report_keeps_previous_checked_values(svc_no_group):
-    # Khong nhom (P3a): so_don_ngay khong bi keo theo, nen van cap nhat. Co nhom: test_gate.py.
+def test_pinned_report_keeps_previous_checked_values_khong_nhom(svc_no_group):
+    """Cấu hình không nhóm (P3a), KHÔNG phải hành vi chính: so_don_ngay không bị kéo theo nên vẫn
+    cập nhật. Hành vi có nhóm: test_gate.py::test_consistency_group_held_and_released_together."""
     svc = svc_no_group
     base = svc.state.get_checked_snapshot(T)
     expected = _vals(svc.adapter.run_sql_at(SQL, T, base))

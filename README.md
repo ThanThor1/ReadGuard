@@ -115,27 +115,42 @@ ruff format && ruff check
 
 Ma trận kết luận bắt buộc (mục 8.3 của SPEC) nằm ở `tests/test_rules_matrix.py`; từng mã luật ở `tests/test_rules_cases.py`.
 
-## Benchmark
+## Thí nghiệm và benchmark
+
+Cả hai **chỉ đo lõi** nên chạy trên môi trường nhẹ: dữ liệu TPC-H và đáp án tính bằng **DuckDB trong bộ nhớ**, lõi
+được gọi trực tiếp (không qua Iceberg/Trino, không cần Docker). Chỉ chạy khi bộ luật khớp tag `rules-frozen-v2`.
+
+### Thí nghiệm dòng thời gian: phơi nhiễm W và giữ oan S (mục 13.2, thí nghiệm chính)
 
 ```bash
-python -m contractgate.bench               # 3 seed × 33 kịch bản × 62 báo cáo, ~3 phút
-python -m contractgate.bench --quick --seeds 42   # thử nhanh, ~45 giây
+python -m contractgate.bench timeline              # 20 seed, ~35 phút → bench/results/timeline_*
+python -m contractgate.bench timeline --seeds 1 2  # thử nhanh
 ```
 
-**Benchmark chỉ đo lõi** nên chạy trên môi trường nhẹ hơn hệ thống thật: dữ liệu TPC-H SF 0,1 và đáp án đều
-tính bằng **DuckDB trong bộ nhớ**, lõi được gọi trực tiếp (không qua Iceberg/Trino, không cần Docker).
-Workload: 22 truy vấn TPC-H + 40 báo cáo mẫu (12 báo cáo giữ riêng làm tập kiểm thử, chỉ chạy khi bộ luật
-đã đóng băng bằng git tag `rules-frozen`). Kết quả ghi ra `bench/results/cases.csv`, `summary.csv`, `summary.md`.
+Mô phỏng 200 lô TPC-H (SF 0,01) nạp theo `o_orderdate`, 6 sự kiện drift kéo dài tới khi được sửa sau M lô, thay đổi
+hợp lệ có thể bị báo nhầm. Kết quả cấu hình mặc định (M = 4, báo nhầm 10%, 62 báo cáo × 190 lô, 20 seed, τ = 0,1%,
+trung bình [KTC 95%]):
 
-Kết quả (nhãn chuẩn, τ = 0,1%, 6 138 ca, chi tiết và nhận xét trong `NOTES.md`):
+| Cách làm | W: số sai, không cờ | S: giữ oan | Lệch nhóm |
+|---|---|---|---|
+| P0 Không chặn | 401,9 [356,3; 447,6] | 0 | 0 |
+| P1 Giữ cả bảng (kiểu Write-Audit-Publish) | 0 | 1003,3 [897,8; 1108,8] | 0 |
+| P2 Gắn cờ theo lineage (vẫn hiện số mới, 402 số sai kèm cờ) | 0 | 0 | 0 |
+| P3 ContractGate | 0 | 479,9 [382,6; 577,2] | 0 |
+| P3a ContractGate không nhóm | 0 | 412,4 [328,6; 496,3] | 184,6 |
+| P3b Giữ từng báo cáo theo lineage cột | 0 | 545,8 [441,5; 650,1] | 0 |
 
-| Phương pháp | Tỉ lệ lọt | Chặn oan (dữ liệu) | Chặn oan (cấu trúc) | Vi phạm an toàn |
-|---|---|---|---|---|
-| B1 Giữ cả lô (Write-Audit-Publish) | 0% | 88,2% | 100% | 0 |
-| B3 Bỏ qua theo DAG | 0% | 57,0% | 56,4% | 0 |
-| B4 Lineage cột | 0% | 23,2% | 7,4% | 0 |
-| B5 Chạy lại, so snapshot trước | 55,0% | 2,1% | 2,8% | 1 335 |
-| **ContractGate** | **0%** | **19,1%** | **1,9%** | **0** |
+Phần lớn mức giảm giữ oan so với P1 đến từ **cơ chế giữ riêng từng báo cáo** (P1 → P3b: −457), bộ luật thêm −66 (P3b → P3).
+Nhận xét đầy đủ và giới hạn: `bench/results/timeline_summary.md`, `NOTES.md`.
+
+### Độ chính xác bộ luật (mục 13.1)
+
+```bash
+python -m contractgate.bench rules               # 3 seed × 33 kịch bản × 62 báo cáo, ~3 phút → bench/results/rules_*
+```
+
+Workload: 22 truy vấn TPC-H (SF 0,1) + 40 báo cáo mẫu (12 giữ riêng làm tập kiểm thử). Với nhãn chuẩn, τ = 0,1%:
+ContractGate lọt 0%, chặn oan 19,1% (lineage cột 23,2%), 0 vi phạm an toàn. Chi tiết: `bench/results/rules_summary.md`.
 
 ## Cấu trúc thư mục
 
@@ -150,10 +165,10 @@ src/contractgate/
   pipeline/            generator, cdc_ingest (hệ thống có sẵn)
   gate.py              vòng kiểm B1 → B8 (B9 ở publish.py)
   publish.py review.py truth.py api.py run.py service.py
-  bench/               benchmark (workload, data, experiment)
+  bench/               13.1 (workload, data, experiment) và 13.2 (timeline, timeline_run)
 web/                   trang quản trị (HTML/CSS/JS thuần, không CDN)
 tests/                 test lõi + tests/integration/
-bench/results/         kết quả benchmark
+bench/results/         kết quả: rules_* (13.1), timeline_* và PNG (13.2)
 ```
 
 ## Xử lý sự cố

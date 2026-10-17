@@ -89,6 +89,10 @@ python -m contractgate.run      # mở http://localhost:8000
 
 ## Nếu có sự cố khi trình bày
 
+- **Snapshot không xuất hiện / báo lỗi ghi Iceberg / gửi lô bị treo:** REST catalog có thể bị khóa (lỗi
+  `SQLITE_BUSY` trong `docker compose logs iceberg-rest`). Chạy `docker compose restart iceberg-rest`, chờ khoảng
+  10 giây; CDC tự ghi lại các sự kiện còn tồn. Nên chạy lệnh này một lần trước giờ trình bày.
+
 - Snapshot không xuất hiện sau khi gửi lô: `docker compose logs cdc`; trang quản trị góc phải báo trạng thái CDC.
 - Cần làm lại nhanh: **Reset** (khoảng 30 giây).
 - Dự phòng không có Docker: `pytest -m "not integration" -k "matrix or gate_memory" -v` chứng minh ma trận kết luận và vòng kiểm trên bộ nhớ.

@@ -14,8 +14,9 @@ def make(groups: bool = True):
     return s
 
 
-def test_publish_hold_uses_pinned_snapshot_and_skips_rewrite():
-    # Khong nhom (P3a): so_don_ngay khong bi keo theo doanh_thu_ngay, nen van lam moi o moc moi.
+def test_publish_hold_uses_pinned_snapshot_and_skips_rewrite_khong_nhom():
+    """Cấu hình không nhóm (P3a), KHÔNG phải hành vi chính: so_don_ngay không bị kéo theo
+    doanh_thu_ngay nên vẫn làm mới ở mốc mới. Hành vi có nhóm: tests/test_groups.py."""
     s = make(groups=False)
     base = s.init()
     publish.refresh_all(s.lake, s.state, T)

@@ -16,9 +16,9 @@ def test_mark_not_moved_before_check():
     assert s.state.get_checked_snapshot(T) == base
 
 
-def test_unit_change_matrix_and_pins():
-    # Cau hinh khong nhom (P3a): chi bao cao co ket luan Sai/Khong chac bi ghim. Hanh vi co nhom
-    # nhat quan (SPEC v2 muc 9.1) o tests/test_groups.py.
+def test_unit_change_matrix_and_pins_khong_nhom():
+    """Cấu hình không nhóm (P3a), KHÔNG phải hành vi chính: chỉ báo cáo có kết luận Sai/Không chắc
+    bị ghim. Hành vi chính (có nhóm nhất quán, SPEC v2 mục 9.1) ở tests/test_groups.py."""
     s = MemSystem(groups=False)
     base = s.init()
     snap = s.send("unit_change")

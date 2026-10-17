@@ -1,4 +1,8 @@
-"""python -m contractgate.bench - chay benchmark, ghi bench/results/*.csv va in bang tom tat."""
+"""Benchmark ContractGate.
+
+python -m contractgate.bench rules      do chinh xac bo luat (muc 13.1) -> bench/results/rules_*
+python -m contractgate.bench timeline   thi nghiem dong thoi gian W/S (muc 13.2) -> bench/results/timeline_*
+"""
 
 from __future__ import annotations
 
@@ -58,10 +62,31 @@ def write_csv(path: Path, rows: list[dict]) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Benchmark bộ luật ContractGate trên TPC-H (DuckDB)")
-    ap.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
-    ap.add_argument("--quick", action="store_true", help="ít kịch bản hơn (thử nhanh)")
+    ap = argparse.ArgumentParser(
+        description="Benchmark ContractGate (DuckDB trong bộ nhớ, không cần Docker)"
+    )
+    sub = ap.add_subparsers(dest="lenh", required=True)
+    pr = sub.add_parser("rules", help="độ chính xác bộ luật (mục 13.1)")
+    pr.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
+    pr.add_argument("--quick", action="store_true", help="ít kịch bản hơn (thử nhanh)")
+    pt = sub.add_parser("timeline", help="thí nghiệm dòng thời gian W/S (mục 13.2)")
+    pt.add_argument(
+        "--seeds", type=int, nargs="+", default=list(range(1, 21)), help="mặc định 20 seed: 1..20"
+    )
     args = ap.parse_args()
+    if args.lenh == "timeline":
+        from contractgate.bench import timeline_run
+
+        frozen, why = rules_frozen()
+        if not frozen:
+            sys.exit(f"Dừng: {why}. Thí nghiệm 13.2 chỉ chạy khi bộ luật đã đóng băng.")
+        print(f"Bộ luật: {why}")
+        timeline_run.main(args.seeds)
+        return
+    rules_main(args)
+
+
+def rules_main(args) -> None:
 
     frozen, why = rules_frozen()
     print(f"Tập kiểm thử (báo cáo mẫu giữ riêng): {'CHẠY' if frozen else 'BỎ QUA'} ({why})")
@@ -103,8 +128,8 @@ def main() -> None:
         "mau_test": {"mau_test"},
     }
     summary = metrics(cases, groups)
-    write_csv(OUT / "cases.csv", case_rows)
-    write_csv(OUT / "summary.csv", summary)
+    write_csv(OUT / "rules_cases.csv", case_rows)
+    write_csv(OUT / "rules_summary.csv", summary)
 
     lines = [
         "| Nhãn | Phương pháp | Tỉ lệ lọt | Tỉ lệ chặn oan | Chặn oan (cấu trúc) | Vi phạm an toàn | Độ phủ | ms/báo cáo |",
@@ -125,10 +150,12 @@ def main() -> None:
         "τ = 0,1%, mọi báo cáo. Nhãn 'phát hiện' = từ bộ phát hiện drift (đo cả hệ thống); "
         "nhãn 'chuẩn' = nhãn tiêm đúng (đo riêng bộ luật).\n\n"
     )
-    (OUT / "summary.md").write_text(header + table + "\n", encoding="utf-8")
+    (OUT / "rules_summary.md").write_text(header + table + "\n", encoding="utf-8")
     print()
     print(table)
-    print(f"\nĐã ghi {OUT}/cases.csv, summary.csv, summary.md ({time.time() - t0:.0f} giây)")
+    print(
+        f"\nĐã ghi {OUT}/rules_cases.csv, rules_summary.csv, rules_summary.md ({time.time() - t0:.0f} giây)"
+    )
 
 
 if __name__ == "__main__":
