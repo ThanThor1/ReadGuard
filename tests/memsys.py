@@ -146,3 +146,39 @@ class MemService:
         latest = self.sys.init()
         publish.refresh_all(self.sys.lake, self.sys.state, T)
         return latest
+
+
+class MemTruth:
+    """Dap an sach trong bo nho: chay SQL Trino bang DuckDB tren cac don sach cua MemSystem."""
+
+    def __init__(self, sys: MemSystem):
+        self.sys = sys
+
+    def run(self, sql, order_ids=None):
+        from contractgate.adapters.memory import MemoryLakehouse
+
+        rows = list(self.sys.truth.values())
+        if order_ids is not None:
+            keep = set(order_ids)
+            rows = [r for r in rows if r["order_id"] in keep]
+        lake = MemoryLakehouse()
+        lake.create_table("truth.orders", COLS)
+        sid = lake.commit("truth.orders", rows)
+        return lake.run_sql_at(sql, "truth.orders", sid)
+
+
+def _mem_truth_methods(cls):
+    from contractgate import truth
+
+    def compare_reports(self):
+        return truth.compare_reports(self.adapter, self.state, MemTruth(self.sys), T)
+
+    def baselines(self, inc):
+        return truth.baselines(inc, self.adapter, MemTruth(self.sys), T, self.state.list_reports())
+
+    cls.compare_reports = compare_reports
+    cls.baselines = baselines
+    return cls
+
+
+_mem_truth_methods(MemService)

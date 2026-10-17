@@ -55,6 +55,10 @@ def test_full_flow_unit_change(client):
 
     ex = client.get(f"/api/incidents/{inc['id']}/explain").json()
     assert len(ex["verdicts"]) == 5 and "price" in ex["evidence"]
+    b = {r["key"]: (r["held"], r["false_hold"], r["missed"]) for r in ex["baselines"]["rows"]}
+    assert b == {"B1": (5, 3, 0), "B4": (3, 1, 0), "ContractGate": (2, 0, 0)}
+    cmp = cards["doanh_thu_ngay"]["compare"]
+    assert cmp["without"]["wrong"] is True and cmp["shown"]["wrong"] is False
     assert client.get("/api/incidents/999/explain").status_code == 404
 
     client.post("/api/batch", json={"scenario": "normal"})

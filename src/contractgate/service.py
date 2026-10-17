@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-from contractgate import publish
+from contractgate import publish, truth
 from contractgate.adapters import pipeline_ctl
 from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
 from contractgate.adapters.source_pg import SourcePostgres
@@ -33,6 +33,8 @@ class Service:
         self.table = TABLE
         self.publisher = lambda: publish.refresh_all(self.adapter, self.state, self.table)
         self.gate = Gate(self.adapter, self.state, self.contract, TABLE, publisher=self._publish)
+        self.truth = truth.PostgresTruth()
+        self._baseline_cache: dict[int, dict] = {}
         self.reviewer = Reviewer(
             self.gate,
             SourcePostgres(),
@@ -41,6 +43,18 @@ class Service:
             ),
             self.allowed_values,
         )
+
+    # ---- dap an that (chi de chung minh, muc 12) --------------------------------------------
+    def compare_reports(self) -> dict:
+        return truth.compare_reports(self.adapter, self.state, self.truth, self.table)
+
+    def baselines(self, inc) -> dict:
+        key = inc.incident_id
+        if key not in self._baseline_cache:
+            self._baseline_cache[key] = truth.baselines(
+                inc, self.adapter, self.truth, self.table, self.state.list_reports()
+            )
+        return self._baseline_cache[key]
 
     def allowed_values(self, column: str) -> list[str]:
         """allowed hieu luc = allowed cua contract + gia tri da duoc Chap nhan (luu trong profile)."""
@@ -88,6 +102,7 @@ class Service:
             pipeline_ctl.reset_pipeline()
             self.adapter.drop_report_tables()
             self.state.reset()
+            self._baseline_cache.clear()
             self.state.set_auto_check(self.table, auto)
             self.state.log_event("RESET", "Đã xóa dữ liệu nguồn, truth, bảng Iceberg và sổ sách")
             for _ in range(n_batches):
