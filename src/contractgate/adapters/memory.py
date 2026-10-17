@@ -111,6 +111,10 @@ class MemoryLakehouse:
                 out.append(dict(row))
         return out
 
+    def deleted_keys(self, table: str, prev_id: int, curr_id: int, key: str = "order_id") -> list:
+        t = self.tables[table]
+        return [k for k in t.data[prev_id] if k not in t.data[curr_id]]
+
     def table_columns(self, table: str, snapshot_id: int) -> dict[str, str]:
         return dict(self.tables[table].columns[snapshot_id])
 

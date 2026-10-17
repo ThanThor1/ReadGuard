@@ -52,3 +52,52 @@ class MemSystem:
         for _ in range(n):
             self.send("normal")
         return self.gate.initialize(self.reports)
+
+
+class FakeSource:
+    """Dong vai Postgres nguon + CDC: moi lenh tao ngay MOT snapshot moi."""
+
+    def __init__(self, sys: MemSystem):
+        self.sys = sys
+
+    def _rows(self, ids):
+        cur = self.sys.lake.tables[T].data[self.sys.lake.latest(T)]
+        return [dict(cur[i]) for i in ids if i in cur]
+
+    def scale_down(self, ids, columns, k):
+        rows = self._rows(ids)
+        for r in rows:
+            for c in columns:
+                r[c] = r[c] / k
+        self.sys.lake.commit(T, rows)
+        return f"UPDATE orders SET ... / {k:g}", len(rows)
+
+    def map_value(self, ids, column, old, new):
+        rows = [r for r in self._rows(ids) if r[column] in old]
+        for r in rows:
+            r[column] = new
+        self.sys.lake.commit(T, rows)
+        return f"UPDATE orders SET {column} = '{new}'", len(rows)
+
+    def delete(self, ids):
+        self.sys.lake.commit(T, [], deletes=ids)
+        return "DELETE FROM orders ...", len(ids)
+
+
+def make_reviewer(sys: MemSystem, timeout_fail: bool = False):
+    from contractgate.review import Reviewer
+
+    def wait(before, pred, timeout):
+        if timeout_fail:
+            raise TimeoutError
+        for s in sys.lake.list_snapshots(T):
+            if s.id not in before and pred(s.id):
+                return s.id
+        raise TimeoutError
+
+    def allowed(col):
+        spec = sys.contract.columns[col]
+        prof = sys.state.get_profiles().get(col)
+        return sorted(set(spec.allowed) | set(prof.categories if prof else []))
+
+    return Reviewer(sys.gate, FakeSource(sys), wait, allowed)

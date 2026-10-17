@@ -9,9 +9,11 @@ from pathlib import Path
 from contractgate import publish
 from contractgate.adapters import pipeline_ctl
 from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
+from contractgate.adapters.source_pg import SourcePostgres
 from contractgate.adapters.sqlite_state import SqliteState
 from contractgate.core.model import load_contract, load_reports
 from contractgate.gate import GATE_LOCK, TABLE, Gate
+from contractgate.review import Reviewer
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE_PATH = Path(os.environ.get("CG_STATE", ROOT / "data" / "cg_state.sqlite"))
@@ -31,6 +33,20 @@ class Service:
         self.table = TABLE
         self.publisher = lambda: publish.refresh_all(self.adapter, self.state, self.table)
         self.gate = Gate(self.adapter, self.state, self.contract, TABLE, publisher=self._publish)
+        self.reviewer = Reviewer(
+            self.gate,
+            SourcePostgres(),
+            lambda before, pred, timeout: self.wait_new_snapshot(
+                before, timeout, must_contain=pred
+            ),
+            self.allowed_values,
+        )
+
+    def allowed_values(self, column: str) -> list[str]:
+        """allowed hieu luc = allowed cua contract + gia tri da duoc Chap nhan (luu trong profile)."""
+        spec = self.contract.columns[column]
+        prof = self.state.get_profiles().get(column)
+        return sorted(set(spec.allowed) | set(prof.categories if prof else []))
 
     def _publish(self) -> None:
         if self.publisher is not None:
@@ -46,8 +62,11 @@ class Service:
         while time.time() < end:
             ids = self.snapshot_ids()
             fresh = [i for i in ids if i not in before]
-            if fresh and (must_contain is None or must_contain(fresh[-1])):
+            if fresh and must_contain is None:
                 return fresh[-1]
+            for sid in fresh:
+                if must_contain is not None and must_contain(sid):
+                    return sid
             time.sleep(0.5)
         raise TimeoutError(f"Hết {timeout:.0f} giây mà CDC chưa tạo snapshot mới cho {self.table}")
 

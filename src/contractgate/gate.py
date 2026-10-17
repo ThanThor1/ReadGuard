@@ -205,6 +205,7 @@ class Gate:
         st.log_event("B7", f"Mốc đã kiểm = {sid}")
 
         # B8 - go ghim cho ho so da sua/da bo co fix_snapshot = S, khi S sach.
+        self._adopt_late_fixes(sid, prev)
         if res.status != "drift":
             for inc in st.list_incidents():
                 if inc.status in ("da_sua", "da_bo") and inc.fix_snapshot == sid:
@@ -213,6 +214,29 @@ class Gate:
         if not res.released:
             st.log_event("B8", "Không có ghim nào cần gỡ")
         return res
+
+    def _adopt_late_fixes(self, sid: int, prev: int) -> None:
+        """Nguoi duyet het 30 giay cho CDC: neu S chua cac don cua ho so do thi S la snapshot sua."""
+        late = [
+            i
+            for i in self.state.list_incidents()
+            if i.status in ("da_sua", "da_bo") and i.fix_snapshot is None
+        ]
+        if not late:
+            return
+        changed = {r["order_id"] for r in self.adapter.changed_rows(self.table, prev, sid)}
+        deleted_fn = getattr(self.adapter, "deleted_keys", None)
+        deleted = set(deleted_fn(self.table, prev, sid)) if deleted_fn else set()
+        for inc in late:
+            ids = {
+                r["order_id"]
+                for r in self.adapter.changed_rows(self.table, inc.prev_snapshot, inc.snapshot_id)
+            }
+            if ids & (deleted if inc.status == "da_bo" else changed):
+                self.state.update_incident(inc.incident_id, fix_snapshot=sid)
+                self.state.log_event(
+                    "B8", f"Hồ sơ #{inc.incident_id}: nhận snapshot sửa {sid} (CDC đến muộn)"
+                )
 
     # ---- go ghim -----------------------------------------------------------------------------
     def release_incident(self, incident_id: int, reason: str) -> list[str]:
