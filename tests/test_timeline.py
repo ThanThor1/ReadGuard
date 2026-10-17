@@ -85,3 +85,27 @@ def test_stats_helpers():
     assert mu == 3 and lo < 3 < hi
     assert sign_test_p([1] * 10) < 0.01
     assert sign_test_p([1, -1] * 5) == 1.0
+
+
+def test_partial_drift_missed_by_detector_exposes_every_gate():
+    """Drift cham 10% don trong lo: bo phat hien (theo trung vi) bo sot, moi cach co cong deu de lo W."""
+    from dataclasses import replace
+
+    reports = sample_reports(MemSystem().reports)
+    cfg = replace(CFG, drift_frac=0.1)
+    res = Simulator("orders", cfg.n_lots, 42, cfg).run(cfg, reports)
+    assert res.detected_events == 0 and res.missed_lots == res.drift_lots == 4
+    for p in ("P1", "P3", "P3b"):
+        assert w(res, p) == w(res, "P0") > 0
+
+
+def test_policy_mix_turns_some_holds_into_flags():
+    from dataclasses import replace
+
+    reports = sample_reports(MemSystem().reports)
+    hold = replace(CFG, policy_mix="hold")
+    mix = replace(CFG, policy_mix="tron")
+    a = Simulator("orders", CFG.n_lots, 42, CFG).run(hold, reports)
+    b = Simulator("orders", CFG.n_lots, 42, CFG).run(mix, reports)
+    # P1, P2 khong dung chinh sach chu bao cao.
+    assert a.metrics["P1"] == b.metrics["P1"] and a.metrics["P2"] == b.metrics["P2"]

@@ -131,17 +131,19 @@ Mô phỏng 200 lô TPC-H (SF 0,01) nạp theo `o_orderdate`, 6 sự kiện drif
 hợp lệ có thể bị báo nhầm. Kết quả cấu hình mặc định (M = 4, báo nhầm 10%, 62 báo cáo × 190 lô, 20 seed, τ = 0,1%,
 trung bình [KTC 95%]):
 
-| Cách làm | W: số sai, không cờ | S: giữ oan | Lệch nhóm |
-|---|---|---|---|
-| P0 Không chặn | 401,9 [356,3; 447,6] | 0 | 0 |
-| P1 Giữ cả bảng (kiểu Write-Audit-Publish) | 0 | 1003,3 [897,8; 1108,8] | 0 |
-| P2 Gắn cờ theo lineage (vẫn hiện số mới, 402 số sai kèm cờ) | 0 | 0 | 0 |
-| P3 ContractGate | 0 | 479,9 [382,6; 577,2] | 0 |
-| P3a ContractGate không nhóm | 0 | 412,4 [328,6; 496,3] | 184,6 |
-| P3b Giữ từng báo cáo theo lineage cột | 0 | 545,8 [441,5; 650,1] | 0 |
+| Cách làm | W: sai, không cờ | S: giữ oan | Sai kèm cờ | Cờ oan | Lệch nhóm |
+|---|---|---|---|---|---|
+| P0 Không chặn | 401,9 [356,3; 447,6] | 0 | 0 | 0 | 0 |
+| P1 Giữ cả bảng (kiểu Write-Audit-Publish) | 0 | 1003,3 [897,8; 1108,8] | 0 | 0 | 0 |
+| P2 Gắn cờ theo lineage (vẫn hiện số mới) | 0 | 0 | 401,9 | 478,4 | 0 |
+| P3 ContractGate | 0 | 479,9 [382,6; 577,2] | 0 | 0 | 0 |
+| P3a ContractGate không nhóm | 0 | 412,4 [328,6; 496,3] | 0 | 0 | 184,6 |
+| P3b Giữ từng báo cáo theo lineage cột | 0 | 545,8 [441,5; 650,1] | 0 | 0 | 0 |
 
 Phần lớn mức giảm giữ oan so với P1 đến từ **cơ chế giữ riêng từng báo cáo** (P1 → P3b: −457), bộ luật thêm −66 (P3b → P3).
-Nhận xét đầy đủ và giới hạn: `bench/results/timeline_summary.md`, `NOTES.md`.
+P2 và P3 là một **đánh đổi** (số sai kèm cờ và cờ oan, đổi lấy số cũ). Bảng này dùng drift chạm toàn bộ lô; khi drift chỉ
+chạm 10–50% đơn của lô, bộ phát hiện bỏ sót nhiều và mọi cách có cổng đều để lộ số sai. Bảng bổ sung (drift một phần, trộn
+chính sách, SF 0,1), đánh đổi P2–P3 và **giới hạn của thí nghiệm**: `bench/results/timeline_summary.md`.
 
 ### Độ chính xác bộ luật (mục 13.1)
 

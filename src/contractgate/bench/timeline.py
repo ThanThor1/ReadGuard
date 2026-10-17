@@ -60,6 +60,9 @@ class Config:
     report_frac: float | None = None  # ti le bao cao dung cot bi drift (duong cong 1)
     report_subset: int = 20
     max_m: int = 15  # vi tri su kien chon sao cho moi M <= max_m deu vua (so sanh cap)
+    drift_frac: float = 1.0  # ti le don trong lo bi loi backend cham toi (drift mot phan lo)
+    policy_mix: str = "hold"  # 'hold': moi bao cao hold; 'tron': nua hold, nua warn
+    sf: float = 0.01  # quy mo TPC-H
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ class Event:
     kind: str
     start: int
     fix: int  # lo sua: tu lo nay du lieu dung tro lai
+    frac: float = 1.0  # ti le don trong lo bi cham
 
     def last_drifted(self, t: int) -> int | None:
         """Lo drift cuoi cung con hieu luc o lo t (None neu su kien chua bat dau hoac da sua)."""
@@ -80,6 +84,9 @@ class Event:
 class Dataset:
     name: str
     fact: dict[str, str]  # bang -> bieu thuc khoa (de chon dong bang hash)
+    order_key: dict[
+        str, str
+    ]  # bang -> cot ma don (drift mot phan chon theo DON, nhat quan giua hai bang)
     money: list[tuple[str, str]]
     category: tuple[str, str]
     nulls: tuple[str, str]
@@ -100,7 +107,7 @@ def plan_events(cfg: Config, seed: int) -> tuple[list[Event], list[int], dict[in
     # Loai su kien rut tu luong rieng: doi tap loai (duong cong 1) khong lam lech vi tri lo hop le.
     rng_k = random.Random(seed * 104729 + 3)
     kinds = [rng_k.choice(cfg.kinds) for _ in starts]
-    events = [Event(i, kinds[i], s, s + cfg.m) for i, s in enumerate(starts)]
+    events = [Event(i, kinds[i], s, s + cfg.m, cfg.drift_frac) for i, s in enumerate(starts)]
     busy = {x for s in starts for x in range(s, s + span + 1)}
     free = [x for x in range(PROFILE_LOTS + 1, cfg.n_lots) if x not in busy]
     n_valid = round(cfg.valid_rate * cfg.n_lots)
@@ -115,13 +122,15 @@ def plan_events(cfg: Config, seed: int) -> tuple[list[Event], list[int], dict[in
 
 
 class TimelineLab:
-    def __init__(self, dataset: str, n_lots: int, seed: int) -> None:
+    def __init__(self, dataset: str, n_lots: int, seed: int, sf: float = 0.01) -> None:
         self.con = duckdb.connect()
         self.n_lots = n_lots
+        self.sf = sf
         if dataset == "tpch":
             self.ds = Dataset(
                 "tpch",
                 {"lineitem": "hash(l_orderkey, l_linenumber)", "orders": "hash(o_orderkey)"},
+                {"lineitem": "l_orderkey", "orders": "o_orderkey"},
                 [("lineitem", "l_extendedprice"), ("orders", "o_totalprice")],
                 ("lineitem", "l_shipmode"),
                 ("orders", "o_orderpriority"),
@@ -141,6 +150,7 @@ class TimelineLab:
             self.ds = Dataset(
                 "orders",
                 {"orders": "hash(order_id)"},
+                {"orders": "order_id"},
                 [("orders", "price"), ("orders", "discount")],
                 ("orders", "status"),
                 ("orders", "customer_email"),
@@ -156,7 +166,7 @@ class TimelineLab:
 
     def _load_tpch(self) -> None:
         c = self.con
-        c.execute("INSTALL tpch; LOAD tpch; CALL dbgen(sf=0.01)")
+        c.execute(f"INSTALL tpch; LOAD tpch; CALL dbgen(sf={self.sf})")
         d0, d1 = c.execute("SELECT MIN(o_orderdate), MAX(o_orderdate) FROM orders").fetchone()
         span = (d1 - d0).days + 1
         c.execute(
@@ -230,6 +240,11 @@ class TimelineLab:
         key = self.ds.fact[table]
         for ev, last in active:
             cond = f"_lot BETWEEN {ev.start} AND {last}"
+            if ev.frac < 1.0:
+                # Loi backend cham mot phan don cua lo; chon theo ma don nen don bi cham o orders thi cac
+                # dong lineitem cua no cung bi cham. frac = 1 giu nguyen SQL cu (tai lap ket qua truoc).
+                ok = self.ds.order_key[table]
+                cond += f" AND hash({ok}, {ev.eid}, 7) % 1000 < {round(ev.frac * 1000)}"
             if ev.kind == "unit_change":
                 targets = [(c, f"{c} * 1000.0") for tb, c in self.ds.money if tb == table]
             elif ev.kind == "new_value":
@@ -404,6 +419,8 @@ class RunResult:
     n_lots: int
     detected_events: int
     events: int
+    missed_lots: int = 0  # lo co drift that ma bo phat hien khong gan nhan
+    drift_lots: int = 0
 
 
 class Simulator:
@@ -411,7 +428,7 @@ class Simulator:
 
     def __init__(self, dataset: str, n_lots: int, seed: int, base_cfg: Config) -> None:
         self.seed = seed
-        self.lab = TimelineLab(dataset, n_lots, seed)
+        self.lab = TimelineLab(dataset, n_lots, seed, base_cfg.sf)
         _, valid, _ = plan_events(base_cfg, seed)
         self.lab.apply_valid_changes(valid, seed)
         self.valid = valid
@@ -429,7 +446,7 @@ class Simulator:
         return self._clean[key]
 
     def sim(self, t: int, rep: SimReport, active: list[tuple[Event, int]]) -> list[dict]:
-        sig = tuple((e.kind, e.eid, e.start, last) for e, last in active)
+        sig = tuple((e.kind, e.eid, e.start, last, e.frac) for e, last in active)
         key = (t, rep.report_id, sig)
         if key not in self._sim:
             self.lab.set_state("s_sim", t, active)
@@ -476,6 +493,14 @@ class Simulator:
     ) -> RunResult:
         events, valid, u = plan_events(cfg, self.seed)
         ds = self.lab.ds
+        if cfg.policy_mix == "tron":
+            # Nua bao cao hold, nua warn; chon theo seed (co dinh giua cac cach lam cua cung seed).
+            ids = sorted(r.report_id for r in reports)
+            random.Random(self.seed * 31 + 1).shuffle(ids)
+            warn = set(ids[: len(ids) // 2])
+            reports = [
+                replace(r, policy="warn" if r.report_id in warn else "hold") for r in reports
+            ]
         rep_by = {r.report_id: r for r in reports}
         groups: dict[str, list[str]] = {}
         for r in reports:
@@ -489,6 +514,7 @@ class Simulator:
                 **{f"S@{tau}": 0 for tau in TAUS},
                 "co": 0,
                 "co_oan@0.001": 0,
+                "sai_kem_co@0.001": 0,
                 "lech_nhom": 0,
                 "vi_pham_an_toan": 0,
                 "khoi_phuc": [],
@@ -497,6 +523,7 @@ class Simulator:
         }
         latency: list[float] = []
         detected = set()
+        missed_lots = 0
         next_iid = 0
         fp_lots = {v for v in valid if u[v] < cfg.p_fp}
 
@@ -522,6 +549,8 @@ class Simulator:
             verdict = self.verdicts(labels, reports) if labels else {}
             if labels and cur_event is not None:
                 detected.add(cur_event.eid)
+            if cur_event is not None and not labels:
+                missed_lots += 1
 
             # ---- do lech cua so moi (dap an) -----------------------------------------------
             drifted_tables = set()
@@ -629,6 +658,7 @@ class Simulator:
                         if d <= 0.001:
                             mp["co_oan@0.001"] += 1
                         if d > 0.001:
+                            mp["sai_kem_co@0.001"] += 1
                             all_ok = False
                         continue
                     for tau in TAUS:
@@ -663,6 +693,8 @@ class Simulator:
             cfg.n_lots - PROFILE_LOTS,
             len(detected),
             len(events),
+            missed_lots,
+            sum(e.fix - e.start for e in events),
         )
 
 

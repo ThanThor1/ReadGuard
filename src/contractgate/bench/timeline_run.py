@@ -47,6 +47,10 @@ def configs_for(sweep: str, value) -> Config:
     return replace(base, name=f"{sweep}={value}", p_fp=float(value))
 
 
+# Kiem tra them (khong ve duong cong): drift mot phan lo, tron chinh sach.
+DRIFT_FRACS = [1.0, 0.5, 0.1]
+
+
 def run_all(seeds: list[int], log=print) -> list[dict]:
     reports = bench_reports()
     rows: list[dict] = []
@@ -55,6 +59,20 @@ def run_all(seeds: list[int], log=print) -> list[dict]:
         sim = Simulator("tpch", Config().n_lots, seed, Config())
         res = sim.run(Config(), reports, measure_latency=True)
         rows += _rows(res, "mac_dinh", None)
+        for f in DRIFT_FRACS:
+            r_f = (
+                res
+                if f == 1.0
+                else sim.run(
+                    replace(Config(), name=f"drift_frac={f}", drift_frac=f), reports, param=f
+                )
+            )
+            rows += _rows(r_f, "ti_le_dong_drift", f)
+        rows += _rows(
+            sim.run(replace(Config(), name="tron", policy_mix="tron"), reports),
+            "chinh_sach_tron",
+            None,
+        )
         for sweep, values in SWEEPS.items():
             for v in values:
                 cfg = configs_for(sweep, v)
@@ -83,6 +101,7 @@ def _rows(res, sweep: str, param) -> list[dict]:
                 **{f"S_tau_{t}": mm[f"S@{t}"] for t in (0.0, 0.001, 0.01, 0.05)},
                 "co": mm["co"],
                 "co_oan": mm["co_oan@0.001"],
+                "sai_kem_co": mm["sai_kem_co@0.001"],
                 "lech_nhom": mm["lech_nhom"],
                 "vi_pham_an_toan": mm["vi_pham_an_toan"],
                 "khoi_phuc_tb": round(mm["khoi_phuc_tb"], 3),
@@ -90,6 +109,9 @@ def _rows(res, sweep: str, param) -> list[dict]:
                 "so_lo": res.n_lots,
                 "su_kien_phat_hien": res.detected_events,
                 "su_kien": res.events,
+                "su_kien_bo_sot": res.events - res.detected_events,
+                "lo_drift": res.drift_lots,
+                "lo_drift_bo_sot": res.missed_lots,
                 "do_tre_ms": ";".join(f"{x:.2f}" for x in res.latency_ms) if p == "P3" else "",
             }
         )
@@ -100,7 +122,18 @@ def _rows(res, sweep: str, param) -> list[dict]:
 # Tong hop
 # --------------------------------------------------------------------------------------------
 
-METRICS = ("W", "S", "co", "co_oan", "lech_nhom", "vi_pham_an_toan", "khoi_phuc_tb")
+METRICS = (
+    "W",
+    "S",
+    "sai_kem_co",
+    "co_oan",
+    "co",
+    "lech_nhom",
+    "vi_pham_an_toan",
+    "khoi_phuc_tb",
+    "su_kien_bo_sot",
+    "lo_drift_bo_sot",
+)
 
 
 def _get(rows, sweep, param, policy, key):
@@ -136,7 +169,7 @@ def paired(rows: list[dict], sweep="mac_dinh", param="", base="P3") -> list[dict
     for other in POLICIES:
         if other == base:
             continue
-        for k in ("W", "S", "lech_nhom"):
+        for k in ("W", "S", "sai_kem_co", "co_oan", "lech_nhom"):
             a, b = _get(rows, sweep, param, other, k), _get(rows, sweep, param, base, k)
             diffs = [a[s] - b[s] for s in sorted(a) if s in b]
             mu, lo, hi = mean_ci(diffs)
@@ -327,45 +360,85 @@ def latency_stats(rows: list[dict]) -> tuple[float, float, int]:
     return (xs[len(xs) // 2], xs[min(len(xs) - 1, int(0.95 * len(xs)))], len(xs))
 
 
-def main(seeds: list[int]) -> None:
-    t0 = time.time()
-    print(
-        f"Thí nghiệm dòng thời gian: {len(seeds)} seed, cấu hình mặc định + 3 đường cong × 5 giá trị"
+def run_sf(seeds: list[int], sf: float = 0.1, log=print) -> list[dict]:
+    """Kiem tra do ben: cau hinh mac dinh o TPC-H SF lon hon, it seed."""
+    reports = bench_reports()
+    rows: list[dict] = []
+    for seed in seeds:
+        t0 = time.time()
+        cfg = replace(Config(), name=f"sf={sf}", sf=sf)
+        sim = Simulator("tpch", cfg.n_lots, seed, cfg)
+        rows += _rows(sim.run(cfg, reports), f"sf_{sf}", None)
+        log(f"  SF {sf} seed {seed}: {time.time() - t0:.0f} giây")
+    return rows
+
+
+def _read(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    for r in rows:
+        r["seed"] = int(r["seed"])
+    return rows
+
+
+def _fmt(r, k):
+    return f"{r[k + '_tb']:.1f} [{r[k + '_ci_duoi']:.1f}; {r[k + '_ci_tren']:.1f}]".replace(
+        ".", ","
     )
-    rows = run_all(seeds)
+
+
+def _policy_table(summary, sweep, param, cols) -> list[str]:
+    head = "| Cách làm | " + " | ".join(t for _, t in cols) + " |"
+    out = [head, "|---" * (len(cols) + 1) + "|"]
+    for p in POLICIES:
+        r = next(
+            x
+            for x in summary
+            if x["duong_cong"] == sweep and str(x["tham_so"]) == str(param) and x["cach_lam"] == p
+        )
+        out.append(f"| {POLICY_VI[p]} | " + " | ".join(_fmt(r, k) for k, _ in cols) + " |")
+    return out
+
+
+def report(rows: list[dict], sf_rows: list[dict], seeds: list[int], elapsed: float) -> str:
     summary = summarize(rows)
     pair = paired(rows)
     cross = crossings(rows)
-    write_csv(OUT / "timeline_runs.csv", rows)
     write_csv(OUT / "timeline_summary.csv", summary)
     write_csv(OUT / "timeline_paired.csv", pair)
     write_csv(OUT / "timeline_crossings.csv", cross)
     pngs = plot(summary, OUT)
     p50, p95, n_lat = latency_stats(rows)
-
-    d = [r for r in summary if r["duong_cong"] == "mac_dinh"]
     n_rep = next(int(r["so_bao_cao"]) for r in rows if r["duong_cong"] == "mac_dinh")
     n_lot = next(int(r["so_lo"]) for r in rows if r["duong_cong"] == "mac_dinh")
-    lines = [
+    L = [
         "# Thí nghiệm dòng thời gian (SPEC v2 mục 13.2)",
         "",
         f"{len(seeds)} seed; cấu hình mặc định: TPC-H SF 0,01, N = 200 lô (10 lô đầu học profile), {n_rep} báo cáo "
-        f"(chính sách hold), 6 sự kiện drift, M = 4, 10% lô có thay đổi hợp lệ, báo nhầm 10%, τ = 0,1%. "
-        f"Tổng {n_rep * n_lot} báo cáo-lô mỗi seed. Trung bình [KTC 95%].",
+        "(chính sách hold), 6 sự kiện drift chạm toàn bộ lô, M = 4, 10% lô có thay đổi hợp lệ, báo nhầm 10%, τ = 0,1%. "
+        f"Mỗi seed {n_rep * n_lot} báo cáo-lô. Số liệu: trung bình [KTC 95%] theo seed.",
         "",
-        "| Cách làm | W (sai, không cờ) | S (giữ oan) | Có cờ | Cờ oan | Lệch nhóm | Vi phạm an toàn | Khôi phục (lô) |",
-        "|---|---|---|---|---|---|---|---|",
+        "## Bảng chính (cấu hình mặc định, M = 4)",
+        "",
+        "W = báo cáo-lô hiện số sai **không** cờ; S = báo cáo-lô bị giữ ở số cũ khi số mới đúng; *sai kèm cờ* = hiện số sai "
+        "nhưng có cờ cảnh báo; *cờ oan* = gắn cờ trong khi số mới đúng.",
+        "",
     ]
-    for r in d:
-
-        def f(k, r=r):
-            return f"{r[k + '_tb']:.1f} [{r[k + '_ci_duoi']:.1f}, {r[k + '_ci_tren']:.1f}]"
-
-        lines.append(
-            f"| {POLICY_VI[r['cach_lam']]} | {f('W')} | {f('S')} | {f('co')} | {f('co_oan')} | {f('lech_nhom')} | "
-            f"{f('vi_pham_an_toan')} | {f('khoi_phuc_tb')} |"
-        )
-    lines += [
+    L += _policy_table(
+        summary,
+        "mac_dinh",
+        "",
+        [
+            ("W", "W: sai, không cờ"),
+            ("S", "S: giữ oan"),
+            ("sai_kem_co", "Sai kèm cờ"),
+            ("co_oan", "Cờ oan"),
+            ("lech_nhom", "Lệch nhóm"),
+            ("vi_pham_an_toan", "Vi phạm an toàn"),
+        ],
+    )
+    L += [
         "",
         "## So sánh theo cặp (cùng seed), cấu hình mặc định",
         "",
@@ -373,11 +446,15 @@ def main(seeds: list[int]) -> None:
         "|---|---|---|---|---|---|",
     ]
     for r in pair:
-        lines.append(
+        if r["hieu_tb"] == 0 and r["ci_duoi"] == 0 and r["ci_tren"] == 0:
+            continue
+        L.append(
             f"| {r['so_voi']} | {r['chi_so']} | {r['hieu_tb']} [{r['ci_duoi']}, {r['ci_tren']}] | "
             f"{'có' if r['co_y_nghia_95'] else 'không'} | {r['seed_khac_lon_hon']} / {r['seed_bang']} / {r['seed_nho_hon']} | {r['p_kiem_dinh_dau']} |"
         )
-    lines += [
+    L += [
+        "",
+        "(Các cặp có hiệu bằng 0 ở mọi seed không ghi lại; xem `timeline_paired.csv`.)",
         "",
         "## Điểm giao: lợi thế (W+S)(P1) − (W+S)(P3) theo cặp",
         "",
@@ -385,18 +462,134 @@ def main(seeds: list[int]) -> None:
         "|---|---|---|---|",
     ]
     for r in cross:
-        lines.append(
+        L.append(
             f"| {SWEEP_VI[r['duong_cong']]} | {r['diem']} | {r['diem_giao_trung_binh'] or 'không có trong khoảng'} | "
             f"{r['gia_tri_nho_nhat_ci_cham_0'] or 'không có'} |"
         )
-    lines += [
+    L += [
         "",
-        f"Độ trễ cổng (phát hiện + bộ luật cho {n_rep} báo cáo, lô có nhãn, {n_lat} mẫu): "
-        f"p50 = {p50:.1f} ms, p95 = {p95:.1f} ms.",
+        "## Bảng bổ sung",
+        "",
+        "### Drift chạm một phần lô (tỉ lệ đơn trong lô bị lỗi backend chạm tới)",
+        "",
+    ]
+    for f in DRIFT_FRACS:
+        miss = next(
+            x
+            for x in summary
+            if x["duong_cong"] == "ti_le_dong_drift"
+            and str(x["tham_so"]) == str(f)
+            and x["cach_lam"] == "P0"
+        )
+        tot_lots = next(
+            int(r["lo_drift"])
+            for r in rows
+            if r["duong_cong"] == "ti_le_dong_drift" and str(r["tham_so"]) == str(f)
+        )
+        L += [
+            f"**{round(f * 100)}% đơn trong lô bị drift.** Sự kiện bỏ sót hoàn toàn (không lô nào có nhãn): "
+            f"{_fmt(miss, 'su_kien_bo_sot')} / 6; lô drift không có nhãn: {_fmt(miss, 'lo_drift_bo_sot')} / {tot_lots}.",
+            "",
+        ]
+        L += _policy_table(
+            summary,
+            "ti_le_dong_drift",
+            f,
+            [
+                ("W", "W"),
+                ("S", "S"),
+                ("sai_kem_co", "Sai kèm cờ"),
+                ("co_oan", "Cờ oan"),
+                ("vi_pham_an_toan", "Vi phạm an toàn"),
+            ],
+        )
+        L.append("")
+    L += ["### Trộn chính sách: nửa báo cáo hold, nửa warn (chọn theo seed)", ""]
+    L += _policy_table(
+        summary,
+        "chinh_sach_tron",
+        "",
+        [
+            ("W", "W"),
+            ("S", "S"),
+            ("sai_kem_co", "Sai kèm cờ"),
+            ("co_oan", "Cờ oan"),
+            ("lech_nhom", "Lệch nhóm"),
+        ],
+    )
+    L += [
+        "",
+        "P1 và P2 không dùng chính sách chủ báo cáo (P1 luôn giữ, P2 luôn gắn cờ) nên không đổi so với bảng chính.",
+        "",
+    ]
+    if sf_rows:
+        sf_seeds = sorted({r["seed"] for r in sf_rows})
+        base = [r for r in rows if r["duong_cong"] == "mac_dinh" and r["seed"] in sf_seeds]
+        L += [
+            f"### Độ bền theo quy mô dữ liệu: SF 0,1 so với SF 0,01 (cấu hình mặc định, cùng seed {sf_seeds})",
+            "",
+            "| Cách làm | W SF 0,01 | W SF 0,1 | S SF 0,01 | S SF 0,1 |",
+            "|---|---|---|---|---|",
+        ]
+
+        def mc(rs, p, k):
+            return mean_ci([float(r[k]) for r in rs if r["cach_lam"] == p])
+
+        def f3(t):
+            return f"{t[0]:.1f} [{t[1]:.1f}; {t[2]:.1f}]".replace(".", ",")
+
+        for p in POLICIES:
+            L.append(
+                f"| {POLICY_VI[p]} | {f3(mc(base, p, 'W'))} | {f3(mc(sf_rows, p, 'W'))} | {f3(mc(base, p, 'S'))} | {f3(mc(sf_rows, p, 'S'))} |"
+            )
+
+        def share(rs):
+            by = {(r["seed"], r["cach_lam"]): float(r["S"]) for r in rs}
+            d_mech = [by[(s, "P1")] - by[(s, "P3b")] for s in sf_seeds]
+            d_rule = [by[(s, "P3b")] - by[(s, "P3")] for s in sf_seeds]
+            return mean_ci(d_mech), mean_ci(d_rule)
+
+        (m1, r1), (m2, r2) = share(base), share(sf_rows)
+        L += [
+            "",
+            "| Phần giảm S so với P1 | SF 0,01 | SF 0,1 |",
+            "|---|---|---|",
+            f"| Cơ chế giữ: S(P1) − S(P3b) | {f3(m1)} | {f3(m2)} |",
+            f"| Bộ luật: S(P3b) − S(P3) | {f3(r1)} | {f3(r2)} |",
+            "",
+        ]
+    L += [
+        "## Chỉ số phụ",
+        "",
+        f"- Độ trễ cổng (phát hiện + bộ luật cho {n_rep} báo cáo, ở lô có nhãn, {n_lat} mẫu): p50 = {p50:.1f} ms, p95 = {p95:.1f} ms.",
+        "- **Thời gian khôi phục không đưa vào bảng chính:** trong thiết lập này nó luôn bằng 0 với mọi cách làm, vì lô sửa "
+        "khôi phục toàn bộ dữ liệu và mô phỏng gỡ ghim (hoặc bỏ cờ) ngay ở chính lô sửa, trước khi hiển thị; không có độ trễ "
+        "duyệt lại hay kiểm lại nào được mô hình hóa. Giá trị vẫn ghi trong `timeline_runs.csv` (cột `khoi_phuc_tb`).",
         "",
         "Biểu đồ: "
         + ", ".join(p.name for p in pngs)
-        + f". Thời gian chạy: {time.time() - t0:.0f} giây.",
+        + f". Thời gian tổng hợp/chạy: {elapsed:.0f} giây.",
+        "",
     ]
-    (OUT / "timeline_summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("\n".join(lines))
+    notes = OUT / "timeline_nhan_xet.md"
+    if notes.exists():
+        L += [notes.read_text(encoding="utf-8")]
+    return "\n".join(L)
+
+
+def main(seeds: list[int], phan: str = "tat_ca", sf_seeds: list[int] | None = None) -> None:
+    """phan: 'chinh' (20 seed, moi cau hinh) | 'sf01' (SF 0,1, 5 seed) | 'tong_hop' (chi dung bang) | 'tat_ca'."""
+    t0 = time.time()
+    sf_seeds = sf_seeds or [1, 2, 3, 4, 5]
+    if phan in ("chinh", "tat_ca"):
+        print(f"Thí nghiệm dòng thời gian: {len(seeds)} seed")
+        write_csv(OUT / "timeline_runs.csv", run_all(seeds))
+    if phan in ("sf01", "tat_ca"):
+        print(f"Kiểm tra độ bền SF 0,1: seed {sf_seeds}")
+        write_csv(OUT / "timeline_sf01_runs.csv", run_sf(sf_seeds))
+    if phan in ("chinh", "sf01") and phan != "tat_ca":
+        return
+    rows, sf_rows = _read(OUT / "timeline_runs.csv"), _read(OUT / "timeline_sf01_runs.csv")
+    text = report(rows, sf_rows, sorted({r["seed"] for r in rows}), time.time() - t0)
+    (OUT / "timeline_summary.md").write_text(text, encoding="utf-8")
+    print(text)

@@ -73,6 +73,12 @@ def main() -> None:
     pt.add_argument(
         "--seeds", type=int, nargs="+", default=list(range(1, 21)), help="mặc định 20 seed: 1..20"
     )
+    pt.add_argument(
+        "--phan",
+        choices=["tat_ca", "chinh", "sf01", "tong_hop"],
+        default="tat_ca",
+        help="chạy phần nào (mặc định tất cả: chính 20 seed, độ bền SF 0,1, rồi tổng hợp)",
+    )
     args = ap.parse_args()
     if args.lenh == "timeline":
         from contractgate.bench import timeline_run
@@ -81,7 +87,7 @@ def main() -> None:
         if not frozen:
             sys.exit(f"Dừng: {why}. Thí nghiệm 13.2 chỉ chạy khi bộ luật đã đóng băng.")
         print(f"Bộ luật: {why}")
-        timeline_run.main(args.seeds)
+        timeline_run.main(args.seeds, args.phan)
         return
     rules_main(args)
 
