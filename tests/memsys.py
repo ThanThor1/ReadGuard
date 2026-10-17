@@ -101,3 +101,48 @@ def make_reviewer(sys: MemSystem, timeout_fail: bool = False):
         return sorted(set(spec.allowed) | set(prof.categories if prof else []))
 
     return Reviewer(sys.gate, FakeSource(sys), wait, allowed)
+
+
+class MemService:
+    """Cung giao dien voi contractgate.service.Service nhung chay tren bo nho (cho TestClient)."""
+
+    def __init__(self):
+        from contractgate import publish
+
+        self.sys = MemSystem(
+            publisher=lambda: publish.refresh_all(self.sys.lake, self.sys.state, T)
+        )
+        self.table = T
+        self._wire()
+
+    def _wire(self):
+        self.adapter = self.sys.lake
+        self.state = self.sys.state
+        self.gate = self.sys.gate
+        self.contract = self.sys.contract
+        self.reports = self.sys.reports
+        self.reviewer = make_reviewer(self.sys)
+
+    def allowed_values(self, col):
+        return self.reviewer.allowed(col)
+
+    def send_batch(self, scenario, wait=True):
+        sid = self.sys.send(scenario)
+        return {
+            "scenario": scenario,
+            "n_orders": len(
+                self.sys.lake.changed_rows(T, self.sys.lake.tables[T].snapshots[-2].id, sid)
+            ),
+            "snapshot_id": sid,
+        }
+
+    def reset(self):
+        from contractgate import publish
+
+        self.sys = MemSystem(
+            publisher=lambda: publish.refresh_all(self.sys.lake, self.sys.state, T)
+        )
+        self._wire()
+        latest = self.sys.init()
+        publish.refresh_all(self.sys.lake, self.sys.state, T)
+        return latest

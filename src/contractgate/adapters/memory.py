@@ -155,3 +155,6 @@ class MemoryLakehouse:
 
     def write_report_result(self, report_id: str, rows: list[dict]) -> None:
         self.results[report_id] = [dict(r) for r in rows]
+
+    def read_report_result(self, report_id: str) -> list[dict]:
+        return [dict(r) for r in self.results.get(report_id, [])]

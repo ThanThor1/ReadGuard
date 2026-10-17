@@ -53,6 +53,9 @@ class Service:
             self.publisher()
 
     # ---- pipeline ----------------------------------------------------------------------------
+    def pipeline_status(self) -> dict:
+        return pipeline_ctl.cdc_status()
+
     def snapshot_ids(self) -> list[int]:
         return [s.id for s in self.adapter.list_snapshots(self.table)]
 

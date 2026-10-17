@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ContractGate</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">ContractGate <span class="sub">cổng kiểm báo cáo sau khi nạp</span></div>
+  <div class="mode" role="radiogroup" aria-label="Chế độ">
+    <span>Chế độ:</span>
+    <label><input type="radio" name="mode" value="step"> Từng bước</label>
+    <label><input type="radio" name="mode" value="auto"> Tự động</label>
+  </div>
+</header>
+
+<section class="bar">
+  <div class="group">
+    <span class="lbl">Pipeline (bộ sinh ghi vào Postgres):</span>
+    <button data-batch="normal">Lô bình thường</button>
+    <button data-batch="unit_change">Đổi đơn vị</button>
+    <button data-batch="new_value">Trạng thái mới</button>
+    <button data-batch="null_spike">Null tăng</button>
+  </div>
+  <div class="group">
+    <button id="btn-check" class="primary">Chạy bước kiểm ▶</button>
+    <button id="btn-reset" class="danger">Reset</button>
+  </div>
+</section>
+<div id="toast" class="toast" hidden></div>
+
+<nav class="tabs">
+  <button class="tab active" data-tab="main">Tổng quan</button>
+  <button class="tab" data-tab="inside">Bên trong</button>
+  <span id="pipe-status" class="pipe"></span>
+</nav>
+
+<main id="tab-main">
+  <section class="panel">
+    <h2>Dòng thời gian snapshot <code id="tbl">raw.orders</code></h2>
+    <div id="timeline" class="timeline"></div>
+    <div class="legend">
+      <span><i class="dot clean"></i>sạch</span><span><i class="dot drift"></i>drift</span>
+      <span><i class="dot chua_kiem"></i>chưa kiểm</span><span><i class="dot thieu_du_lieu"></i>chưa đủ dữ liệu</span>
+      <span><b class="markbar">┃</b> mốc đã kiểm</span>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>Báo cáo</h2>
+      <div id="reports" class="cards"></div>
+    </section>
+    <section class="panel">
+      <h2>Khu cách ly (hồ sơ drift)</h2>
+      <div id="incidents"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Nhật ký B1 → B9</h2>
+    <div id="events" class="events"></div>
+  </section>
+</main>
+
+<main id="tab-inside" hidden>
+  <section class="panel"><h2>Dữ liệu thô của sổ sách và Iceberg</h2><div id="internals"></div></section>
+</main>
+
+<dialog id="modal">
+  <div class="modal-head"><h3 id="modal-title"></h3><button id="modal-close" aria-label="Đóng">✕</button></div>
+  <div id="modal-body"></div>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

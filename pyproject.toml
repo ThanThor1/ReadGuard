@@ -38,3 +38,7 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "BLE"]
 # Chu tieng Viet trong chuoi/comment khong phai loi "ky tu mo ho"; dong dai do chuoi trace.
 ignore = ["E501", "RUF001", "RUF002", "RUF003", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI khai bao body bang Body(...) trong tham so mac dinh - idiom cua thu vien.
+"src/contractgate/api.py" = ["B008"]
