@@ -180,3 +180,24 @@ def test_mixed_labels_take_worst():
 
 def test_no_labels():
     assert ev([], "SELECT SUM(price) FROM orders").verdict is K
+
+
+MULTI = [
+    DriftLabel("l_extendedprice", DriftType.UNIT_CHANGE, {"k": 100.0}, table="lineitem"),
+    DriftLabel("o_totalprice", DriftType.UNIT_CHANGE, {"k": 100.0}, table="orders"),
+]
+
+
+def test_multi_table_money_group_cancels_on_same_row():
+    sql = "SELECT AVG(l_extendedprice / o_totalprice) FROM lineitem JOIN orders ON l_orderkey = o_orderkey"
+    v = rules.evaluate(MULTI, sql, "lineitem")
+    assert v.verdict is K and "U4" in v.rule_ids
+    # Chi lineitem drift: ti so bi nhan k -> sai.
+    v1 = rules.evaluate(MULTI[:1], sql, "lineitem")
+    assert v1.verdict is S
+
+
+def test_multi_table_qualifier_resolution():
+    sql = "SELECT SUM(o.o_totalprice) FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey"
+    assert rules.evaluate(MULTI, sql, "lineitem").verdict is S
+    assert rules.evaluate(MULTI[:1], sql, "lineitem").verdict is K

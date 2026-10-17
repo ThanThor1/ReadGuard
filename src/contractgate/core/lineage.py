@@ -180,30 +180,46 @@ def _alias_map(ast: exp.Expression) -> dict[str, set[str]]:
 
 @dataclass
 class DriftTarget:
-    """Bang va cac cot dang bi drift ma ta can do anh huong."""
+    """Cac cap (bang, cot) dang bi drift ma ta can do anh huong.
 
-    table: str
-    columns: frozenset[str]
+    Thuong chi mot bang; nhieu bang khi ca nhom cot tien cua cac bang nap cung lo (vd lineitem va
+    orders cua TPC-H) cung bi nhan k trong mot snapshot.
+    """
+
+    pairs: frozenset[tuple[str, str]]
 
     @classmethod
     def of(cls, table: str, columns) -> DriftTarget:
-        return cls(
-            table=table.split(".")[-1].lower(), columns=frozenset(c.lower() for c in columns)
-        )
+        t = table.split(".")[-1].lower()
+        return cls(pairs=frozenset((t, c.lower()) for c in columns))
+
+    @classmethod
+    def multi(cls, pairs) -> DriftTarget:
+        return cls(pairs=frozenset((t.split(".")[-1].lower(), c.lower()) for t, c in pairs))
+
+    @property
+    def tables(self) -> frozenset[str]:
+        return frozenset(t for t, _ in self.pairs)
+
+    @property
+    def columns(self) -> frozenset[str]:
+        return frozenset(c for _, c in self.pairs)
 
 
 def is_drifted_column(col: exp.Column, target: DriftTarget, aliases: dict[str, set[str]]) -> bool:
-    if col.name.lower() not in target.columns:
+    name = col.name.lower()
+    owners = {t for t, c in target.pairs if c == name}
+    if not owners:
         return False
     q = (col.table or "").lower()
     if not q:
         # Khong co ten bang: coi la cot cua bang bi drift neu bang do co mat trong cau.
         # (Lam the nay an toan: co the bao thua "Khong chac", khong bao gio bo sot.)
-        return any(target.table in tabs for tabs in aliases.values())
+        return any(owners & tabs for tabs in aliases.values())
     tabs = aliases.get(q)
     if tabs is None:
-        return q == target.table
-    return target.table in tabs
+        return q in owners
+    return bool(owners & tabs)
 
 
 def drifted_refs(model: QueryModel, target: DriftTarget) -> list[exp.Column]:
@@ -217,7 +233,7 @@ def drifted_refs(model: QueryModel, target: DriftTarget) -> list[exp.Column]:
 
 def star_reads_target(model: QueryModel, target: DriftTarget) -> bool:
     """`SELECT *` (ngoai COUNT(*)) tren bang bi drift cung la tham chieu toi cot bi drift."""
-    if target.table not in model.tables():
+    if not (target.tables & model.tables()):
         return False
     for star in model.ast.find_all(exp.Star):
         if isinstance(star.parent, exp.Count):
@@ -239,7 +255,7 @@ def subtree_references(e: exp.Expression, model: QueryModel, target: DriftTarget
     for c in e.find_all(exp.Column):
         if not isinstance(c.this, exp.Star) and is_drifted_column(c, target, aliases):
             return True
-    if target.table in {t.name.lower() for t in e.find_all(exp.Table)}:
+    if target.tables & {t.name.lower() for t in e.find_all(exp.Table)}:
         for star in e.find_all(exp.Star):
             if not isinstance(star.parent, exp.Count):
                 return True

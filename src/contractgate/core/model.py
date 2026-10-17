@@ -71,6 +71,8 @@ class DriftLabel:
     drift_type: DriftType
     params: dict[str, Any] = field(default_factory=dict)
     evidence: dict[str, Any] = field(default_factory=dict)
+    # Bang chua cot; None = bang nguon dang kiem (truong hop thuong, mot bang).
+    table: str | None = None
 
     @property
     def k(self) -> float | None:

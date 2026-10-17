@@ -908,9 +908,10 @@ def evaluate_group(
             f"không phân tích được SQL: {e} (G2) → KHÔNG CHẮC",
         )
     tname = table.split(".")[-1].lower()
+    tables = {(lb.table or tname).split(".")[-1].lower() for lb in group.labels}
 
     if group.drift_type is DriftType.STRUCTURAL:
-        if tname in model.tables():
+        if tables & model.tables():
             ev = group.labels[0].evidence
             detail = ", ".join(
                 f"{k}: {', '.join(v)}"
@@ -926,13 +927,18 @@ def evaluate_group(
                 report_id,
                 Verdict.KHONG_CHAC,
                 ["G3"],
-                f"bảng {tname} đổi cấu trúc ({detail or 'cột/kiểu khác'}) (G3) → KHÔNG CHẮC",
+                f"bảng {', '.join(sorted(tables))} đổi cấu trúc ({detail or 'cột/kiểu khác'}) (G3) → KHÔNG CHẮC",
             )
         return ReportVerdict(
-            report_id, Verdict.KHONG_SAI, ["G1"], f"báo cáo không đọc bảng {tname} (G1) → KHÔNG SAI"
+            report_id,
+            Verdict.KHONG_SAI,
+            ["G1"],
+            f"báo cáo không đọc bảng {', '.join(sorted(tables))} (G1) → KHÔNG SAI",
         )
 
-    target = DriftTarget.of(tname, group.columns)
+    target = DriftTarget.multi(
+        ((lb.table or tname), lb.column) for lb in group.labels if lb.column is not None
+    )
     refs = lineage.references(model, target)
     if not refs:
         cols = ", ".join(sorted(target.columns))
