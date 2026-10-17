@@ -194,10 +194,26 @@ class StructuralTruth:
                 self._clean[key] = None
         return self._clean[key]
 
-    def can_change(self, rep: BenchReport, spec: DriftSpec) -> bool:
+    def informative(self, rep: BenchReport) -> bool:
+        """Bao cao cho ket qua khac nhau tren cac CSDL nho? Neu luon rong/hang (vd bo loc qua hep
+        khong dong nao khop) thi phep thu khong noi duoc gi: dap an cau truc la 'khong xac dinh'."""
+        seen = set()
+        for i in range(self.lab.n_db):
+            rows = self._clean_rows(rep, i)
+            if rows is None:
+                continue
+            seen.add(repr(sorted(repr(sorted(r.items())) for r in rows)))
+            if len(seen) > 1:
+                return True
+        return False
+
+    def can_change(self, rep: BenchReport, spec: DriftSpec) -> bool | None:
         key = (rep.report_id, spec.signature())
         if key in self._cache:
             return self._cache[key]
+        if not self.informative(rep):
+            self._cache[key] = None
+            return None
         changed = False
         for i in range(self.lab.n_db):
             clean = self._clean_rows(rep, i)
