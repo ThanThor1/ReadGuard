@@ -1,6 +1,6 @@
 """Dap an that va so sanh baseline (muc 12). CHI DE CHUNG MINH, khong anh huong quyet dinh.
 
-Day (cung benchmark) la noi DUY NHAT duoc doc dap an sach (`truth`).
+Chi file nay va benchmark duoc doc dap an sach (`truth`).
 
 Moi bao cao tinh ba gia tri:
   1. Neu khong co ContractGate: chay SQL tren snapshot moi nhat cua raw.orders.

@@ -15,8 +15,14 @@ from contractgate.bench.workload import load_workload
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "bench" / "results"
-FROZEN_TAG = "rules-frozen"
-FROZEN_PATHS = ["src/contractgate/core"]
+# SPEC v2 muc 15.0: dong bang dung 4 file cua bo luat (decide/model/ports duoc sua cho nhom nhat quan).
+FROZEN_TAG = "rules-frozen-v2"
+FROZEN_PATHS = [
+    "src/contractgate/core/drift.py",
+    "src/contractgate/core/lineage.py",
+    "src/contractgate/core/rules.py",
+    "src/contractgate/core/profile.py",
+]
 
 
 def rules_frozen() -> tuple[bool, str]:

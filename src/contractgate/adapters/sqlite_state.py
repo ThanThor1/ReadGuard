@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from contractgate.core.model import (
     Incident,
     Pin,
     Report,
+    ReportGroup,
     ReportVerdict,
     Verdict,
 )
@@ -45,6 +47,10 @@ CREATE TABLE IF NOT EXISTS pins      (report_id TEXT PRIMARY KEY,
                         snapshot_id INTEGER,
                         incident_ids TEXT);
 CREATE TABLE IF NOT EXISTS events    (ts TEXT, step TEXT, message TEXT);
+CREATE TABLE IF NOT EXISTS groups    (group_id TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE IF NOT EXISTS renders   (ts TEXT, report_id TEXT, snapshot_id INTEGER,
+                        state TEXT,
+                        incident_ids TEXT);
 -- Them ngoai muc 9: lan xuat bao cao gan nhat, de B9 bo qua bao cao hold da dung snapshot ghim.
 CREATE TABLE IF NOT EXISTS published (report_id TEXT PRIMARY KEY, snapshot_id INTEGER,
                         trang_thai TEXT, published_at TEXT);
@@ -59,6 +65,8 @@ TABLES = (
     "pins",
     "events",
     "published",
+    "groups",
+    "renders",
 )
 
 
@@ -72,6 +80,25 @@ class SqliteState:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._lock = threading.RLock()
         self._db.executescript(SCHEMA)
+        # File so sach tao tu SPEC v1 chua co cot reports.group_id (muc 9 v2): them vao cho.
+        cols = {r[1] for r in self._db.execute("PRAGMA table_info(reports)")}
+        if "group_id" not in cols:
+            self._db.execute("ALTER TABLE reports ADD COLUMN group_id TEXT NULL")
+
+    @contextmanager
+    def transaction(self):
+        """B5 + B6 trong mot giao dich: chet giua chung thi khong de lai ho so ma chua ghim."""
+        with self._lock:
+            if self._db.in_transaction:  # long nhau: giao dich ngoai lo
+                yield
+                return
+            self._db.execute("BEGIN")
+            try:
+                yield
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
+            self._db.execute("COMMIT")
 
     def _q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self._lock:
@@ -89,16 +116,40 @@ class SqliteState:
     # ---- reports -----------------------------------------------------------------------------
     def list_reports(self) -> list[Report]:
         return [
-            Report(r["report_id"], r["name"], r["sql_text"], r["policy"], r["owner"] or "")
+            Report(
+                r["report_id"],
+                r["name"],
+                r["sql_text"],
+                r["policy"],
+                r["owner"] or "",
+                r["group_id"],
+            )
             for r in self._q("SELECT * FROM reports ORDER BY rowid")
         ]
 
     def upsert_report(self, report: Report) -> None:
         self._x(
-            "INSERT INTO reports VALUES (?,?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET "
-            "name=excluded.name, sql_text=excluded.sql_text, policy=excluded.policy, owner=excluded.owner",
-            (report.report_id, report.name, report.sql, report.policy, report.owner),
+            "INSERT INTO reports (report_id, name, sql_text, policy, owner, group_id) VALUES (?,?,?,?,?,?) "
+            "ON CONFLICT(report_id) DO UPDATE SET name=excluded.name, sql_text=excluded.sql_text, "
+            "policy=excluded.policy, owner=excluded.owner, group_id=excluded.group_id",
+            (
+                report.report_id,
+                report.name,
+                report.sql,
+                report.policy,
+                report.owner,
+                report.group_id,
+            ),
         )
+
+    def list_groups(self) -> list[ReportGroup]:
+        return [
+            ReportGroup(r["group_id"], r["name"])
+            for r in self._q("SELECT * FROM groups ORDER BY rowid")
+        ]
+
+    def upsert_group(self, group: ReportGroup) -> None:
+        self._x("INSERT OR REPLACE INTO groups VALUES (?,?)", (group.group_id, group.name))
 
     # ---- profiles ----------------------------------------------------------------------------
     def get_profiles(self) -> dict[str, ColumnProfile]:
@@ -262,6 +313,25 @@ class SqliteState:
     def list_events(self, limit: int = 200) -> list[dict]:
         rows = self._q("SELECT rowid AS id, * FROM events ORDER BY rowid DESC LIMIT ?", (limit,))
         return [dict(r) for r in reversed(rows)]
+
+    # ---- renders (B9): bao cao da hien snapshot nao ----------------------------------------
+    def add_render(
+        self, report_id: str, snapshot_id: int | None, state: str, incident_ids: list[int]
+    ) -> None:
+        self._x(
+            "INSERT INTO renders VALUES (?,?,?,?,?)",
+            (
+                datetime.now().isoformat(timespec="milliseconds"),
+                report_id,
+                snapshot_id,
+                state,
+                json.dumps(incident_ids),
+            ),
+        )
+
+    def list_renders(self, limit: int = 1000) -> list[dict]:
+        rows = self._q("SELECT * FROM renders ORDER BY rowid DESC LIMIT ?", (limit,))
+        return [{**dict(r), "incident_ids": json.loads(r["incident_ids"])} for r in reversed(rows)]
 
     # ---- published (B9) ----------------------------------------------------------------------
     def get_published(self, report_id: str) -> dict | None:

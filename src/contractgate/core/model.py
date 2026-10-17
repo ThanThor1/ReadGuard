@@ -159,6 +159,24 @@ class Report:
     sql: str
     policy: str  # 'hold' | 'warn'
     owner: str = ""
+    # Nhom nhat quan (muc 9.1): bao cao cung nhom luon doc cung mot snapshot khi co ghim hold.
+    group_id: str | None = None
+
+
+@dataclass(frozen=True)
+class ReportGroup:
+    group_id: str
+    name: str
+
+
+def load_groups(path: str | Path) -> list[ReportGroup]:
+    """Muc `groups` cua config/reports.yaml (ten hien thi cua nhom nhat quan)."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    declared = {g["group_id"]: g.get("name", g["group_id"]) for g in data.get("groups") or []}
+    for r in data["reports"]:
+        if r.get("group") and r["group"] not in declared:
+            declared[r["group"]] = r["group"]
+    return [ReportGroup(gid, name) for gid, name in declared.items()]
 
 
 def load_reports(path: str | Path, base_dir: str | Path | None = None) -> list[Report]:
@@ -178,6 +196,7 @@ def load_reports(path: str | Path, base_dir: str | Path | None = None) -> list[R
                 sql=sql.strip().rstrip(";"),
                 policy=r["policy"],
                 owner=r.get("owner", ""),
+                group_id=r.get("group"),
             )
         )
     return out

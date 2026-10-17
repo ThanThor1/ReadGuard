@@ -11,7 +11,7 @@ from contractgate.adapters import pipeline_ctl
 from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
 from contractgate.adapters.source_pg import SourcePostgres
 from contractgate.adapters.sqlite_state import SqliteState
-from contractgate.core.model import load_contract, load_reports
+from contractgate.core.model import load_contract, load_groups, load_reports
 from contractgate.gate import GATE_LOCK, TABLE, Gate
 from contractgate.review import Reviewer
 
@@ -30,6 +30,13 @@ class Service:
         self.state = SqliteState(state_path)
         self.contract = load_contract(CONTRACT_PATH)
         self.reports = load_reports(REPORTS_PATH)
+        self.groups = load_groups(REPORTS_PATH)
+        # config/reports.yaml la nguon goc cua bao cao va nhom: dong bo moi lan khoi dong, de so sach
+        # tao tu ban truoc (chua co group_id) cung co nhom nhat quan ma khong can reset.
+        for r in self.reports:
+            self.state.upsert_report(r)
+        for g in self.groups:
+            self.state.upsert_group(g)
         self.table = TABLE
         self.publisher = lambda: publish.refresh_all(self.adapter, self.state, self.table)
         self.gate = Gate(self.adapter, self.state, self.contract, TABLE, publisher=self._publish)
@@ -107,6 +114,6 @@ class Service:
             self.state.log_event("RESET", "Đã xóa dữ liệu nguồn, truth, bảng Iceberg và sổ sách")
             for _ in range(n_batches):
                 self.send_batch("normal")
-            latest = self.gate.initialize(self.reports)
+            latest = self.gate.initialize(self.reports, self.groups)
             self._publish()
             return latest

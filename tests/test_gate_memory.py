@@ -17,7 +17,9 @@ def test_mark_not_moved_before_check():
 
 
 def test_unit_change_matrix_and_pins():
-    s = MemSystem()
+    # Cau hinh khong nhom (P3a): chi bao cao co ket luan Sai/Khong chac bi ghim. Hanh vi co nhom
+    # nhat quan (SPEC v2 muc 9.1) o tests/test_groups.py.
+    s = MemSystem(groups=False)
     base = s.init()
     snap = s.send("unit_change")
     res = s.gate.check_once()

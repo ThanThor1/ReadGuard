@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from contractgate.core.model import DRIFT_TYPE_VI, DriftType
 from contractgate.gate import GATE_LOCK
-from contractgate.publish import TRANG_THAI
+from contractgate.publish import TRANG_THAI, held_by_group
 from contractgate.review import ReviewError, can_fix
 
 log = logging.getLogger("contractgate.api")
@@ -162,6 +162,9 @@ def create_app(svc, start_auto: bool = True) -> FastAPI:
                     "name": r.name,
                     "policy": r.policy,
                     "owner": r.owner,
+                    "group_id": r.group_id,
+                    "held_by_group": held_by_group(svc.state, r, pin),
+                    "tinh_den_lo": rows[0].get("_tinh_den_lo") if rows else None,
                     "sql": r.sql,
                     "status": STATUS_KEY.get(tt, "ok"),
                     "status_vi": tt,
@@ -347,6 +350,8 @@ def create_app(svc, start_auto: bool = True) -> FastAPI:
                 "snapshots_seen": st.raw("snapshots_seen"),
                 "profiles": st.raw("profiles"),
                 "published": st.raw("published"),
+                "groups": st.raw("groups"),
+                "renders": st.list_renders(200),
                 "iceberg_snapshots": [
                     {"snapshot_id": s.id, "parent_id": s.parent_id, "committed_at": s.committed_at}
                     for s in snapshots()

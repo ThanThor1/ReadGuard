@@ -13,7 +13,7 @@ from datetime import datetime
 
 from contractgate.core import decide
 from contractgate.core.drift import detect, detect_structural
-from contractgate.core.model import DRIFT_TYPE_VI, Contract, DriftLabel, Pin, Report
+from contractgate.core.model import DRIFT_TYPE_VI, Contract, DriftLabel, Pin, Report, ReportGroup
 from contractgate.core.ports import LakehouseAdapter, StateStore
 from contractgate.core.profile import learn_profiles
 
@@ -61,7 +61,7 @@ class Gate:
         self.publisher = publisher
 
     # ---- khoi tao (lenh reset) ---------------------------------------------------------------
-    def initialize(self, reports: list[Report]) -> int:
+    def initialize(self, reports: list[Report], groups: list[ReportGroup] | None = None) -> int:
         """Hoc profile tu cac lo binh thuong da nap va dat moc bang snapshot moi nhat."""
         with GATE_LOCK:
             snaps = self.adapter.list_snapshots(self.table)
@@ -70,6 +70,8 @@ class Gate:
             latest = snaps[-1].id
             for r in reports:
                 self.state.upsert_report(r)
+            for g in groups or []:
+                self.state.upsert_group(g)
             rows = self.adapter.changed_rows(self.table, None, latest)
             for p in learn_profiles(rows, self.contract).values():
                 self.state.save_profile(p)
@@ -87,7 +89,8 @@ class Gate:
     def check_once(self) -> CheckResult:
         with GATE_LOCK:
             res = self._check_once()
-            if self.publisher is not None:
+            # B1 "khong co snapshot moi -> dung": khong chay B9, khong ghi lai bao_cao.* thua.
+            if res.processed and self.publisher is not None:
                 self.publisher()
             return res
 
@@ -165,32 +168,13 @@ class Gate:
                 summary = ", ".join(f"{v.report_id}={v.verdict.vi}" for v in d.verdicts)
                 st.log_event("B4", f"{DRIFT_TYPE_VI[d.group.drift_type]}: {summary}")
 
-            # B5 - ghi ho so (unit_change cung k da gop thanh mot nhom) va ket luan.
-            by_id = {r.report_id: r for r in reports}
-            checked = st.get_checked_snapshot(t)
-            for d in decisions:
-                inc = decide.make_incident(d, t, sid, prev, _now())
-                iid = st.add_incident(inc)
-                res.incident_ids.append(iid)
-                for v in d.verdicts:
-                    st.add_verdict(iid, v)
-                st.log_event(
-                    "B5",
-                    f"Hồ sơ #{iid} ({DRIFT_TYPE_VI[d.group.drift_type]}, mức {'Khẩn' if d.priority == 'khan' else 'Thấp'}),"
-                    f" ảnh hưởng: {', '.join(d.affected) or 'không báo cáo nào'}",
-                )
-                # B6 - ghim cac bao cao bi anh huong theo chinh sach chu bao cao.
-                for rid in d.affected:
-                    old = st.get_pin(rid)
-                    pin = decide.next_pin(old, by_id[rid], iid, checked)
-                    st.set_pin(pin)
-                    if pin.state == "hold" and pin.snapshot_id is not None:
-                        self._protect(pin.snapshot_id)
-                    kept = " (giữ snapshot cũ)" if old is not None else ""
-                    st.log_event(
-                        "B6",
-                        f"{rid}: {'Tạm giữ tại snapshot ' + str(pin.snapshot_id) if pin.state == 'hold' else 'Cảnh báo'}{kept}",
-                    )
+            # B5 + B6 trong MOT giao dich so sach: chet giua chung thi khong con ho so nao cua S
+            # (lan sau lam lai tu dau), khong bao gio co ho so ma chua ghim.
+            protect: set[int] = set()
+            with st.transaction():
+                self._b5_b6(decisions, reports, sid, prev, res, protect)
+            for snap in sorted(protect):
+                self._protect(snap)
 
         # B7 - dong dau DA KIEM. Chi den day khi B5, B6 da xong.
         st.set_checked_snapshot(t, sid)
@@ -214,6 +198,70 @@ class Gate:
         if not res.released:
             st.log_event("B8", "Không có ghim nào cần gỡ")
         return res
+
+    def _b5_b6(
+        self, decisions, reports: list[Report], sid: int, prev: int, res, protect: set[int]
+    ) -> None:
+        st, t = self.state, self.table
+        by_id = {r.report_id: r for r in reports}
+        checked = st.get_checked_snapshot(t)
+        # Ho so cua S da ghi o lan chay truoc (chet sau B6, truoc B7): dung lai, khong tao trung.
+        existing = {
+            (i.drift_type, tuple(sorted(i.columns))): i.incident_id
+            for i in st.list_incidents()
+            if i.table_name == t and i.snapshot_id == sid
+        }
+        for d in decisions:
+            # B5 - ghi ho so (unit_change cung k da gop thanh mot nhom) va ket luan.
+            key = (d.group.drift_type, tuple(sorted(d.group.columns)))
+            iid = existing.get(key)
+            if iid is None:
+                iid = st.add_incident(decide.make_incident(d, t, sid, prev, _now()))
+                for v in d.verdicts:
+                    st.add_verdict(iid, v)
+                st.log_event(
+                    "B5",
+                    f"Hồ sơ #{iid} ({DRIFT_TYPE_VI[d.group.drift_type]}, mức {'Khẩn' if d.priority == 'khan' else 'Thấp'}),"
+                    f" ảnh hưởng: {', '.join(d.affected) or 'không báo cáo nào'}",
+                )
+            else:
+                st.log_event(
+                    "B5", f"Hồ sơ #{iid} của snapshot {sid} đã có từ lần chạy trước, dùng lại"
+                )
+            res.incident_ids.append(iid)
+
+            # B6 - ghim cac bao cao bi anh huong theo chinh sach chu bao cao.
+            for rid in d.affected:
+                old = st.get_pin(rid)
+                pin = decide.next_pin(old, by_id[rid], iid, checked)
+                st.set_pin(pin)
+                if pin.state == "hold" and pin.snapshot_id is not None:
+                    protect.add(pin.snapshot_id)
+                kept = " (giữ snapshot cũ)" if old is not None else ""
+                st.log_event(
+                    "B6",
+                    f"{rid}: {'Tạm giữ tại snapshot ' + str(pin.snapshot_id) if pin.state == 'hold' else 'Cảnh báo'}{kept}",
+                )
+
+        # B6 (muc 9.1) - nhom nhat quan: mot bao cao hold thi ca nhom giu o cung snapshot.
+        groups: dict[str, list[Report]] = {}
+        for r in reports:
+            if r.group_id:
+                groups.setdefault(r.group_id, []).append(r)
+        for gid, members in groups.items():
+            pins = {r.report_id: st.get_pin(r.report_id) for r in members}
+            for pin in decide.group_hold(members, pins, self._earliest):
+                st.set_pin(pin)
+                if pin.snapshot_id is not None:
+                    protect.add(pin.snapshot_id)
+                st.log_event(
+                    "B6",
+                    f"{pin.report_id}: Tạm giữ theo nhóm {gid} tại snapshot {pin.snapshot_id}, hồ sơ {pin.incident_ids}",
+                )
+
+    def _earliest(self, snaps: list[int]) -> int:
+        seq = {r["snapshot_id"]: r["seq"] for r in self.state.list_snapshots_seen(self.table)}
+        return min(snaps, key=lambda s: seq.get(s, 10**12))
 
     def _adopt_late_fixes(self, sid: int, prev: int) -> None:
         """Nguoi duyet het 30 giay cho CDC: neu S chua cac don cua ho so do thi S la snapshot sua."""

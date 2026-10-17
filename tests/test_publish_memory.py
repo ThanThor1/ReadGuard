@@ -5,15 +5,18 @@ from memsys import MemSystem, T
 from contractgate import publish
 
 
-def make():
+def make(groups: bool = True):
     holder = {}
-    s = MemSystem(publisher=lambda: publish.refresh_all(holder["s"].lake, holder["s"].state, T))
+    s = MemSystem(
+        publisher=lambda: publish.refresh_all(holder["s"].lake, holder["s"].state, T), groups=groups
+    )
     holder["s"] = s
     return s
 
 
 def test_publish_hold_uses_pinned_snapshot_and_skips_rewrite():
-    s = make()
+    # Khong nhom (P3a): so_don_ngay khong bi keo theo doanh_thu_ngay, nen van lam moi o moc moi.
+    s = make(groups=False)
     base = s.init()
     publish.refresh_all(s.lake, s.state, T)
     before = s.lake.results["doanh_thu_ngay"]

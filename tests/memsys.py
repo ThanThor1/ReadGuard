@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
 from contractgate.adapters.memory import MemoryLakehouse
 from contractgate.adapters.sqlite_state import SqliteState
-from contractgate.core.model import load_contract, load_reports
+from contractgate.core.model import load_contract, load_groups, load_reports
 from contractgate.gate import Gate
 from contractgate.pipeline.generator import FIRST_DAY, make_batch
 
@@ -24,11 +25,16 @@ T = "raw.orders"
 
 
 class MemSystem:
-    def __init__(self, publisher=None):
+    def __init__(self, publisher=None, groups: bool = True):
+        """groups=False: bo khai bao nhom nhat quan (cau hinh P3a cua SPEC v2, muc 13.2)."""
         self.lake = MemoryLakehouse()
         self.state = SqliteState(":memory:")
         self.contract = load_contract(ROOT / "config" / "contract_orders.yaml")
         self.reports = load_reports(ROOT / "config" / "reports.yaml")
+        self.groups = load_groups(ROOT / "config" / "reports.yaml")
+        if not groups:
+            self.reports = [replace(r, group_id=None) for r in self.reports]
+            self.groups = []
         self.gate = Gate(self.lake, self.state, self.contract, T, publisher=publisher)
         self.lake.create_table(T, COLS)
         self.batch_no = 0
@@ -51,7 +57,7 @@ class MemSystem:
     def init(self, n=5):
         for _ in range(n):
             self.send("normal")
-        return self.gate.initialize(self.reports)
+        return self.gate.initialize(self.reports, self.groups)
 
 
 class FakeSource:

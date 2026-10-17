@@ -1,6 +1,6 @@
 """Dieu khien pipeline cho lenh reset va nut "Lo ..." cua trang quan tri.
 
-Day la cho DUY NHAT ContractGate cham vao pipeline: goi bo sinh nhu mot ung dung ben ngoai (ghi vao
+Day la noi ContractGate cham vao pipeline: goi bo sinh nhu mot ung dung ben ngoai (ghi vao
 Postgres) va doc status.json cua bo nap CDC de biet no da xa het chua. Khong ghi thang vao `raw.*`,
 tru lenh reset (xoa bang de khoi tao lai demo - muc 14).
 """

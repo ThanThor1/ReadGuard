@@ -12,7 +12,9 @@ def _vals(rows):
     return [(r["ngay"], round(r["doanh_thu"], 6)) for r in rows]
 
 
-def test_pinned_report_keeps_previous_checked_values(svc):
+def test_pinned_report_keeps_previous_checked_values(svc_no_group):
+    # Khong nhom (P3a): so_don_ngay khong bi keo theo, nen van cap nhat. Co nhom: test_gate.py.
+    svc = svc_no_group
     base = svc.state.get_checked_snapshot(T)
     expected = _vals(svc.adapter.run_sql_at(SQL, T, base))
     assert _vals(svc.adapter.read_report_result("doanh_thu_ngay")) == expected

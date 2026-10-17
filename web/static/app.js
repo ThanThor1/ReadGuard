@@ -110,7 +110,9 @@ function renderReports(st) {
       <div class="head"><span class="name">${esc(r.name)}</span>
         <span class="badge ${esc(r.status)}">${{ ok: "✅", hold: "⏸", warn: "⚠️" }[r.status] || ""} ${esc(r.status_vi)}</span></div>
       <div class="meta">Chính sách: <b>${r.policy === "hold" ? "Tạm giữ" : "Cảnh báo"}</b> · Snapshot dùng: <b title="${esc(r.snapshot_used)}">${esc(shortId(r.snapshot_used))}</b>
-        ${r.missing ? ` · <b class="bad-mark">thiếu ${r.missing} lô</b>` : ""}</div>
+        ${r.tinh_den_lo != null ? ` · Tính đến lô <b>${esc(r.tinh_den_lo)}</b>` : ""}
+        ${r.missing ? ` · <b class="bad-mark">thiếu ${r.missing} lô</b>` : ""}
+        ${r.group_id ? ` · Nhóm <b>${esc(r.group_id)}</b>${r.held_by_group ? " (giữ theo nhóm)" : ""}` : ""}</div>
       ${r.reason ? `<div class="reason">${esc(r.reason)}</div>` : ""}
       ${resultTable(r.rows)}${r.n_rows > r.rows.length ? `<div class="note">… ${r.n_rows} dòng</div>` : ""}
       ${compareBlock(r.compare)}
@@ -249,7 +251,8 @@ async function showInternals() {
   $("#internals").innerHTML = `<div class="raw">
     ${tbl("state", d.state)}${tbl("pins", d.pins)}${tbl("incidents", d.incidents)}
     ${tbl("Snapshot Iceberg (raw.orders, cha → con)", d.iceberg_snapshots)}
-    ${tbl("snapshots_seen", d.snapshots_seen)}${tbl("profiles", d.profiles)}${tbl("published", d.published)}</div>`;
+    ${tbl("snapshots_seen", d.snapshots_seen)}${tbl("profiles", d.profiles)}${tbl("published", d.published)}
+    ${tbl("groups", d.groups)}${tbl("renders (gần nhất)", d.renders.slice(-25))}</div>`;
 }
 
 // ---- su kien --------------------------------------------------------------------------------

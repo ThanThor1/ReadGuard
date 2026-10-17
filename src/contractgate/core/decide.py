@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from contractgate.core import rules
@@ -76,6 +77,37 @@ def next_pin(
     if report.policy == "hold":
         return Pin(report.report_id, "hold", checked_snapshot, [incident_id])
     return Pin(report.report_id, "warn", None, [incident_id])
+
+
+def group_hold(
+    members: list[Report],
+    pins: dict[str, Pin | None],
+    earliest: Callable[[list[int]], int],
+) -> list[Pin]:
+    """Nhom nhat quan (muc 9.1, B6): mot bao cao trong nhom bi giu (hold) thi MOI bao cao trong
+    nhom bi giu o CUNG snapshot, cung incident_ids - de hai dashboard lien quan khong doc hai
+    snapshot khac nhau (vd doanh thu cu chia cho so don moi).
+
+    Tra ve cac ghim moi can ghi; rong neu chua co ai trong nhom bi hold.
+    """
+    holds = [p for p in pins.values() if p is not None and p.state == "hold"]
+    if not holds:
+        return []
+    snaps = sorted({p.snapshot_id for p in holds if p.snapshot_id is not None})
+    # Da co snapshot giu tu truoc thi giu nguyen (cung ly do voi next_pin); nhieu snapshot khac
+    # nhau thi lay cai som nhat theo chuoi cha -> con, vi chi no chac chan sach voi ca nhom.
+    target = snaps[0] if len(snaps) == 1 else earliest(snaps)
+    ids: list[int] = []
+    for p in pins.values():
+        for i in p.incident_ids if p is not None else []:
+            if i not in ids:
+                ids.append(i)
+    out = []
+    for r in members:
+        new = Pin(r.report_id, "hold", target, sorted(ids))
+        if pins.get(r.report_id) != new:
+            out.append(new)
+    return out
 
 
 def release(pin: Pin, incident_id: int) -> Pin | None:

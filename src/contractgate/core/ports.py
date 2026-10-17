@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from typing import Protocol
 
 from contractgate.core.model import (
@@ -9,6 +10,7 @@ from contractgate.core.model import (
     Incident,
     Pin,
     Report,
+    ReportGroup,
     ReportVerdict,
     SnapshotInfo,
 )
@@ -39,9 +41,14 @@ class LakehouseAdapter(Protocol):
 class StateStore(Protocol):
     """Bao cac bang so sach o muc 9."""
 
-    # reports
+    # Mot nhom thao tac ghi so sach nguyen tu (B5 + B6): hong giua chung thi khong ghi gi.
+    def transaction(self) -> AbstractContextManager: ...
+
+    # reports va nhom nhat quan (muc 9.1)
     def list_reports(self) -> list[Report]: ...
     def upsert_report(self, report: Report) -> None: ...
+    def list_groups(self) -> list[ReportGroup]: ...
+    def upsert_group(self, group: ReportGroup) -> None: ...
 
     # profiles
     def get_profiles(self) -> dict[str, ColumnProfile]: ...
@@ -76,6 +83,12 @@ class StateStore(Protocol):
     # events
     def log_event(self, step: str, message: str) -> None: ...
     def list_events(self, limit: int = 200) -> list[dict]: ...
+
+    # renders (B9): nhat ky bao cao da hien snapshot nao
+    def add_render(
+        self, report_id: str, snapshot_id: int | None, state: str, incident_ids: list[int]
+    ) -> None: ...
+    def list_renders(self, limit: int = 1000) -> list[dict]: ...
 
     # published (B9): lan xuat bao cao gan nhat
     def get_published(self, report_id: str) -> dict | None: ...

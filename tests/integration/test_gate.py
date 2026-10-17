@@ -63,3 +63,25 @@ def test_changed_rows_and_run_sql_at(svc):
     assert b - a == len(rows)
     with_cte = "WITH x AS (SELECT price FROM orders) SELECT COUNT(*) AS n FROM x"
     assert svc.adapter.run_sql_at(with_cte, T, snap)[0]["n"] == b
+
+
+def test_consistency_group_held_and_released_together(svc):
+    """SPEC v2 giai doan 3: doanh_thu_ngay bi giu thi so_don_ngay (cung nhom) giu o cung snapshot."""
+    base = svc.state.get_checked_snapshot(T)
+    svc.send_batch("unit_change")
+    svc.gate.check_once()
+    p = pins(svc)
+    assert p["doanh_thu_ngay"].snapshot_id == p["so_don_ngay"].snapshot_id == base
+    assert p["so_don_ngay"].state == "hold"
+    assert p["doanh_thu_ngay"].incident_ids == p["so_don_ngay"].incident_ids
+    out = svc.adapter.read_report_result("so_don_ngay")
+    assert {r["_trang_thai"] for r in out} == {"Tạm giữ"} and "theo nhóm" in out[0]["_ly_do"]
+    seq = {r["snapshot_id"]: r["seq"] for r in svc.state.list_snapshots_seen(T)}
+    assert {r["_tinh_den_lo"] for r in out} == {seq[base]}
+    (inc,) = svc.state.list_incidents()
+    svc.reviewer.fix(inc.incident_id)
+    svc.gate.check_once()
+    p = pins(svc)
+    assert "doanh_thu_ngay" not in p and "so_don_ngay" not in p
+    last = {r["report_id"]: r for r in svc.state.list_renders()[-5:]}
+    assert last["doanh_thu_ngay"]["snapshot_id"] == last["so_don_ngay"]["snapshot_id"]
