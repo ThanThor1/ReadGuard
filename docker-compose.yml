@@ -1,0 +1,89 @@
+name: contractgate
+
+x-minio-env: &minio-env
+  AWS_ACCESS_KEY_ID: minioadmin
+  AWS_SECRET_ACCESS_KEY: minioadmin
+  AWS_REGION: us-east-1
+
+services:
+  postgres:
+    image: postgres:16.14
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: shop
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=8",
+              "-c", "max_wal_senders=8"]
+    ports: ["55432:5432"]
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "shop"]
+      interval: 3s
+      retries: 30
+    mem_limit: 384m
+
+  minio:
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    # Tao san thu muc = bucket `warehouse` (MinIO che do mot o dia), khoi can container mc.
+    entrypoint: ["sh", "-c", "mkdir -p /data/warehouse && exec minio server /data --console-address :9001"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 3s
+      retries: 30
+    mem_limit: 384m
+
+  iceberg-rest:
+    image: apache/iceberg-rest-fixture:1.10.1
+    environment:
+      <<: *minio-env
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      # Mac dinh catalog nam trong bo nho, mat khi khoi dong lai; ghi ra file tren volume.
+      CATALOG_URI: jdbc:sqlite:file:/catalog/iceberg_catalog.db
+      CATALOG_JDBC_USER: user
+      CATALOG_JDBC_PASSWORD: password
+    user: root
+    ports: ["8181:8181"]
+    volumes: [catalogdata:/catalog]
+    depends_on:
+      minio: {condition: service_healthy}
+    mem_limit: 512m
+
+  trino:
+    image: trinodb/trino:480
+    ports: ["8080:8080"]
+    volumes:
+      - ./docker/trino/catalog:/etc/trino/catalog:ro
+    depends_on: [iceberg-rest]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/v1/info"]
+      interval: 5s
+      retries: 40
+    # jvm.config mac dinh cua image dat heap = 80% gioi han bo nho container.
+    mem_limit: 1800m
+
+  superset:
+    build: ./docker/superset
+    image: contractgate-superset:6.0.0
+    ports: ["8088:8088"]
+    volumes:
+      - supersetdata:/app/superset_home
+      - ./docker/superset/dashboards:/app/dashboards:ro
+    depends_on:
+      trino: {condition: service_healthy}
+    mem_limit: 1200m
+
+volumes:
+  supersetdata:
+  pgdata:
+  miniodata:
+  catalogdata:

@@ -1,0 +1,520 @@
+2026-10-17 10:14:07,302 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = key
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:14:07,311 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = value
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:14:07,362 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - EmbeddedWorkerConfig values: 
+	access.control.allow.methods = 
+	access.control.allow.origin = 
+	admin.listeners = null
+	bootstrap.servers = [localhost:9092]
+	client.dns.lookup = use_all_dns_ips
+	config.providers = []
+	connector.client.config.override.policy = All
+	header.converter = class org.apache.kafka.connect.storage.SimpleHeaderConverter
+	header.converter.plugin.version = null
+	key.converter = class org.apache.kafka.connect.json.JsonConverter
+	key.converter.plugin.version = null
+	listeners = [http://:8083]
+	metric.reporters = [org.apache.kafka.common.metrics.JmxReporter]
+	metrics.num.samples = 2
+	metrics.recording.level = INFO
+	metrics.sample.window.ms = 30000
+	offset.flush.interval.ms = 1000
+	offset.flush.timeout.ms = 5000
+	offset.storage.file.filename = /tmp/tmpini1y16p/offsets.dat
+	offset.storage.partitions = null
+	offset.storage.replication.factor = null
+	offset.storage.topic = 
+	plugin.discovery = hybrid_warn
+	plugin.path = null
+	response.http.headers.config = 
+	rest.advertised.host.name = null
+	rest.advertised.listener = null
+	rest.advertised.port = null
+	rest.extension.classes = []
+	ssl.cipher.suites = []
+	ssl.client.auth = none
+	ssl.enabled.protocols = [TLSv1.2, TLSv1.3]
+	ssl.endpoint.identification.algorithm = https
+	ssl.engine.factory.class = null
+	ssl.key.password = null
+	ssl.keymanager.algorithm = SunX509
+	ssl.keystore.certificate.chain = null
+	ssl.keystore.key = null
+	ssl.keystore.location = null
+	ssl.keystore.password = null
+	ssl.keystore.type = JKS
+	ssl.protocol = TLSv1.3
+	ssl.provider = null
+	ssl.secure.random.implementation = null
+	ssl.trustmanager.algorithm = PKIX
+	ssl.truststore.certificates = null
+	ssl.truststore.location = null
+	ssl.truststore.password = null
+	ssl.truststore.type = JKS
+	task.shutdown.graceful.timeout.ms = 5000
+	topic.creation.enable = true
+	topic.tracking.allow.reset = true
+	topic.tracking.enable = true
+	value.converter = class org.apache.kafka.connect.json.JsonConverter
+	value.converter.plugin.version = null
+
+2026-10-17 10:14:07,372 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = key
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:14:07,373 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = value
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:14:07,383 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'CREATING' to 'INITIALIZING'
+2026-10-17 10:14:07,463 [INFO] [main] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:2292) - Loading the custom source info struct maker plugin: io.debezium.connector.postgresql.PostgresSourceInfoStructMaker
+2026-10-17 10:14:07,502 [INFO] [main] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1691) - Using LSN flush mode 'connector': Debezium will flush LSN on event processing. The pgjdbc driver keepalive flush is DISABLED; consider using heartbeat.action.query to prevent WAL growth on low-activity databases.
+2026-10-17 10:14:07,503 [INFO] [main] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1758) - Using offset mismatch strategy 'no_validation': Connector will not validate slot position and will attempt to stream from the stored offset. Slot recreation is not detected.
+2026-10-17 10:14:07,508 [INFO] [main] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = connection-validation
+2026-10-17 10:14:07,513 [INFO] [main] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-connection-validation
+2026-10-17 10:14:07,816 [INFO] [debezium-postgresconnector-spike-connection-validation] io.debezium.connector.postgresql.PostgresConnector (PostgresConnector.java:179) - Successfully tested connection for jdbc:postgresql://localhost:55432/shop with user 'postgres'
+2026-10-17 10:14:07,837 [INFO] [debezium-postgresconnector-spike-connection-validation] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:07,838 [INFO] [debezium-postgresconnector-spike-connection-validation] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:07,841 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:07,853 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = key
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:14:07,855 [INFO] [main] org.apache.kafka.connect.storage.FileOffsetBackingStore (FileOffsetBackingStore.java:63) - Starting FileOffsetBackingStore with file /tmp/tmpini1y16p/offsets.dat
+2026-10-17 10:14:07,859 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'INITIALIZING' to 'CREATING_TASKS'
+2026-10-17 10:14:07,877 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'CREATING_TASKS' to 'STARTING_TASKS'
+2026-10-17 10:14:07,879 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:474) - Waiting max. for 40000 ms for individual source tasks to start.
+2026-10-17 10:14:07,888 [INFO] [pool-2-thread-1] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:2292) - Loading the custom source info struct maker plugin: io.debezium.connector.postgresql.PostgresSourceInfoStructMaker
+2026-10-17 10:14:07,890 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1691) - Using LSN flush mode 'connector': Debezium will flush LSN on event processing. The pgjdbc driver keepalive flush is DISABLED; consider using heartbeat.action.query to prevent WAL growth on low-activity databases.
+2026-10-17 10:14:07,892 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1758) - Using offset mismatch strategy 'no_validation': Connector will not validate slot position and will attempt to stream from the stored offset. Slot recreation is not detected.
+2026-10-17 10:14:07,900 [INFO] [pool-2-thread-1] io.debezium.openlineage.emitter.NoOpLineageEmitter (NoOpLineageEmitter.java:33) - You are using a no-op lineage emitter. If you want to emit open lineage event, please set 'openlineage.integration.enabled=true'
+2026-10-17 10:14:07,905 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:282) - Starting PostgresConnectorTask with configuration:
+   connector.class = io.debezium.connector.postgresql.PostgresConnector
+   slot.name = spike_slot
+   record.processing.shutdown.timeout.ms = 1000
+   publication.name = spike_pub
+   bootstrap.servers = localhost:9092
+   record.processing.order = ORDERED
+   tombstones.on.delete = false
+   topic.prefix = spike
+   offset.storage.file.filename = /tmp/tmpini1y16p/offsets.dat
+   decimal.handling.mode = double
+   record.processing.threads = 
+   errors.retry.delay.initial.ms = 300
+   value.converter = org.apache.kafka.connect.json.JsonConverter
+   key.converter = org.apache.kafka.connect.json.JsonConverter
+   publication.autocreate.mode = filtered
+   database.dbname = shop
+   database.user = postgres
+   offset.storage = org.apache.kafka.connect.storage.FileOffsetBackingStore
+   offset.flush.timeout.ms = 5000
+   errors.retry.delay.max.ms = 10000
+   database.port = 55432
+   plugin.name = pgoutput
+   offset.flush.interval.ms = 1000
+   key.converter.schemas.enable = false
+   internal.task.management.timeout.ms = 40000
+   record.processing.with.serial.consumer = false
+   errors.max.retries = -1
+   database.hostname = localhost
+   database.password = ********
+   name = spike
+   value.converter.schemas.enable = false
+   table.include.list = public.orders
+   snapshot.mode = initial
+
+2026-10-17 10:14:07,906 [INFO] [pool-2-thread-1] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:2292) - Loading the custom source info struct maker plugin: io.debezium.connector.postgresql.PostgresSourceInfoStructMaker
+2026-10-17 10:14:07,908 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1691) - Using LSN flush mode 'connector': Debezium will flush LSN on event processing. The pgjdbc driver keepalive flush is DISABLED; consider using heartbeat.action.query to prevent WAL growth on low-activity databases.
+2026-10-17 10:14:07,910 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1758) - Using offset mismatch strategy 'no_validation': Connector will not validate slot position and will attempt to stream from the stored offset. Slot recreation is not detected.
+2026-10-17 10:14:07,913 [INFO] [pool-2-thread-1] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:1936) - Loading the custom topic naming strategy plugin: io.debezium.schema.SchemaTopicNamingStrategy
+2026-10-17 10:14:07,944 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:07,945 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:07,947 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:08,005 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:08,006 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:08,007 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:08,151 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:636) - No previous offsets found
+2026-10-17 10:14:08,186 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorTask (PostgresConnectorTask.java:175) - Guardrail validation skipped
+2026-10-17 10:14:08,187 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:103) - Connector started with no previous offset for partition 'PostgresPartition [sourcePartition={server=spike}]'
+2026-10-17 10:14:08,188 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorTask (PostgresConnectorTask.java:186) - No previous offset found
+2026-10-17 10:14:08,195 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorTask (PostgresConnectorTask.java:337) - user 'postgres' connected to database 'shop' on PostgreSQL 16.14 (Debian 16.14-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit with roles:
+	role 'pg_read_all_settings' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_database_owner' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_stat_scan_tables' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_checkpoint' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_write_server_files' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_use_reserved_connections' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_read_all_data' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_write_all_data' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_monitor' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_read_server_files' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_create_subscription' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_execute_server_program' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_read_all_stats' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_signal_backend' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'postgres' [superuser: true, replication: true, inherit: true, create role: true, create db: true, can log in: true]
+2026-10-17 10:14:08,205 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresConnection (PostgresConnection.java:367) - Obtained valid replication slot ReplicationSlot [active=false, latestFlushedLsn=null, catalogXmin=null]
+2026-10-17 10:14:08,227 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:223) - Initializing PgOutput logical decoder publication
+2026-10-17 10:14:08,231 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:239) - Creating new publication 'spike_pub' for plugin 'PGOUTPUT'
+2026-10-17 10:14:08,247 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:521) - Creating Publication with statement 'CREATE PUBLICATION spike_pub FOR TABLE "public"."orders";'
+2026-10-17 10:14:08,254 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:875) - Creating replication slot with command CREATE_REPLICATION_SLOT "spike_slot"  LOGICAL pgoutput 
+2026-10-17 10:14:08,287 [INFO] [pool-2-thread-1] io.debezium.connector.base.QueueProviderServiceProvider (QueueProviderServiceProvider.java:58) - Using QueueProvider io.debezium.connector.base.DefaultQueueProvider
+2026-10-17 10:14:08,303 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = SignalProcessor
+2026-10-17 10:14:08,338 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = change-event-source-coordinator
+2026-10-17 10:14:08,339 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = blocking-snapshot
+2026-10-17 10:14:08,365 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-change-event-source-coordinator
+2026-10-17 10:14:08,367 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:514) - All tasks have started successfully.
+2026-10-17 10:14:08,367 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'STARTING_TASKS' to 'POLLING_TASKS'
+2026-10-17 10:14:08,369 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:576) - Using io.debezium.embedded.async.ParallelSmtAndConvertBatchProcessor processor
+2026-10-17 10:14:08,522 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:140) - Metrics registered
+2026-10-17 10:14:08,524 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:143) - Context created
+2026-10-17 10:14:08,533 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:83) - According to the connector configuration data will be snapshotted
+2026-10-17 10:14:08,538 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:147) - Snapshot step 1 - Preparing
+2026-10-17 10:14:08,540 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:289) - Setting isolation level
+2026-10-17 10:14:08,541 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:291) - Opening transaction with statement SET TRANSACTION ISOLATION LEVEL REPEATABLE READ; 
+SET TRANSACTION SNAPSHOT '00000005-00000004-1';
+2026-10-17 10:14:08,544 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:156) - Snapshot step 2 - Determining captured tables
+2026-10-17 10:14:08,548 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:391) - Adding table public.orders to the list of capture schema tables
+2026-10-17 10:14:08,551 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:272) - Created connection pool with 1 threads
+2026-10-17 10:14:08,552 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:165) - Snapshot step 3 - Locking captured tables [public.orders]
+2026-10-17 10:14:08,554 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:174) - Snapshot step 4 - Determining snapshot offset
+2026-10-17 10:14:08,557 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresOffsetContext (PostgresOffsetContext.java:254) - Creating initial offset context
+2026-10-17 10:14:08,561 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresOffsetContext (PostgresOffsetContext.java:257) - Read xlogStart at 'LSN{0/1DBE670}' from transaction '746'
+2026-10-17 10:14:08,568 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:197) - Read xlogStart at 'LSN{0/1DBE670}' from transaction '746'
+2026-10-17 10:14:08,569 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:181) - Snapshot step 5 - Reading structure of captured tables
+2026-10-17 10:14:08,570 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:243) - Reading structure of schema 'public' of catalog 'shop'
+2026-10-17 10:14:08,676 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:185) - Snapshot step 6 - Persisting schema history
+2026-10-17 10:14:08,678 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:197) - Snapshot step 7 - Snapshotting data
+2026-10-17 10:14:08,687 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:1384) - For table 'public.orders' using select statement: 'SELECT "order_id", "created_at", "price", "discount", "status", "customer_email" FROM "public"."orders"'
+2026-10-17 10:14:08,689 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:1304) - Creating snapshot worker pool with 1 worker thread(s)
+2026-10-17 10:14:08,698 [INFO] [pool-4-thread-1] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:896) - Exporting data from table 'public.orders' (1 of 1 tables)
+2026-10-17 10:14:08,714 [INFO] [pool-4-thread-1] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:948) - 	 Finished exporting 0 records for table 'public.orders' (1 of 1 tables); total duration '00:00:00.019'
+2026-10-17 10:14:08,717 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.source.AbstractSnapshotChangeEventSource (AbstractSnapshotChangeEventSource.java:114) - Snapshot - Final stage
+2026-10-17 10:14:08,718 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.source.AbstractSnapshotChangeEventSource (AbstractSnapshotChangeEventSource.java:118) - Snapshot completed
+2026-10-17 10:14:08,718 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:319) - Snapshot ended with SnapshotResult [status=COMPLETED, offset=PostgresOffsetContext [sourceInfoSchema=Schema{io.debezium.connector.postgresql.Source:STRUCT}, sourceInfo=source_info[server='spike'db='shop', lsn=LSN{0/1DBE670}, txId=746, timestamp=2026-10-17T03:14:08.569Z, snapshot=FALSE, schema=, table=], lastSnapshotRecord=true, lastCompletelyProcessedLsn=null, lastCommitLsn=null, streamingStoppingLsn=null, transactionContext=TransactionContext [currentTransactionId=null, perTableEventCount={}, totalEventCount=0], incrementalSnapshotContext=IncrementalSnapshotContext [windowOpened=false, chunkEndPosition=null, dataCollectionsToSnapshot=[], lastEventKeySent=null, maximumKey=null]]]
+2026-10-17 10:14:08,732 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresStreamingChangeEventSource, id = spike named = lsn-flush
+2026-10-17 10:14:08,733 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:524) - Connected metrics set to 'true'
+2026-10-17 10:14:08,779 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSchema (PostgresSchema.java:107) - REPLICA IDENTITY for 'public.orders' is 'DEFAULT'; UPDATE and DELETE events will contain previous values only for PK columns
+2026-10-17 10:14:08,802 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.signal.SignalProcessor (SignalProcessor.java:116) - SignalProcessor started. Scheduling it every 5000ms
+2026-10-17 10:14:08,803 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-SignalProcessor
+2026-10-17 10:14:08,804 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:345) - Starting streaming
+2026-10-17 10:14:08,804 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresStreamingChangeEventSource (PostgresStreamingChangeEventSource.java:173) - Retrieved latest position from stored offset 'LSN{0/1DBE670}'
+2026-10-17 10:14:08,806 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.WalPositionLocator (WalPositionLocator.java:55) - Looking for WAL restart position for last commit LSN 'null' and last change LSN 'LSN{0/1DBE670}'
+2026-10-17 10:14:08,806 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:223) - Initializing PgOutput logical decoder publication
+2026-10-17 10:14:08,814 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:420) - Publication 'spike_pub' is already up to date with desired tables
+2026-10-17 10:14:08,831 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresConnection (PostgresConnection.java:367) - Obtained valid replication slot ReplicationSlot [active=false, latestFlushedLsn=LSN{0/1DBE670}, catalogXmin=746]
+2026-10-17 10:14:08,833 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:08,833 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:08,834 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:08,837 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:1115) - Starting replication stream from LSN LSN{0/1DBE670} with automaticFlush=false (mode=CONNECTOR)
+2026-10-17 10:14:08,855 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = keep-alive
+2026-10-17 10:14:08,857 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-keep-alive
+2026-10-17 10:14:08,858 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresStreamingChangeEventSource (PostgresStreamingChangeEventSource.java:256) - Processing messages
+2026-10-17 10:14:18,395 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:398) - 5 records sent during previous 00:00:10.524, last recorded offset of {server=spike} partition is {lsn_proc=31189496, messageType=DELETE, lsn_commit=31189496, lsn=31189496, txId=749, ts_usec=1792206857608998}
+2026-10-17 10:14:18,442 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:629) - Found previous partition offset PostgresPartition [sourcePartition={server=spike}]: {lsn_proc=31189496, messageType=DELETE, lsn_commit=31189496, lsn=31189496, txId=749, ts_usec=1792206857608998}
+2026-10-17 10:14:18,444 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresstreamingchangeeventsource-spike-lsn-flush
+2026-10-17 10:14:23,612 [INFO] [Thread-4] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'POLLING_TASKS' to 'STOPPING'
+2026-10-17 10:14:23,616 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:555) - Task interrupted while polling.
+2026-10-17 10:14:23,618 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:527) - Stopping down connector
+2026-10-17 10:14:24,109 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:24,110 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:24,110 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:24,111 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:24,111 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:24,112 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:24,112 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:347) - Finished streaming
+2026-10-17 10:14:24,113 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:524) - Connected metrics set to 'false'
+2026-10-17 10:14:24,116 [INFO] [pool-2-thread-1] io.debezium.pipeline.signal.SignalProcessor (SignalProcessor.java:138) - SignalProcessor stopped
+2026-10-17 10:14:24,117 [INFO] [pool-2-thread-1] io.debezium.service.DefaultServiceRegistry (DefaultServiceRegistry.java:105) - Debezium ServiceRegistry stopped.
+2026-10-17 10:14:24,117 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:14:24,118 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:14:24,119 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:14:24,120 [INFO] [Thread-4] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:742) - Stopped task #1 out of 1 tasks (it took 503 ms to stop the task).
+2026-10-17 10:14:24,121 [INFO] [Thread-4] org.apache.kafka.connect.storage.FileOffsetBackingStore (FileOffsetBackingStore.java:71) - Stopped FileOffsetBackingStore
+2026-10-17 10:14:24,121 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:363) - Engine is stopped.
+2026-10-17 10:14:24,122 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'STOPPING' to 'STOPPED'
+2026-10-17 10:16:13,246 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = key
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:16:13,255 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = value
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:16:13,300 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - EmbeddedWorkerConfig values: 
+	access.control.allow.methods = 
+	access.control.allow.origin = 
+	admin.listeners = null
+	bootstrap.servers = [localhost:9092]
+	client.dns.lookup = use_all_dns_ips
+	config.providers = []
+	connector.client.config.override.policy = All
+	header.converter = class org.apache.kafka.connect.storage.SimpleHeaderConverter
+	header.converter.plugin.version = null
+	key.converter = class org.apache.kafka.connect.json.JsonConverter
+	key.converter.plugin.version = null
+	listeners = [http://:8083]
+	metric.reporters = [org.apache.kafka.common.metrics.JmxReporter]
+	metrics.num.samples = 2
+	metrics.recording.level = INFO
+	metrics.sample.window.ms = 30000
+	offset.flush.interval.ms = 1000
+	offset.flush.timeout.ms = 5000
+	offset.storage.file.filename = /tmp/tmpwd1fmm6f/offsets.dat
+	offset.storage.partitions = null
+	offset.storage.replication.factor = null
+	offset.storage.topic = 
+	plugin.discovery = hybrid_warn
+	plugin.path = null
+	response.http.headers.config = 
+	rest.advertised.host.name = null
+	rest.advertised.listener = null
+	rest.advertised.port = null
+	rest.extension.classes = []
+	ssl.cipher.suites = []
+	ssl.client.auth = none
+	ssl.enabled.protocols = [TLSv1.2, TLSv1.3]
+	ssl.endpoint.identification.algorithm = https
+	ssl.engine.factory.class = null
+	ssl.key.password = null
+	ssl.keymanager.algorithm = SunX509
+	ssl.keystore.certificate.chain = null
+	ssl.keystore.key = null
+	ssl.keystore.location = null
+	ssl.keystore.password = null
+	ssl.keystore.type = JKS
+	ssl.protocol = TLSv1.3
+	ssl.provider = null
+	ssl.secure.random.implementation = null
+	ssl.trustmanager.algorithm = PKIX
+	ssl.truststore.certificates = null
+	ssl.truststore.location = null
+	ssl.truststore.password = null
+	ssl.truststore.type = JKS
+	task.shutdown.graceful.timeout.ms = 5000
+	topic.creation.enable = true
+	topic.tracking.allow.reset = true
+	topic.tracking.enable = true
+	value.converter = class org.apache.kafka.connect.json.JsonConverter
+	value.converter.plugin.version = null
+
+2026-10-17 10:16:13,311 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = key
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:16:13,311 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = value
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:16:13,322 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'CREATING' to 'INITIALIZING'
+2026-10-17 10:16:13,411 [INFO] [main] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:2292) - Loading the custom source info struct maker plugin: io.debezium.connector.postgresql.PostgresSourceInfoStructMaker
+2026-10-17 10:16:13,452 [INFO] [main] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1691) - Using LSN flush mode 'connector': Debezium will flush LSN on event processing. The pgjdbc driver keepalive flush is DISABLED; consider using heartbeat.action.query to prevent WAL growth on low-activity databases.
+2026-10-17 10:16:13,453 [INFO] [main] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1758) - Using offset mismatch strategy 'no_validation': Connector will not validate slot position and will attempt to stream from the stored offset. Slot recreation is not detected.
+2026-10-17 10:16:13,455 [INFO] [main] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = connection-validation
+2026-10-17 10:16:13,458 [INFO] [main] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-connection-validation
+2026-10-17 10:16:13,753 [INFO] [debezium-postgresconnector-spike-connection-validation] io.debezium.connector.postgresql.PostgresConnector (PostgresConnector.java:179) - Successfully tested connection for jdbc:postgresql://localhost:55432/shop with user 'postgres'
+2026-10-17 10:16:13,772 [INFO] [debezium-postgresconnector-spike-connection-validation] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:13,773 [INFO] [debezium-postgresconnector-spike-connection-validation] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:13,778 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:13,793 [INFO] [main] org.apache.kafka.common.config.AbstractConfig (AbstractConfig.java:384) - JsonConverterConfig values: 
+	converter.type = key
+	decimal.format = BASE64
+	replace.null.with.default = true
+	schema.content = null
+	schemas.cache.size = 1000
+	schemas.enable = false
+
+2026-10-17 10:16:13,795 [INFO] [main] org.apache.kafka.connect.storage.FileOffsetBackingStore (FileOffsetBackingStore.java:63) - Starting FileOffsetBackingStore with file /tmp/tmpwd1fmm6f/offsets.dat
+2026-10-17 10:16:13,798 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'INITIALIZING' to 'CREATING_TASKS'
+2026-10-17 10:16:13,817 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'CREATING_TASKS' to 'STARTING_TASKS'
+2026-10-17 10:16:13,819 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:474) - Waiting max. for 40000 ms for individual source tasks to start.
+2026-10-17 10:16:13,827 [INFO] [pool-2-thread-1] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:2292) - Loading the custom source info struct maker plugin: io.debezium.connector.postgresql.PostgresSourceInfoStructMaker
+2026-10-17 10:16:13,831 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1691) - Using LSN flush mode 'connector': Debezium will flush LSN on event processing. The pgjdbc driver keepalive flush is DISABLED; consider using heartbeat.action.query to prevent WAL growth on low-activity databases.
+2026-10-17 10:16:13,831 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1758) - Using offset mismatch strategy 'no_validation': Connector will not validate slot position and will attempt to stream from the stored offset. Slot recreation is not detected.
+2026-10-17 10:16:13,838 [INFO] [pool-2-thread-1] io.debezium.openlineage.emitter.NoOpLineageEmitter (NoOpLineageEmitter.java:33) - You are using a no-op lineage emitter. If you want to emit open lineage event, please set 'openlineage.integration.enabled=true'
+2026-10-17 10:16:13,843 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:282) - Starting PostgresConnectorTask with configuration:
+   connector.class = io.debezium.connector.postgresql.PostgresConnector
+   slot.name = spike_slot
+   record.processing.shutdown.timeout.ms = 1000
+   publication.name = spike_pub
+   bootstrap.servers = localhost:9092
+   record.processing.order = ORDERED
+   tombstones.on.delete = false
+   topic.prefix = spike
+   offset.storage.file.filename = /tmp/tmpwd1fmm6f/offsets.dat
+   decimal.handling.mode = double
+   record.processing.threads = 
+   errors.retry.delay.initial.ms = 300
+   value.converter = org.apache.kafka.connect.json.JsonConverter
+   key.converter = org.apache.kafka.connect.json.JsonConverter
+   publication.autocreate.mode = filtered
+   database.dbname = shop
+   database.user = postgres
+   offset.storage = org.apache.kafka.connect.storage.FileOffsetBackingStore
+   offset.flush.timeout.ms = 5000
+   errors.retry.delay.max.ms = 10000
+   database.port = 55432
+   plugin.name = pgoutput
+   offset.flush.interval.ms = 1000
+   key.converter.schemas.enable = false
+   internal.task.management.timeout.ms = 40000
+   record.processing.with.serial.consumer = false
+   errors.max.retries = -1
+   database.hostname = localhost
+   database.password = ********
+   name = spike
+   value.converter.schemas.enable = false
+   table.include.list = public.orders
+   snapshot.mode = initial
+
+2026-10-17 10:16:13,844 [INFO] [pool-2-thread-1] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:2292) - Loading the custom source info struct maker plugin: io.debezium.connector.postgresql.PostgresSourceInfoStructMaker
+2026-10-17 10:16:13,845 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1691) - Using LSN flush mode 'connector': Debezium will flush LSN on event processing. The pgjdbc driver keepalive flush is DISABLED; consider using heartbeat.action.query to prevent WAL growth on low-activity databases.
+2026-10-17 10:16:13,846 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorConfig (PostgresConnectorConfig.java:1758) - Using offset mismatch strategy 'no_validation': Connector will not validate slot position and will attempt to stream from the stored offset. Slot recreation is not detected.
+2026-10-17 10:16:13,847 [INFO] [pool-2-thread-1] io.debezium.config.CommonConnectorConfig (CommonConnectorConfig.java:1936) - Loading the custom topic naming strategy plugin: io.debezium.schema.SchemaTopicNamingStrategy
+2026-10-17 10:16:13,888 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:13,888 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:13,891 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:13,931 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:13,932 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:13,936 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:14,057 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:636) - No previous offsets found
+2026-10-17 10:16:14,101 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorTask (PostgresConnectorTask.java:175) - Guardrail validation skipped
+2026-10-17 10:16:14,103 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:103) - Connector started with no previous offset for partition 'PostgresPartition [sourcePartition={server=spike}]'
+2026-10-17 10:16:14,104 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorTask (PostgresConnectorTask.java:186) - No previous offset found
+2026-10-17 10:16:14,114 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.PostgresConnectorTask (PostgresConnectorTask.java:337) - user 'postgres' connected to database 'shop' on PostgreSQL 16.14 (Debian 16.14-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit with roles:
+	role 'pg_read_all_settings' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_database_owner' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_stat_scan_tables' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_checkpoint' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_write_server_files' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_use_reserved_connections' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_read_all_data' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_write_all_data' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_monitor' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_read_server_files' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_create_subscription' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_execute_server_program' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_read_all_stats' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'pg_signal_backend' [superuser: false, replication: false, inherit: true, create role: false, create db: false, can log in: false]
+	role 'postgres' [superuser: true, replication: true, inherit: true, create role: true, create db: true, can log in: true]
+2026-10-17 10:16:14,126 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresConnection (PostgresConnection.java:367) - Obtained valid replication slot ReplicationSlot [active=false, latestFlushedLsn=null, catalogXmin=null]
+2026-10-17 10:16:14,153 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:223) - Initializing PgOutput logical decoder publication
+2026-10-17 10:16:14,173 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:429) - Publication 'spike_pub' has to be updated. Tables to add: [public.orders], Tables to remove: []
+2026-10-17 10:16:14,182 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:521) - Updating Publication with statement 'ALTER PUBLICATION spike_pub SET TABLE "public"."orders";'
+2026-10-17 10:16:14,189 [INFO] [pool-2-thread-1] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:875) - Creating replication slot with command CREATE_REPLICATION_SLOT "spike_slot"  LOGICAL pgoutput 
+2026-10-17 10:16:14,225 [INFO] [pool-2-thread-1] io.debezium.connector.base.QueueProviderServiceProvider (QueueProviderServiceProvider.java:58) - Using QueueProvider io.debezium.connector.base.DefaultQueueProvider
+2026-10-17 10:16:14,242 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = SignalProcessor
+2026-10-17 10:16:14,271 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = change-event-source-coordinator
+2026-10-17 10:16:14,272 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = blocking-snapshot
+2026-10-17 10:16:14,293 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-change-event-source-coordinator
+2026-10-17 10:16:14,297 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:514) - All tasks have started successfully.
+2026-10-17 10:16:14,298 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'STARTING_TASKS' to 'POLLING_TASKS'
+2026-10-17 10:16:14,299 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:576) - Using io.debezium.embedded.async.ParallelSmtAndConvertBatchProcessor processor
+2026-10-17 10:16:14,420 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:140) - Metrics registered
+2026-10-17 10:16:14,422 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:143) - Context created
+2026-10-17 10:16:14,429 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:83) - According to the connector configuration data will be snapshotted
+2026-10-17 10:16:14,435 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:147) - Snapshot step 1 - Preparing
+2026-10-17 10:16:14,438 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:289) - Setting isolation level
+2026-10-17 10:16:14,438 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:291) - Opening transaction with statement SET TRANSACTION ISOLATION LEVEL REPEATABLE READ; 
+SET TRANSACTION SNAPSHOT '00000005-0000000E-1';
+2026-10-17 10:16:14,442 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:156) - Snapshot step 2 - Determining captured tables
+2026-10-17 10:16:14,446 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:391) - Adding table public.orders to the list of capture schema tables
+2026-10-17 10:16:14,449 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:272) - Created connection pool with 1 threads
+2026-10-17 10:16:14,450 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:165) - Snapshot step 3 - Locking captured tables [public.orders]
+2026-10-17 10:16:14,451 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:174) - Snapshot step 4 - Determining snapshot offset
+2026-10-17 10:16:14,453 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresOffsetContext (PostgresOffsetContext.java:254) - Creating initial offset context
+2026-10-17 10:16:14,456 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresOffsetContext (PostgresOffsetContext.java:257) - Read xlogStart at 'LSN{0/1DC8F98}' from transaction '753'
+2026-10-17 10:16:14,461 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:197) - Read xlogStart at 'LSN{0/1DC8F98}' from transaction '753'
+2026-10-17 10:16:14,462 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:181) - Snapshot step 5 - Reading structure of captured tables
+2026-10-17 10:16:14,463 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSnapshotChangeEventSource (PostgresSnapshotChangeEventSource.java:243) - Reading structure of schema 'public' of catalog 'shop'
+2026-10-17 10:16:14,578 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:185) - Snapshot step 6 - Persisting schema history
+2026-10-17 10:16:14,579 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:197) - Snapshot step 7 - Snapshotting data
+2026-10-17 10:16:14,586 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:1384) - For table 'public.orders' using select statement: 'SELECT "order_id", "created_at", "price", "discount", "status", "customer_email" FROM "public"."orders"'
+2026-10-17 10:16:14,588 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:1304) - Creating snapshot worker pool with 1 worker thread(s)
+2026-10-17 10:16:14,592 [INFO] [pool-4-thread-1] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:896) - Exporting data from table 'public.orders' (1 of 1 tables)
+2026-10-17 10:16:14,600 [INFO] [pool-4-thread-1] io.debezium.relational.RelationalSnapshotChangeEventSource (RelationalSnapshotChangeEventSource.java:948) - 	 Finished exporting 0 records for table 'public.orders' (1 of 1 tables); total duration '00:00:00.008'
+2026-10-17 10:16:14,605 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.source.AbstractSnapshotChangeEventSource (AbstractSnapshotChangeEventSource.java:114) - Snapshot - Final stage
+2026-10-17 10:16:14,605 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.source.AbstractSnapshotChangeEventSource (AbstractSnapshotChangeEventSource.java:118) - Snapshot completed
+2026-10-17 10:16:14,606 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:319) - Snapshot ended with SnapshotResult [status=COMPLETED, offset=PostgresOffsetContext [sourceInfoSchema=Schema{io.debezium.connector.postgresql.Source:STRUCT}, sourceInfo=source_info[server='spike'db='shop', lsn=LSN{0/1DC8F98}, txId=753, timestamp=2026-10-17T03:16:14.462Z, snapshot=FALSE, schema=, table=], lastSnapshotRecord=true, lastCompletelyProcessedLsn=null, lastCommitLsn=null, streamingStoppingLsn=null, transactionContext=TransactionContext [currentTransactionId=null, perTableEventCount={}, totalEventCount=0], incrementalSnapshotContext=IncrementalSnapshotContext [windowOpened=false, chunkEndPosition=null, dataCollectionsToSnapshot=[], lastEventKeySent=null, maximumKey=null]]]
+2026-10-17 10:16:14,617 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresStreamingChangeEventSource, id = spike named = lsn-flush
+2026-10-17 10:16:14,617 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:524) - Connected metrics set to 'true'
+2026-10-17 10:16:14,653 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresSchema (PostgresSchema.java:107) - REPLICA IDENTITY for 'public.orders' is 'DEFAULT'; UPDATE and DELETE events will contain previous values only for PK columns
+2026-10-17 10:16:14,673 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.signal.SignalProcessor (SignalProcessor.java:116) - SignalProcessor started. Scheduling it every 5000ms
+2026-10-17 10:16:14,674 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-SignalProcessor
+2026-10-17 10:16:14,674 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:345) - Starting streaming
+2026-10-17 10:16:14,675 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresStreamingChangeEventSource (PostgresStreamingChangeEventSource.java:173) - Retrieved latest position from stored offset 'LSN{0/1DC8F98}'
+2026-10-17 10:16:14,676 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.WalPositionLocator (WalPositionLocator.java:55) - Looking for WAL restart position for last commit LSN 'null' and last change LSN 'LSN{0/1DC8F98}'
+2026-10-17 10:16:14,676 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:223) - Initializing PgOutput logical decoder publication
+2026-10-17 10:16:14,682 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:420) - Publication 'spike_pub' is already up to date with desired tables
+2026-10-17 10:16:14,697 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresConnection (PostgresConnection.java:367) - Obtained valid replication slot ReplicationSlot [active=false, latestFlushedLsn=LSN{0/1DC8F98}, catalogXmin=753]
+2026-10-17 10:16:14,698 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:14,699 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:14,700 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:14,705 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.connection.PostgresReplicationConnection (PostgresReplicationConnection.java:1115) - Starting replication stream from LSN LSN{0/1DC8F98} with automaticFlush=false (mode=CONNECTOR)
+2026-10-17 10:16:14,727 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component PostgresConnector, id = spike named = keep-alive
+2026-10-17 10:16:14,728 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresconnector-spike-keep-alive
+2026-10-17 10:16:14,730 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.connector.postgresql.PostgresStreamingChangeEventSource (PostgresStreamingChangeEventSource.java:256) - Processing messages
+2026-10-17 10:16:24,834 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:398) - 5 records sent during previous 00:00:11.023, last recorded offset of {server=spike} partition is {lsn_proc=31232904, messageType=DELETE, lsn_commit=31232904, lsn=31232904, txId=756, ts_usec=1792206983944373}
+2026-10-17 10:16:24,886 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:629) - Found previous partition offset PostgresPartition [sourcePartition={server=spike}]: {lsn_proc=31232904, messageType=DELETE, lsn_commit=31232904, lsn=31232904, txId=756, ts_usec=1792206983944373}
+2026-10-17 10:16:24,889 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-postgresstreamingchangeeventsource-spike-lsn-flush
+2026-10-17 10:16:29,948 [INFO] [Thread-4] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'POLLING_TASKS' to 'STOPPING'
+2026-10-17 10:16:29,950 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:555) - Task interrupted while polling.
+2026-10-17 10:16:29,952 [INFO] [pool-2-thread-1] io.debezium.connector.common.BaseSourceTask (BaseSourceTask.java:527) - Stopping down connector
+2026-10-17 10:16:29,988 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:29,988 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:29,989 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:29,989 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:29,990 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:29,990 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:29,991 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:347) - Finished streaming
+2026-10-17 10:16:29,991 [INFO] [debezium-postgresconnector-spike-change-event-source-coordinator] io.debezium.pipeline.ChangeEventSourceCoordinator (ChangeEventSourceCoordinator.java:524) - Connected metrics set to 'false'
+2026-10-17 10:16:29,992 [INFO] [pool-2-thread-1] io.debezium.pipeline.signal.SignalProcessor (SignalProcessor.java:138) - SignalProcessor stopped
+2026-10-17 10:16:29,993 [INFO] [pool-2-thread-1] io.debezium.service.DefaultServiceRegistry (DefaultServiceRegistry.java:105) - Debezium ServiceRegistry stopped.
+2026-10-17 10:16:29,993 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:296) - Requested thread factory for component JdbcConnection, id = JdbcConnection named = jdbc-connection-close
+2026-10-17 10:16:29,994 [INFO] [pool-2-thread-1] io.debezium.util.Threads (Threads.java:313) - Creating thread debezium-jdbcconnection-JdbcConnection-jdbc-connection-close
+2026-10-17 10:16:29,994 [INFO] [debezium-jdbcconnection-JdbcConnection-jdbc-connection-close] io.debezium.jdbc.JdbcConnection (JdbcConnection.java:981) - Connection gracefully closed
+2026-10-17 10:16:29,996 [INFO] [Thread-4] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:742) - Stopped task #1 out of 1 tasks (it took 44 ms to stop the task).
+2026-10-17 10:16:29,997 [INFO] [Thread-4] org.apache.kafka.connect.storage.FileOffsetBackingStore (FileOffsetBackingStore.java:71) - Stopped FileOffsetBackingStore
+2026-10-17 10:16:29,997 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:363) - Engine is stopped.
+2026-10-17 10:16:29,997 [INFO] [main] io.debezium.embedded.async.AsyncEmbeddedEngine (AsyncEmbeddedEngine.java:845) - Engine state has changed from 'STOPPING' to 'STOPPED'
