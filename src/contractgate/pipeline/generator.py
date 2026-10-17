@@ -103,3 +103,106 @@ def make_batch(
     n = rng.randint(100, 150)
     clean = make_clean_orders(start_id, day, n, rng)
     return apply_scenario(clean, scenario, rng), clean
+
+
+# --------------------------------------------------------------------------------------------
+# Ghi vao Postgres (nguon) va database `truth`
+# --------------------------------------------------------------------------------------------
+
+BATCHES_DDL = """
+CREATE TABLE IF NOT EXISTS batches (
+    batch_no   INTEGER PRIMARY KEY,
+    scenario   VARCHAR(32) NOT NULL,
+    start_id   BIGINT NOT NULL,
+    n_orders   INTEGER NOT NULL,
+    sent_at    TIMESTAMP NOT NULL DEFAULT now()
+)
+"""
+
+
+def ensure_tables(cfg: PgConfig | None = None) -> None:
+    import psycopg
+
+    cfg = cfg or PgConfig()
+    with psycopg.connect(cfg.dsn(cfg.source_db), autocommit=True) as c:
+        c.execute(ORDERS_DDL)
+    with psycopg.connect(cfg.dsn(cfg.truth_db), autocommit=True) as c:
+        c.execute(ORDERS_DDL)
+        c.execute(BATCHES_DDL)
+
+
+def _insert(cur, rows: list[dict]) -> None:
+    cur.executemany(
+        "INSERT INTO orders (order_id, created_at, price, discount, status, customer_email) "
+        "VALUES (%s, %s, %s, %s, %s, %s)",
+        [tuple(r[c] for c in COLUMNS) for r in rows],
+    )
+
+
+def send_batch(
+    scenario: str = "normal", seed: int = DEFAULT_SEED, cfg: PgConfig | None = None
+) -> dict:
+    """Gui mot lo: ban sach vao `truth`, ban (co the) drift vao nguon - moi ben MOT giao dich."""
+    import psycopg
+
+    cfg = cfg or PgConfig()
+    ensure_tables(cfg)
+    with (
+        psycopg.connect(cfg.dsn(cfg.truth_db)) as tc,
+        psycopg.connect(cfg.dsn(cfg.source_db)) as sc,
+    ):
+        batch_no = tc.execute("SELECT COALESCE(MAX(batch_no) + 1, 0) FROM batches").fetchone()[0]
+        # Ma don lay theo ca hai phia: don bi Bo o nguon van con trong truth, khong duoc dung lai ma.
+        max_t = tc.execute("SELECT COALESCE(MAX(order_id), 0) FROM orders").fetchone()[0]
+        max_s = sc.execute("SELECT COALESCE(MAX(order_id), 0) FROM orders").fetchone()[0]
+        start_id = max(max_t, max_s) + 1
+        day = FIRST_DAY + timedelta(days=batch_no)
+        source_rows, clean_rows = make_batch(start_id, day, scenario, seed, batch_no)
+        with tc.cursor() as cur:
+            _insert(cur, clean_rows)
+            cur.execute(
+                "INSERT INTO batches (batch_no, scenario, start_id, n_orders) VALUES (%s, %s, %s, %s)",
+                (batch_no, scenario, start_id, len(clean_rows)),
+            )
+        tc.commit()
+        with sc.cursor() as cur:
+            _insert(cur, source_rows)
+        sc.commit()
+    return {
+        "batch_no": batch_no,
+        "scenario": scenario,
+        "start_id": start_id,
+        "n_orders": len(source_rows),
+        "day": day.isoformat(),
+    }
+
+
+def reset_source(cfg: PgConfig | None = None) -> None:
+    """Xoa sach du lieu nguon va truth (lenh reset cua demo)."""
+    import psycopg
+
+    cfg = cfg or PgConfig()
+    ensure_tables(cfg)
+    with psycopg.connect(cfg.dsn(cfg.source_db), autocommit=True) as c:
+        # DELETE (khong TRUNCATE) de CDC thay su kien xoa tung dong nhu moi thay doi khac.
+        c.execute("DELETE FROM orders")
+    with psycopg.connect(cfg.dsn(cfg.truth_db), autocommit=True) as c:
+        c.execute("TRUNCATE orders")
+        c.execute("TRUNCATE batches")
+
+
+def main() -> None:
+    import argparse
+    import json
+
+    ap = argparse.ArgumentParser(description="Bộ sinh đơn hàng: gửi một lô vào Postgres nguồn")
+    ap.add_argument("scenario", nargs="?", default="normal", choices=SCENARIOS)
+    ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    ap.add_argument("--count", type=int, default=1, help="số lô gửi liên tiếp")
+    args = ap.parse_args()
+    for _ in range(args.count):
+        print(json.dumps(send_batch(args.scenario, args.seed), ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

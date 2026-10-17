@@ -620,7 +620,7 @@ class Finding:
 
 def _final(steps: tuple[Step, ...] | list[Step], verdict: Verdict) -> str:
     texts = [s.text for s in steps]
-    return " → ".join(texts + [verdict.vi])
+    return " → ".join([*texts, verdict.vi])
 
 
 def _rule_ids(steps) -> list[str]:
@@ -635,7 +635,7 @@ def _from_impact(imp: Impact, pos_bad: Step, pos_ok: Step | None = None) -> Find
     if imp.kind is Kind.UNKNOWN:
         return Finding(Verdict.KHONG_CHAC, imp.steps)
     if imp.kind in (Kind.SCALED, Kind.PARTIAL, Kind.CORRUPT):
-        return Finding(Verdict.SAI, imp.steps + (pos_bad,))
+        return Finding(Verdict.SAI, (*imp.steps, pos_bad))
     steps = imp.steps + ((pos_ok,) if pos_ok and imp.steps else ())
     return Finding(Verdict.KHONG_SAI, steps)
 
@@ -683,8 +683,10 @@ def _evaluate_unit(model: QueryModel, target: DriftTarget, k: float) -> list[Fin
                 findings.append(
                     Finding(
                         Verdict.KHONG_CHAC,
-                        imp.steps
-                        + (Step("G2", f"ORDER BY {to_sql(o)} kèm LIMIT chưa có luật (G2)"),),
+                        (
+                            *imp.steps,
+                            Step("G2", f"ORDER BY {to_sql(o)} kèm LIMIT chưa có luật (G2)"),
+                        ),
                     )
                 )
     return findings

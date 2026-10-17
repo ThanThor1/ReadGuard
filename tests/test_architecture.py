@@ -1,4 +1,4 @@
-"""Luat kien truc: core/ chi dung thu vien chuan, sqlglot, pyyaml; pipeline/ khong import contractgate."""
+"""Luat kien truc: core/ chi dung thu vien chuan, sqlglot, pyyaml; pipeline/ khong import ContractGate."""
 
 import ast
 import sys
@@ -35,10 +35,11 @@ def test_core_only_imports_stdlib_sqlglot_yaml():
 
 
 def test_pipeline_does_not_import_contractgate():
+    # pipeline/ la he thong co san: chi duoc import trong chinh no (SPEC muc 5).
     bad = []
     for f in (SRC / "pipeline").rglob("*.py"):
         for m in _imports(f):
-            if m.startswith("contractgate"):
+            if m.startswith("contractgate") and not m.startswith("contractgate.pipeline"):
                 bad.append((f.name, m))
     assert not bad, f"pipeline/ khong duoc import contractgate: {bad}"
 

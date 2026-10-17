@@ -39,7 +39,9 @@ UNIT = [
 ]
 
 
-@pytest.mark.parametrize("rid,expected", list(zip(REPORT_ORDER, MATRIX["unit_change"])))
+@pytest.mark.parametrize(
+    "rid,expected", list(zip(REPORT_ORDER, MATRIX["unit_change"], strict=False))
+)
 def test_matrix_unit_change_hand_labels(rid, expected, reports):
     sql = {r.report_id: r.sql for r in reports}[rid]
     assert rules.evaluate(UNIT, sql).verdict is expected

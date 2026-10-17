@@ -122,7 +122,7 @@ class MemoryLakehouse:
             duck_sql = sqlglot.transpile(sql, read="trino", write="duckdb")[0]
             cur = con.execute(duck_sql)
             names = [d[0] for d in cur.description]
-            return [dict(zip(names, r)) for r in cur.fetchall()]
+            return [dict(zip(names, r, strict=False)) for r in cur.fetchall()]
         finally:
             con.close()
 

@@ -71,6 +71,24 @@ services:
     # jvm.config mac dinh cua image dat heap = 80% gioi han bo nho container.
     mem_limit: 1800m
 
+  cdc:
+    build: {context: ., dockerfile: docker/cdc/Dockerfile}
+    image: contractgate-cdc:0.1.0
+    environment:
+      CG_PG_HOST: postgres
+      CG_PG_PORT: "5432"
+      TRINO_HOST: trino
+      FLUSH_IDLE_SECONDS: "3"
+      CDC_STATE_DIR: /state
+    volumes:
+      # Offset Debezium + nhat ky su kien + status.json (doc duoc tu may chu de cho reset).
+      - ./data/cdc:/state
+    depends_on:
+      postgres: {condition: service_healthy}
+      trino: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 768m
+
   superset:
     build: ./docker/superset
     image: contractgate-superset:6.0.0
