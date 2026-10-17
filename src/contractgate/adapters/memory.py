@@ -18,6 +18,17 @@ import sqlglot
 
 from contractgate.core.model import SnapshotInfo
 
+
+def _lit(v, duck_type: str) -> str:
+    if v is None:
+        return "NULL"
+    if duck_type == "TIMESTAMP":
+        return f"TIMESTAMP '{v.isoformat(sep=' ') if isinstance(v, datetime) else v}'"
+    if duck_type in ("BIGINT", "DOUBLE"):
+        return repr(float(v)) if duck_type == "DOUBLE" else str(int(v))
+    return "'" + str(v).replace("'", "''") + "'"
+
+
 _DUCK_TYPES = {
     "BIGINT": "BIGINT",
     "TIMESTAMP": "TIMESTAMP",
@@ -40,6 +51,7 @@ class MemoryLakehouse:
         self.tables: dict[str, _Table] = {}
         self.results: dict[str, list[dict]] = {}
         self.sql_runs: list[tuple[str, int]] = []  # (sql, snapshot_id) da chay, de test kiem tra
+        self._duck_cache: dict = {}
 
     # ---- thao tac cua "pipeline" (khong thuoc giao dien LakehouseAdapter) ------------------
     def _new_id(self) -> int:
@@ -81,6 +93,7 @@ class MemoryLakehouse:
         return self.tables[table].snapshots[-1].id
 
     def drop_all(self) -> None:
+        self._duck_cache.clear()
         self.tables.clear()
         self.results.clear()
 
@@ -101,30 +114,40 @@ class MemoryLakehouse:
     def table_columns(self, table: str, snapshot_id: int) -> dict[str, str]:
         return dict(self.tables[table].columns[snapshot_id])
 
-    def run_sql_at(self, sql: str, table: str, snapshot_id: int) -> list[dict]:
-        self.sql_runs.append((sql, snapshot_id))
+    def _duck(self, table: str, snapshot_id: int):
+        """Ket noi DuckDB da nap ban sao bang tai snapshot. Snapshot bat bien nen cache duoc."""
+        key = (table, snapshot_id)
+        con = self._duck_cache.get(key)
+        if con is not None:
+            return con
         t = self.tables[table]
         cols = t.columns[snapshot_id]
         name = table.split(".")[-1]
         con = duckdb.connect()
-        try:
-            col_sql = ", ".join(
-                f'"{c}" {_DUCK_TYPES.get(ty.upper(), ty)}' for c, ty in cols.items()
+        col_sql = ", ".join(f'"{c}" {_DUCK_TYPES.get(ty.upper(), ty)}' for c, ty in cols.items())
+        con.execute(f'CREATE TABLE "{name}" ({col_sql})')
+        rows = list(t.data[snapshot_id].values())
+        if rows:
+            # Nap bang mot cau INSERT ... VALUES dang chuoi: DuckDB chuyen tham so list Python rat
+            # cham (~0,1 giay/800 gia tri), con phan tich mot cau SQL vai tram KB thi gan nhu tuc thi.
+            types = [_DUCK_TYPES.get(ty.upper(), ty) for ty in cols.values()]
+            values = ",".join(
+                "(" + ",".join(_lit(r.get(c), ty) for c, ty in zip(cols, types, strict=True)) + ")"
+                for r in rows
             )
-            con.execute(f'CREATE TABLE "{name}" ({col_sql})')
-            rows = list(t.data[snapshot_id].values())
-            if rows:
-                placeholders = ", ".join("?" for _ in cols)
-                con.executemany(
-                    f'INSERT INTO "{name}" VALUES ({placeholders})',
-                    [[r.get(c) for c in cols] for r in rows],
-                )
-            duck_sql = sqlglot.transpile(sql, read="trino", write="duckdb")[0]
-            cur = con.execute(duck_sql)
-            names = [d[0] for d in cur.description]
-            return [dict(zip(names, r, strict=False)) for r in cur.fetchall()]
-        finally:
-            con.close()
+            con.execute(f'INSERT INTO "{name}" VALUES {values}')
+        if len(self._duck_cache) > 32:
+            self._duck_cache.pop(next(iter(self._duck_cache))).close()
+        self._duck_cache[key] = con
+        return con
+
+    def run_sql_at(self, sql: str, table: str, snapshot_id: int) -> list[dict]:
+        self.sql_runs.append((sql, snapshot_id))
+        con = self._duck(table, snapshot_id)
+        duck_sql = sqlglot.transpile(sql, read="trino", write="duckdb")[0]
+        cur = con.execute(duck_sql)
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
 
     def write_report_result(self, report_id: str, rows: list[dict]) -> None:
         self.results[report_id] = [dict(r) for r in rows]

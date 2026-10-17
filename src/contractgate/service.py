@@ -6,6 +6,7 @@ import os
 import time
 from pathlib import Path
 
+from contractgate import publish
 from contractgate.adapters import pipeline_ctl
 from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
 from contractgate.adapters.sqlite_state import SqliteState
@@ -28,7 +29,7 @@ class Service:
         self.contract = load_contract(CONTRACT_PATH)
         self.reports = load_reports(REPORTS_PATH)
         self.table = TABLE
-        self.publisher = None
+        self.publisher = lambda: publish.refresh_all(self.adapter, self.state, self.table)
         self.gate = Gate(self.adapter, self.state, self.contract, TABLE, publisher=self._publish)
 
     def _publish(self) -> None:
