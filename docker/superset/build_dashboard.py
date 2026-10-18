@@ -24,7 +24,24 @@ CHARTS = [
     ("ti_le_khuyen_mai", "Tỉ lệ khuyến mãi trung bình mỗi đơn", ["ti_le"]),
     ("don_theo_trang_thai", "Đơn theo trạng thái", ["status", "so_don"]),
 ]
-META = ["_trang_thai", "_snapshot_id", "_ly_do"]
+# Cot trang thai do ContractGate ghi kem moi dong (muc 10, B9); dat truoc cot so lieu de nguoi xem
+# thay trang thai truoc khi doc so. Ten hien thi tieng Viet dat qua verbose_name cua dataset.
+META = ["_trang_thai", "_tinh_den_lo", "_ly_do", "_snapshot_id"]
+META_VI = {
+    "_trang_thai": "Trạng thái",
+    "_tinh_den_lo": "Số liệu tính đến lô",
+    "_ly_do": "Lý do",
+    "_snapshot_id": "Snapshot",
+}
+LEGEND = (
+    "**Trạng thái của từng báo cáo** (do ContractGate ghi kèm số liệu)\n\n"
+    "- **Bình thường**: số liệu tính đến lô mới nhất đã kiểm.\n"
+    "- **Tạm giữ**: dữ liệu mới bị drift làm sai báo cáo này. Đang hiện **số tính đến lô X (trước lỗi)**: "
+    "số cũ, thiếu mọi lô sau lô X. Tự cập nhật lại khi lỗi được sửa và kiểm lại.\n"
+    "- **Cảnh báo**: số liệu mới nhưng có thể sai: chủ báo cáo chọn hiện số mới kèm cờ, hoặc đã tạm giữ quá "
+    "N lô mà chưa ai xử lý lỗi.\n\n"
+    "Cột *Lý do* lấy từ kết luận của bộ luật cho đúng báo cáo đó."
+)
 
 
 def client() -> httpx.Client:
@@ -47,6 +64,21 @@ def find(c: httpx.Client, resource: str, col: str, value: str) -> dict | None:
     q = json.dumps({"filters": [{"col": col, "opr": "eq", "value": value}]})
     res = ok(c.get(f"/api/v1/{resource}/", params={"q": q}))["result"]
     return res[0] if res else None
+
+
+def label_columns(c: httpx.Client, ds_id: int) -> None:
+    """Dat ten hien thi tieng Viet cho cac cot trang thai (verbose_name), giu nguyen cot khac."""
+    cols = ok(c.get(f"/api/v1/dataset/{ds_id}"))["result"]["columns"]
+    body = [
+        {
+            "id": col["id"],
+            "column_name": col["column_name"],
+            "type": col.get("type"),
+            "verbose_name": META_VI.get(col["column_name"], col.get("verbose_name")),
+        }
+        for col in cols
+    ]
+    ok(c.put(f"/api/v1/dataset/{ds_id}", json={"columns": body}))
 
 
 def main() -> None:
@@ -73,16 +105,19 @@ def main() -> None:
                 json={"database": db["id"], "schema": "bao_cao", "table_name": table},
             )
         )["id"]
+        label_columns(c, ds_id)
         params = {
             "datasource": f"{ds_id}__table",
             "viz_type": "table",
             "query_mode": "raw",
-            "all_columns": cols + META,
+            "all_columns": META[:3] + cols + META[3:],
             "order_by_cols": [],
             "row_limit": 1000,
             "server_page_length": 10,
             "table_timestamp_format": "%Y-%m-%d",
             "conditional_formatting": [],
+            # Thanh mau trong o so lam cot "tinh den lo" trong nhu mot so do; tat de bang de doc.
+            "show_cell_bars": False,
         }
         chart = ok(
             c.post(
@@ -104,6 +139,21 @@ def main() -> None:
         "ROOT_ID": {"type": "ROOT", "id": "ROOT_ID", "children": ["GRID_ID"]},
         "GRID_ID": {"type": "GRID", "id": "GRID_ID", "children": [], "parents": ["ROOT_ID"]},
         "HEADER_ID": {"type": "HEADER", "id": "HEADER_ID", "meta": {"text": DASH_TITLE}},
+    }
+    position["GRID_ID"]["children"].append("ROW-LEGEND")
+    position["ROW-LEGEND"] = {
+        "type": "ROW",
+        "id": "ROW-LEGEND",
+        "children": ["MARKDOWN-LEGEND"],
+        "parents": ["ROOT_ID", "GRID_ID"],
+        "meta": {"background": "BACKGROUND_TRANSPARENT"},
+    }
+    position["MARKDOWN-LEGEND"] = {
+        "type": "MARKDOWN",
+        "id": "MARKDOWN-LEGEND",
+        "children": [],
+        "parents": ["ROOT_ID", "GRID_ID", "ROW-LEGEND"],
+        "meta": {"code": LEGEND, "width": 12, "height": 30},
     }
     for i, cid in enumerate(chart_ids):
         row, ch = f"ROW-{i}", f"CHART-{i}"
