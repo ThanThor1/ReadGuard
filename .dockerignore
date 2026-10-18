@@ -1,4 +1,10 @@
 .venv
-data
 .git
+data
+bench/results
+spikes/logs
 **/__pycache__
+.pytest_cache
+.ruff_cache
+*.egg-info
+docs/demo/*.png

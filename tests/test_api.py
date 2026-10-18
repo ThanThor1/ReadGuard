@@ -1,4 +1,6 @@
-"""Moi route muc 14, test bang TestClient tren he thong bo nho (khong can Docker)."""
+"""Moi route muc 14, test bang TestClient tren he thong bo nho (khong can Docker).
+
+SPEC 3.1: Sua/Bo yeu cau {"xac_nhan": true}; cac loi goi Sua/Bo trong test cu mang san xac nhan."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -67,9 +69,11 @@ def test_full_flow_unit_change(client):
     cards = {c["report_id"]: c for c in client.get("/api/state").json()["reports"]}
     assert cards["doanh_thu_ngay"]["missing"] == 3
 
-    r = client.post(f"/api/incidents/{inc['id']}/fix")
+    r = client.post(f"/api/incidents/{inc['id']}/fix", json={"xac_nhan": True})
     assert r.status_code == 200 and r.json()["ok"]
-    assert client.post(f"/api/incidents/{inc['id']}/fix").status_code == 400
+    assert (
+        client.post(f"/api/incidents/{inc['id']}/fix", json={"xac_nhan": True}).status_code == 400
+    )
     client.post("/api/check-step")
     st = client.get("/api/state").json()
     assert all(c["status"] == "ok" for c in st["reports"])
@@ -92,8 +96,10 @@ def test_accept_and_drop_routes(client):
     assert (
         inc2["priority"] == "thap" and not inc2["can_fix"] and "Không sửa được" in inc2["fix_note"]
     )
-    assert client.post(f"/api/incidents/{inc2['id']}/fix").status_code == 400
-    r = client.post(f"/api/incidents/{inc2['id']}/drop")
+    assert (
+        client.post(f"/api/incidents/{inc2['id']}/fix", json={"xac_nhan": True}).status_code == 400
+    )
+    r = client.post(f"/api/incidents/{inc2['id']}/drop", json={"xac_nhan": True})
     assert r.status_code == 200 and "XÓA" in r.json()["notes"][0]
 
 
@@ -102,3 +108,54 @@ def test_auto_toggle(client):
     assert client.get("/api/state").json()["auto"] is True
     client.post("/api/auto", json={"on": False})
     assert client.get("/api/state").json()["auto"] is False
+
+
+# ---- SPEC 3.1 muc 14: khu xem / khu duyet, xac nhan truoc khi ghi Postgres nguon ----------------
+
+
+def test_two_areas_served(client):
+    assert client.get("/").status_code == 200
+    r = client.get("/duyet")
+    assert r.status_code == 200 and "Khu duyệt" in r.text
+    assert client.get("/static/duyet.js").status_code == 200
+    # Khu xem khong co nut Sua/Chap nhan/Bo.
+    view = client.get("/").text
+    assert "data-fix" not in view and "Khu cách ly" not in view
+    assert client.get("/api/state").json()["khu_duyet"] is True
+
+
+def test_fix_and_drop_require_confirmation(client):
+    client.post("/api/batch", json={"scenario": "unit_change"})
+    client.post("/api/check-step")
+    inc = client.get("/api/state").json()["incidents"][0]
+    for path, body in (("fix", None), ("fix", {}), ("fix", {"xac_nhan": False}), ("drop", None)):
+        r = client.post(f"/api/incidents/{inc['id']}/{path}", json=body)
+        assert r.status_code == 400 and "xac_nhan" in r.json()["detail"], (path, body)
+    # Khong co gi bi ghi: ho so van cho duyet, bao cao van bi giu.
+    st = client.get("/api/state").json()
+    assert st["incidents"][0]["status"] == "cho_duyet"
+    assert {c["report_id"]: c["status"] for c in st["reports"]}["doanh_thu_ngay"] == "hold"
+
+
+def test_review_area_disabled_returns_404():
+    svc = MemService()
+    c = TestClient(create_app(svc, start_auto=False, khu_duyet=False))
+    assert c.post("/api/reset").status_code == 200
+    c.post("/api/batch", json={"scenario": "unit_change"})
+    c.post("/api/check-step")
+    iid = c.get("/api/state").json()["incidents"][0]["id"]
+    assert c.get("/duyet").status_code == 404
+    for path in ("fix", "accept", "drop"):
+        r = c.post(f"/api/incidents/{iid}/{path}", json={"xac_nhan": True})
+        assert r.status_code == 404, path
+    assert c.get("/").status_code == 200 and c.get("/api/state").json()["khu_duyet"] is False
+
+
+def test_review_flag_from_env(monkeypatch):
+    from contractgate.api import khu_duyet_enabled
+
+    monkeypatch.delenv("ENABLE_KHU_DUYET", raising=False)
+    assert khu_duyet_enabled()
+    for v, want in (("false", False), ("0", False), ("true", True), ("TRUE", True)):
+        monkeypatch.setenv("ENABLE_KHU_DUYET", v)
+        assert khu_duyet_enabled() is want

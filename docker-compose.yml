@@ -1,3 +1,5 @@
+# Toan bo he thong ContractGate trong mot file (SPEC 3.1 muc 14.1): `docker compose up -d`.
+# Cong va tham so doc tu .env (mau: .env.example); thieu .env thi dung gia tri mac dinh ben duoi.
 name: contractgate
 
 x-minio-env: &minio-env
@@ -14,7 +16,7 @@ services:
       POSTGRES_DB: shop
     command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=8",
               "-c", "max_wal_senders=8"]
-    ports: ["55432:5432"]
+    ports: ["${POSTGRES_PORT:-55432}:5432"]
     volumes:
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - pgdata:/var/lib/postgresql/data
@@ -31,7 +33,7 @@ services:
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["${MINIO_PORT:-9000}:9000", "${MINIO_CONSOLE_PORT:-9001}:9001"]
     volumes: [miniodata:/data]
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
@@ -67,7 +69,11 @@ services:
       CATALOG_URI: jdbc:postgresql://catalog-db:5432/iceberg_catalog
       CATALOG_JDBC_USER: iceberg
       CATALOG_JDBC_PASSWORD: iceberg
-    ports: ["8181:8181"]
+    ports: ["${ICEBERG_REST_PORT:-8181}:8181"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8181/v1/config"]
+      interval: 3s
+      retries: 60
     depends_on:
       minio: {condition: service_healthy}
       catalog-db: {condition: service_healthy}
@@ -75,10 +81,11 @@ services:
 
   trino:
     image: trinodb/trino:480
-    ports: ["8080:8080"]
+    ports: ["${TRINO_PORT:-8080}:8080"]
     volumes:
       - ./docker/trino/catalog:/etc/trino/catalog:ro
-    depends_on: [iceberg-rest]
+    depends_on:
+      iceberg-rest: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8080/v1/info"]
       interval: 5s
@@ -93,7 +100,7 @@ services:
       CG_PG_HOST: postgres
       CG_PG_PORT: "5432"
       TRINO_HOST: trino
-      FLUSH_IDLE_SECONDS: "3"
+      FLUSH_IDLE_SECONDS: "${FLUSH_IDLE_SECONDS:-3}"
       CDC_STATE_DIR: /state
     volumes:
       # Offset Debezium + nhat ky su kien + status.json (doc duoc tu may chu de cho reset).
@@ -107,7 +114,7 @@ services:
   superset:
     build: ./docker/superset
     image: contractgate-superset:6.0.0
-    ports: ["8088:8088"]
+    ports: ["${SUPERSET_PORT:-8088}:8088"]
     volumes:
       - supersetdata:/app/superset_home
       - ./docker/superset/dashboards:/app/dashboards:ro
@@ -115,7 +122,39 @@ services:
       trino: {condition: service_healthy}
     mem_limit: 1200m
 
+  # Dich vu ContractGate: api.py (khu xem /, khu duyet /duyet) + vong kiem nen. Lan dau (chua co so sach)
+  # tu khoi tao nhu lenh reset (muc 10): 5 lo normal, hoc profile, dat moc, xuat bao_cao.*.
+  contractgate:
+    build: {context: ., dockerfile: docker/contractgate/Dockerfile}
+    image: contractgate-app:0.1.0
+    environment:
+      CG_PG_HOST: postgres
+      CG_PG_PORT: "5432"
+      CG_TRINO_HOST: trino
+      CG_TRINO_PORT: "8080"
+      CG_ICEBERG_REST: http://iceberg-rest:8181
+      CG_S3_ENDPOINT: http://minio:9000
+      CG_STATE: /app/data/state/cg_state.sqlite
+      CG_CDC_STATUS: /app/data/cdc/status.json
+      CG_WAIT_PIPELINE: "300"
+      CG_HOLD_MAX_BATCHES: "${CG_HOLD_MAX_BATCHES:-10}"
+      ENABLE_KHU_DUYET: "${ENABLE_KHU_DUYET:-true}"
+    ports: ["${CG_PORT:-8000}:8000"]
+    volumes:
+      - cgstate:/app/data/state
+      # status.json cua bo nap CDC (doc de biet CDC da xa het truoc khi reset, muc 10).
+      - ./data/cdc:/app/data/cdc:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      minio: {condition: service_healthy}
+      iceberg-rest: {condition: service_healthy}
+      trino: {condition: service_healthy}
+      cdc: {condition: service_started}
+    restart: unless-stopped
+    mem_limit: 768m
+
 volumes:
+  cgstate:
   supersetdata:
   pgdata:
   miniodata:

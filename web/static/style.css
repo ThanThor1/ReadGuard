@@ -98,3 +98,8 @@ pre.sql { background: #f6f8fa; padding: .7rem; border-radius: 6px; white-space: 
 .v-khong_sai { color: var(--ok); font-weight: 700; }
 .raw { overflow: auto; } .raw table { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .raw h3 { margin: 1rem 0 .3rem; }
+
+/* Lien ket giua khu xem va khu duyet (SPEC 3.1 muc 14). */
+.navlink { color: var(--accent); font-weight: 600; text-decoration: none; padding: .45rem .6rem; }
+.navlink.light { color: #fff; }
+.navlink:hover { text-decoration: underline; }

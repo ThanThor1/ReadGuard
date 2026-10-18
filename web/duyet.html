@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ContractGate · Khu duyệt</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">ContractGate · Khu duyệt <span class="sub">Sửa / Chấp nhận / Bỏ hồ sơ drift</span></div>
+  <a class="navlink light" href="/">← Khu xem</a>
+</header>
+<div id="toast" class="toast" hidden></div>
+
+<main>
+  <section class="panel">
+    <h2>Hồ sơ đang chờ duyệt (khu cách ly)</h2>
+    <p class="note">Sửa và Bỏ ghi UPDATE/DELETE vào Postgres nguồn; trang luôn hỏi xác nhận trước khi gửi.
+      Chấp nhận không đổi dữ liệu, chỉ cập nhật profile/contract.</p>
+    <div id="incidents"></div>
+  </section>
+  <section class="panel">
+    <h2>Hồ sơ đã xử lý</h2>
+    <div id="incidents-done"></div>
+  </section>
+</main>
+
+<dialog id="modal">
+  <div class="modal-head"><h3 id="modal-title"></h3><button id="modal-close" aria-label="Đóng">✕</button></div>
+  <div id="modal-body"></div>
+</dialog>
+
+<script src="/static/common.js"></script>
+<script src="/static/duyet.js"></script>
+</body>
+</html>

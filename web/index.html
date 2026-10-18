@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ContractGate</title>
+<title>ContractGate · Khu xem</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand">ContractGate <span class="sub">cổng kiểm báo cáo sau khi nạp</span></div>
+  <div class="brand">ContractGate · Khu xem <span class="sub">cổng kiểm báo cáo sau khi nạp</span></div>
   <div class="mode" role="radiogroup" aria-label="Chế độ">
     <span>Chế độ:</span>
     <label><input type="radio" name="mode" value="step"> Từng bước</label>
@@ -27,6 +27,7 @@
   <div class="group">
     <button id="btn-check" class="primary">Chạy bước kiểm ▶</button>
     <button id="btn-reset" class="danger">Reset</button>
+    <a id="link-duyet" class="navlink" href="/duyet" hidden>→ Khu duyệt</a>
   </div>
 </section>
 <div id="toast" class="toast" hidden></div>
@@ -48,16 +49,10 @@
     </div>
   </section>
 
-  <div class="cols">
-    <section class="panel">
-      <h2>Báo cáo</h2>
-      <div id="reports" class="cards"></div>
-    </section>
-    <section class="panel">
-      <h2>Khu cách ly (hồ sơ drift)</h2>
-      <div id="incidents"></div>
-    </section>
-  </div>
+  <section class="panel">
+    <h2>Báo cáo</h2>
+    <div id="reports" class="cards"></div>
+  </section>
 
   <section class="panel">
     <h2>Nhật ký B1 → B9</h2>
@@ -74,6 +69,7 @@
   <div id="modal-body"></div>
 </dialog>
 
+<script src="/static/common.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

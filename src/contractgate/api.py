@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -22,6 +23,16 @@ WEB = Path(__file__).resolve().parents[2] / "web"
 SCENARIOS = ("normal", "unit_change", "new_value", "null_spike")
 AUTO_INTERVAL = 5.0
 STATUS_KEY = {"Bình thường": "ok", "Tạm giữ": "hold", "Cảnh báo": "warn"}
+
+
+def khu_duyet_enabled() -> bool:
+    """Co ENABLE_KHU_DUYET (.env, muc 14.1), mac dinh bat. Chi la an/hien demo, khong phai phan quyen."""
+    return os.environ.get("ENABLE_KHU_DUYET", "true").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
 
 
 def _jsonable(v: Any) -> Any:
@@ -79,8 +90,24 @@ class AutoChecker(threading.Thread):
                 log.exception("Vòng kiểm tự động lỗi")
 
 
-def create_app(svc, start_auto: bool = True) -> FastAPI:
+def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> FastAPI:
     app = FastAPI(title="ContractGate")
+    duyet_on = khu_duyet_enabled() if khu_duyet is None else khu_duyet
+
+    def require_duyet() -> None:
+        if not duyet_on:
+            raise HTTPException(404, "Khu duyệt đang tắt (ENABLE_KHU_DUYET=false)")
+
+    def require_xac_nhan(body: dict | None, viec: str) -> None:
+        # Sua va Bo ghi UPDATE/DELETE vao Postgres nguon (muc 11): giao dien phai hoi xac nhan truoc,
+        # API tu choi loi goi khong mang xac nhan (muc 14).
+        if (body or {}).get("xac_nhan") is not True:
+            raise HTTPException(
+                400,
+                f'{viec} ghi dữ liệu thật vào Postgres nguồn: cần gửi {{"xac_nhan": true}} sau khi '
+                "người duyệt đã xác nhận",
+            )
+
     cache = Cache()
     if not hasattr(svc, "busy"):
         svc.busy = threading.Lock()  # reset dang chay: vong tu dong nhuong
@@ -224,12 +251,18 @@ def create_app(svc, start_auto: bool = True) -> FastAPI:
     def index():
         return FileResponse(WEB / "index.html")
 
+    @app.get("/duyet")
+    def duyet():
+        require_duyet()
+        return FileResponse(WEB / "duyet.html")
+
     @app.get("/api/state")
     def get_state():
         t = svc.table
         pipeline = getattr(svc, "pipeline_status", lambda: {})()
         data = {
             "auto": svc.state.get_auto_check(t),
+            "khu_duyet": duyet_on,
             "busy": svc.busy.locked(),
             "table": t,
             "checked_snapshot": svc.state.get_checked_snapshot(t),
@@ -302,14 +335,19 @@ def create_app(svc, start_auto: bool = True) -> FastAPI:
 
     @app.post("/api/incidents/{iid}/fix")
     def post_fix(iid: int, body: dict | None = Body(None)):
+        require_duyet()
+        require_xac_nhan(body, "Sửa")
         return _review(svc.reviewer.fix, iid, (body or {}).get("map_to"))
 
     @app.post("/api/incidents/{iid}/accept")
     def post_accept(iid: int):
+        require_duyet()
         return _review(svc.reviewer.accept, iid)
 
     @app.post("/api/incidents/{iid}/drop")
-    def post_drop(iid: int):
+    def post_drop(iid: int, body: dict | None = Body(None)):
+        require_duyet()
+        require_xac_nhan(body, "Bỏ")
         return _review(svc.reviewer.drop, iid)
 
     @app.get("/api/incidents/{iid}/explain")

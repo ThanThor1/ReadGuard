@@ -22,6 +22,13 @@ REPORTS_PATH = ROOT / "config" / "reports.yaml"
 INIT_BATCHES = 5
 
 
+def hold_default() -> float:
+    """N mac dinh (muc 11.1): bien moi truong CG_HOLD_MAX_BATCHES (.env, muc 14.1) neu co, khong thi
+    `defaults.hold_max_batches` cua reports.yaml. 'inf' = giu toi khi co nguoi xu ly."""
+    v = os.environ.get("CG_HOLD_MAX_BATCHES", "").strip()
+    return float(v) if v else load_hold_default(REPORTS_PATH)
+
+
 class Service:
     def __init__(
         self, state_path: str | Path = STATE_PATH, adapter: IcebergTrinoAdapter | None = None
@@ -39,7 +46,7 @@ class Service:
             self.state.upsert_group(g)
         self.table = TABLE
         self.publisher = lambda: publish.refresh_all(
-            self.adapter, self.state, self.table, hold_default=load_hold_default(REPORTS_PATH)
+            self.adapter, self.state, self.table, hold_default=hold_default()
         )
         self.gate = Gate(
             self.adapter,
@@ -47,7 +54,7 @@ class Service:
             self.contract,
             TABLE,
             publisher=self._publish,
-            hold_max_default=load_hold_default(REPORTS_PATH),
+            hold_max_default=hold_default(),
         )
         self.truth = truth.PostgresTruth()
         self._baseline_cache: dict[int, dict] = {}

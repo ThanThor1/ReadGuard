@@ -1,3 +1,17 @@
+    git clone <địa-chỉ-repo> contractgate && cd contractgate
+    cp .env.example .env
+    docker compose up -d
+
+Ba lệnh trên dựng toàn bộ hệ thống (Postgres, CDC, Iceberg REST + MinIO, Trino, Superset, dịch vụ ContractGate) trên máy
+chỉ có Docker. Lần dựng đầu cần tải và build image, rồi tự khởi tạo dữ liệu seed: đợi tới khi mọi container `healthy`
+(`docker compose ps`, hoặc dùng `./scripts/khoi_dong.sh` để đợi và in địa chỉ). Sau đó mở:
+
+- **Khu xem:** http://localhost:8000/ (dòng thời gian snapshot, 5 báo cáo mẫu, nhật ký; nút gửi lô và chạy bước kiểm)
+- **Khu duyệt:** http://localhost:8000/duyet (Sửa / Chấp nhận / Bỏ, luôn hỏi xác nhận trước khi ghi Postgres nguồn)
+- **Superset**, dashboard "Báo cáo bán hàng": http://localhost:8088/superset/dashboard/bao-cao-ban-hang/ (`admin` / `admin`)
+
+Tắt: `docker compose down` (giữ dữ liệu; thêm `-v` để xóa sạch). Cổng, hạn giữ N, bật/tắt khu duyệt: sửa `.env`.
+
 # ContractGate
 
 **Dự đoán báo cáo SQL nào bị sai khi dữ liệu nguồn drift ngữ nghĩa, bằng luật theo phép toán trên lineage cấp cột.**
@@ -25,8 +39,8 @@ Bộ sinh đơn ──▶ Postgres 16 (nguồn) ──WAL──▶ Bộ nạp CD
                                  ▲        │
                       ghi qua Trino│        │đọc qua Trino
                                  │        ▼
-                          ContractGate (python -m contractgate.run)
-                          sổ sách: data/cg_state.sqlite · trang quản trị: http://localhost:8000
+                          ContractGate (container `contractgate`: python -m contractgate.run)
+                          sổ sách: volume cgstate · khu xem :8000/ · khu duyệt :8000/duyet
                                           │
                           Superset ◀──────┘ đọc bao_cao.* qua Trino (http://localhost:8088)
 ```
@@ -41,36 +55,28 @@ Bộ sinh đơn ──▶ Postgres 16 (nguồn) ──WAL──▶ Bộ nạp CD
 | | Tối thiểu |
 |---|---|
 | Hệ điều hành | Linux hoặc macOS có Docker Engine ≥ 24 và Docker Compose v2 |
-| Python | ≥ 3.11 (đã thử 3.12) |
-| RAM trống | ~3 GB cho các container (đo được ≈ 2,1 GB, xem `NOTES.md`) |
+| Python | chỉ cần khi phát triển hoặc chạy test/benchmark: ≥ 3.11 (đã thử 3.12) |
+| RAM trống | ~3,5 GB cho các container (xem `NOTES.md`) |
 | Đĩa trống | ~8 GB cho image Docker (Trino 2,4 GB, Superset 1,1 GB…) |
 | Cổng trống | 8000, 8080, 8088, 8181, 9000, 9001, 55432 |
 | Mạng | Lần đầu cần Internet để kéo image và gói Python (benchmark tải extension `tpch` của DuckDB) |
 
-## Cài đặt và chạy (máy sạch)
+## Chạy để phát triển (dịch vụ ContractGate ngoài container)
+
+Dùng khi sửa mã ContractGate hoặc chạy test. Hạ tầng vẫn chạy trong Docker; dịch vụ `contractgate` trong container
+phải dừng để nhường cổng 8000 và không đụng chung bảng `bao_cao.*` với bản chạy ngoài.
 
 ```bash
-git clone <repo> contractgate && cd contractgate
-
-# 1. Môi trường Python
 python3 -m venv .venv            # hoặc: uv venv --python 3.12 .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
 
-# 2. Hạ tầng: Postgres, MinIO, Iceberg REST, Trino, bộ nạp CDC, Superset
-docker compose up -d --build
-docker compose ps                # chờ trino "healthy" (~1 phút), superset trả lời /health (~1–2 phút)
-
-# 3. Dịch vụ ContractGate + trang quản trị
-python -m contractgate.run       # lần đầu tự reset: gửi 5 lô bình thường, học profile, đặt mốc (~30 giây)
+docker compose up -d
+docker compose stop contractgate
+python -m contractgate.run       # sổ sách data/cg_state.sqlite; lần đầu tự reset (~30 giây)
 ```
 
-Mở:
-- **Trang quản trị**: http://localhost:8000
-- **Superset**, dashboard "Báo cáo bán hàng": http://localhost:8088/superset/dashboard/bao-cao-ban-hang/ (tài khoản `admin` / `admin`).
-  Dashboard được import tự động từ `docker/superset/dashboards/bao_cao_ban_hang.zip`.
-
-Gửi lô bằng dòng lệnh (giống nút "Lô ..." trên trang quản trị):
+Gửi lô bằng dòng lệnh (giống nút "Lô ..." trên khu xem):
 
 ```bash
 python -m contractgate.pipeline.generator normal          # normal | unit_change | new_value | null_spike
@@ -108,8 +114,10 @@ Lineage cột thông thường (B4) sẽ giữ cả "Tỉ lệ khuyến mãi" v�
 ## Kiểm thử
 
 ```bash
-pytest -m "not integration"      # 138 test lõi + API (TestClient) + adapter bộ nhớ, ~5 giây, không cần Docker
-pytest -m integration            # 11 test trên hệ thống thật, ~6 phút (cần docker compose up -d)
+pytest -m "not integration"      # 177 test lõi + API (TestClient) + adapter bộ nhớ, < 10 giây, không cần Docker
+pytest -m integration            # 16 test trên hệ thống thật, ~10 phút (cần docker compose up -d)
+# Triển khai một lệnh trên "máy sạch" (clone repo, đúng ba lệnh đầu README); phải dừng stack đang chạy:
+docker compose down && CG_TEST_MAY_SACH=1 pytest -m may_sach; docker compose up -d
 ruff format && ruff check
 ```
 

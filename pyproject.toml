@@ -31,7 +31,10 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["integration: can Docker (docker compose up -d)"]
+markers = [
+    "integration: can Docker (docker compose up -d)",
+    "may_sach: dung stack moi tu ban clone (CG_TEST_MAY_SACH=1, phai docker compose down truoc)",
+]
 pythonpath = ["src"]
 
 [tool.ruff]
