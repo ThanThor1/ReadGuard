@@ -48,18 +48,45 @@ class MemSystem:
         self.next_id = 1
         self.truth: dict[int, dict] = {}
 
-    def send(self, scenario="normal"):
+    def send(self, scenario="normal", ti_le_loi=1.0):
+        kw = {"ti_le_loi": ti_le_loi} if ti_le_loi != 1.0 else {}
         src, clean = make_batch(
             self.next_id,
             FIRST_DAY + timedelta(days=self.batch_no),
             scenario,
             batch_no=self.batch_no,
+            **kw,
         )
         self.batch_no += 1
         self.next_id += len(src)
         for r in clean:
             self.truth[r["order_id"]] = r
         return self.lake.commit(T, src)
+
+    def source_fix(self, order_ids, mode, params):
+        """Dong vai doi nguon sua o nguon (SPEC 3.2 muc 6.4) + CDC: moi lan sua la MOT snapshot."""
+        cur = self.lake.tables[T].data[self.lake.latest(T)]
+        ids = list(order_ids)
+        if mode == "sua_mot_phan":
+            ids = ids[: len(ids) // 2]
+        if mode == "xoa":
+            for i in ids:
+                self.truth.pop(i, None)
+            return self.lake.commit(T, [], deletes=ids)
+        rows = []
+        for i in ids:
+            if i not in cur:
+                continue
+            r = dict(cur[i])
+            if params["drift_type"] == "unit_change":
+                k = params["k"] / 10 if mode == "sua_nham" else params["k"]
+                for c in params["columns"]:
+                    r[c] = r[c] / k
+            else:
+                for c in params["columns"]:
+                    r[c] = self.truth[i][c]
+            rows.append(r)
+        return self.lake.commit(T, rows)
 
     def init(self, n=5):
         for _ in range(n):
