@@ -48,11 +48,12 @@ def _wait_healthy(cwd: Path, env: dict, timeout: float = 1800) -> dict:
     """Doi moi service co healthcheck thanh healthy, service con lai dang chay."""
     end = time.time() + timeout
     last = {}
+    expected = set(_sh("docker compose config --services", cwd, env, 60).split())
     while time.time() < end:
         out = _sh("docker compose ps --all --format json", cwd, env, 60)
         rows = [json.loads(x) for x in out.splitlines() if x.strip()]
         last = {r["Service"]: (r["State"], r.get("Health", "")) for r in rows}
-        if len(last) >= 9 and all(
+        if set(last) == expected and all(
             st == "running" and h in ("", "healthy") for st, h in last.values()
         ):
             return last
