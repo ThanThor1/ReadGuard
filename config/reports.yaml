@@ -1,6 +1,10 @@
 # Bao cao SQL (dialect Trino). SQL nam trong reports/<report_id>.sql.
 # `group`: nhom nhat quan (SPEC muc 9.1) - mot bao cao hold trong nhom bi giu thi ca nhom bi giu
 # o cung snapshot, de hai dashboard lien quan khong lech so nhau.
+# `hold_max_batches` (SPEC muc 11.1): qua N lo chua ai xu ly ho so thi bao cao chuyen Tam giu -> Canh bao.
+# Khai bao rieng tung bao cao de ghi de; `.inf` = giu toi khi co nguoi xu ly.
+defaults:
+  hold_max_batches: 10
 groups:
   - {group_id: ban_hang_ngay, name: "Bán hàng theo ngày"}
 reports:

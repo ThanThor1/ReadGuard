@@ -8,7 +8,7 @@ from pathlib import Path
 
 from contractgate.adapters.memory import MemoryLakehouse
 from contractgate.adapters.sqlite_state import SqliteState
-from contractgate.core.model import load_contract, load_groups, load_reports
+from contractgate.core.model import load_contract, load_groups, load_hold_default, load_reports
 from contractgate.gate import Gate
 from contractgate.pipeline.generator import FIRST_DAY, make_batch
 
@@ -35,7 +35,14 @@ class MemSystem:
         if not groups:
             self.reports = [replace(r, group_id=None) for r in self.reports]
             self.groups = []
-        self.gate = Gate(self.lake, self.state, self.contract, T, publisher=publisher)
+        self.gate = Gate(
+            self.lake,
+            self.state,
+            self.contract,
+            T,
+            publisher=publisher,
+            hold_max_default=load_hold_default(ROOT / "config" / "reports.yaml"),
+        )
         self.lake.create_table(T, COLS)
         self.batch_no = 0
         self.next_id = 1

@@ -45,7 +45,9 @@ CREATE TABLE IF NOT EXISTS verdicts  (incident_id INTEGER, report_id TEXT,
 CREATE TABLE IF NOT EXISTS pins      (report_id TEXT PRIMARY KEY,
                         state TEXT,
                         snapshot_id INTEGER,
-                        incident_ids TEXT);
+                        incident_ids TEXT,
+                        pinned_seq INTEGER,
+                        reason TEXT);
 CREATE TABLE IF NOT EXISTS events    (ts TEXT, step TEXT, message TEXT);
 CREATE TABLE IF NOT EXISTS groups    (group_id TEXT PRIMARY KEY, name TEXT);
 CREATE TABLE IF NOT EXISTS renders   (ts TEXT, report_id TEXT, snapshot_id INTEGER,
@@ -81,9 +83,16 @@ class SqliteState:
         self._lock = threading.RLock()
         self._db.executescript(SCHEMA)
         # File so sach tao tu SPEC v1 chua co cot reports.group_id (muc 9 v2): them vao cho.
-        cols = {r[1] for r in self._db.execute("PRAGMA table_info(reports)")}
-        if "group_id" not in cols:
-            self._db.execute("ALTER TABLE reports ADD COLUMN group_id TEXT NULL")
+        # File so sach cu (SPEC v1/v2) thieu cot cua ban sau: them tai cho, khong mat du lieu.
+        for table, col, typ in (
+            ("reports", "group_id", "TEXT"),
+            ("reports", "hold_max_batches", "REAL"),  # REAL de luu duoc vo han (N = inf)
+            ("pins", "pinned_seq", "INTEGER"),
+            ("pins", "reason", "TEXT"),
+        ):
+            cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
+            if col not in cols:
+                self._db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ} NULL")
 
     @contextmanager
     def transaction(self):
@@ -123,15 +132,18 @@ class SqliteState:
                 r["policy"],
                 r["owner"] or "",
                 r["group_id"],
+                r["hold_max_batches"],
             )
             for r in self._q("SELECT * FROM reports ORDER BY rowid")
         ]
 
     def upsert_report(self, report: Report) -> None:
         self._x(
-            "INSERT INTO reports (report_id, name, sql_text, policy, owner, group_id) VALUES (?,?,?,?,?,?) "
+            "INSERT INTO reports (report_id, name, sql_text, policy, owner, group_id, hold_max_batches) "
+            "VALUES (?,?,?,?,?,?,?) "
             "ON CONFLICT(report_id) DO UPDATE SET name=excluded.name, sql_text=excluded.sql_text, "
-            "policy=excluded.policy, owner=excluded.owner, group_id=excluded.group_id",
+            "policy=excluded.policy, owner=excluded.owner, group_id=excluded.group_id, "
+            "hold_max_batches=excluded.hold_max_batches",
             (
                 report.report_id,
                 report.name,
@@ -139,6 +151,7 @@ class SqliteState:
                 report.policy,
                 report.owner,
                 report.group_id,
+                report.hold_max_batches,
             ),
         )
 
@@ -285,7 +298,14 @@ class SqliteState:
     # ---- pins --------------------------------------------------------------------------------
     @staticmethod
     def _pin(r: sqlite3.Row) -> Pin:
-        return Pin(r["report_id"], r["state"], r["snapshot_id"], json.loads(r["incident_ids"]))
+        return Pin(
+            r["report_id"],
+            r["state"],
+            r["snapshot_id"],
+            json.loads(r["incident_ids"]),
+            r["pinned_seq"],
+            r["reason"],
+        )
 
     def get_pin(self, report_id: str) -> Pin | None:
         r = self._q("SELECT * FROM pins WHERE report_id = ?", (report_id,))
@@ -293,8 +313,16 @@ class SqliteState:
 
     def set_pin(self, p: Pin) -> None:
         self._x(
-            "INSERT OR REPLACE INTO pins VALUES (?,?,?,?)",
-            (p.report_id, p.state, p.snapshot_id, json.dumps(p.incident_ids)),
+            "INSERT OR REPLACE INTO pins (report_id, state, snapshot_id, incident_ids, pinned_seq, "
+            "reason) VALUES (?,?,?,?,?,?)",
+            (
+                p.report_id,
+                p.state,
+                p.snapshot_id,
+                json.dumps(p.incident_ids),
+                p.pinned_seq,
+                p.reason,
+            ),
         )
 
     def delete_pin(self, report_id: str) -> None:

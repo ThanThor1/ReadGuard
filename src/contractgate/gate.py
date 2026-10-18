@@ -13,7 +13,15 @@ from datetime import datetime
 
 from contractgate.core import decide
 from contractgate.core.drift import detect, detect_structural
-from contractgate.core.model import DRIFT_TYPE_VI, Contract, DriftLabel, Pin, Report, ReportGroup
+from contractgate.core.model import (
+    DEFAULT_HOLD_MAX_BATCHES,
+    DRIFT_TYPE_VI,
+    Contract,
+    DriftLabel,
+    Pin,
+    Report,
+    ReportGroup,
+)
 from contractgate.core.ports import LakehouseAdapter, StateStore
 from contractgate.core.profile import learn_profiles
 
@@ -33,6 +41,7 @@ class SnapshotResult:
     labels: list[DriftLabel] = field(default_factory=list)
     incident_ids: list[int] = field(default_factory=list)
     released: list[int] = field(default_factory=list)
+    expired: list[str] = field(default_factory=list)  # bao cao het han giu o B8b
 
 
 @dataclass
@@ -53,12 +62,14 @@ class Gate:
         contract: Contract,
         table: str = TABLE,
         publisher: Callable[[], None] | None = None,
+        hold_max_default: float = DEFAULT_HOLD_MAX_BATCHES,
     ) -> None:
         self.adapter = adapter
         self.state = state
         self.contract = contract
         self.table = table
         self.publisher = publisher
+        self.hold_max_default = hold_max_default
 
     # ---- khoi tao (lenh reset) ---------------------------------------------------------------
     def initialize(self, reports: list[Report], groups: list[ReportGroup] | None = None) -> int:
@@ -172,7 +183,7 @@ class Gate:
             # (lan sau lam lai tu dau), khong bao gio co ho so ma chua ghim.
             protect: set[int] = set()
             with st.transaction():
-                self._b5_b6(decisions, reports, sid, prev, res, protect)
+                self._b5_b6(decisions, reports, sid, prev, seq, res, protect)
             for snap in sorted(protect):
                 self._protect(snap)
 
@@ -197,10 +208,55 @@ class Gate:
                     res.released.append(inc.incident_id)
         if not res.released:
             st.log_event("B8", "Không có ghim nào cần gỡ")
+
+        # B8b - het han giu (muc 11.1). Sau B8: ho so vua duoc sua o S thi khong con cho_duyet.
+        res.expired = self._b8b_expire(seq, reports)
         return res
 
+    def hold_limit(self, report: Report) -> float:
+        n = report.hold_max_batches
+        return self.hold_max_default if n is None else n
+
+    def _b8b_expire(self, seq: int, reports: list[Report]) -> list[str]:
+        st = self.state
+        expired: list[str] = []
+        units: dict[str, list[Report]] = {}
+        for r in reports:
+            units.setdefault(
+                f"nhom:{r.group_id}" if r.group_id else f"bc:{r.report_id}", []
+            ).append(r)
+
+        def pending(iid: int) -> bool:
+            inc = st.get_incident(iid)
+            return inc is not None and inc.status == "cho_duyet"
+
+        for members in units.values():
+            pins = {r.report_id: st.get_pin(r.report_id) for r in members}
+            for pin in decide.expire_holds(members, pins, seq, self.hold_limit, pending):
+                old = pins[pin.report_id]
+                st.set_pin(pin)
+                expired.append(pin.report_id)
+                if old is not None and old.snapshot_id is not None:
+                    self._unprotect_if_unused(old.snapshot_id)
+                n = self.hold_limit(next(r for r in members if r.report_id == pin.report_id))
+                st.log_event(
+                    "B8b",
+                    f"{pin.report_id}: đã giữ {seq - (pin.pinned_seq or seq)} lô (hạn {n:g}) mà hồ sơ "
+                    f"{pin.incident_ids} chưa được xử lý → chuyển Tạm giữ sang Cảnh báo",
+                )
+        if not expired:
+            st.log_event("B8b", "Không có ghim nào hết hạn giữ")
+        return expired
+
     def _b5_b6(
-        self, decisions, reports: list[Report], sid: int, prev: int, res, protect: set[int]
+        self,
+        decisions,
+        reports: list[Report],
+        sid: int,
+        prev: int,
+        seq: int,
+        res,
+        protect: set[int],
     ) -> None:
         st, t = self.state, self.table
         by_id = {r.report_id: r for r in reports}
@@ -233,14 +289,17 @@ class Gate:
             # B6 - ghim cac bao cao bi anh huong theo chinh sach chu bao cao.
             for rid in d.affected:
                 old = st.get_pin(rid)
-                pin = decide.next_pin(old, by_id[rid], iid, checked)
+                pin = decide.next_pin(old, by_id[rid], iid, checked, seq)
                 st.set_pin(pin)
                 if pin.state == "hold" and pin.snapshot_id is not None:
                     protect.add(pin.snapshot_id)
                 kept = " (giữ snapshot cũ)" if old is not None else ""
+                expired = (
+                    " (đã hết hạn giữ, giữ nguyên Cảnh báo)" if pin.reason == "het_han" else ""
+                )
                 st.log_event(
                     "B6",
-                    f"{rid}: {'Tạm giữ tại snapshot ' + str(pin.snapshot_id) if pin.state == 'hold' else 'Cảnh báo'}{kept}",
+                    f"{rid}: {'Tạm giữ tại snapshot ' + str(pin.snapshot_id) if pin.state == 'hold' else 'Cảnh báo'}{kept}{expired}",
                 )
 
         # B6 (muc 9.1) - nhom nhat quan: mot bao cao hold thi ca nhom giu o cung snapshot.

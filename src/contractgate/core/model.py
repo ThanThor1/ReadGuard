@@ -161,6 +161,20 @@ class Report:
     owner: str = ""
     # Nhom nhat quan (muc 9.1): bao cao cung nhom luon doc cung mot snapshot khi co ghim hold.
     group_id: str | None = None
+    # Han giu N (muc 11.1): qua N lo chua ai xu ly thi Tam giu -> Canh bao. None = mac dinh cau hinh;
+    # float('inf') = giu toi khi co nguoi xu ly.
+    hold_max_batches: float | None = None
+
+
+# Han giu mac dinh (muc 11.1) khi reports.yaml khong khai bao `defaults.hold_max_batches`.
+DEFAULT_HOLD_MAX_BATCHES = 10
+
+
+def load_hold_default(path: str | Path) -> float:
+    """`defaults.hold_max_batches` cua config/reports.yaml (`.inf` = khong het han)."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    v = (data.get("defaults") or {}).get("hold_max_batches", DEFAULT_HOLD_MAX_BATCHES)
+    return float("inf") if v is None else v
 
 
 @dataclass(frozen=True)
@@ -197,6 +211,7 @@ def load_reports(path: str | Path, base_dir: str | Path | None = None) -> list[R
                 policy=r["policy"],
                 owner=r.get("owner", ""),
                 group_id=r.get("group"),
+                hold_max_batches=r.get("hold_max_batches"),
             )
         )
     return out
@@ -225,3 +240,7 @@ class Pin:
     state: str  # 'hold' | 'warn'
     snapshot_id: int | None
     incident_ids: list[int]
+    # Vong doi (muc 11.1). Khong tinh vao ==: hai ghim cung trang thai, snapshot, ho so la mot ghim;
+    # noi nao can so ca vong doi (group_hold) thi so tuong minh.
+    pinned_seq: int | None = field(default=None, compare=False)  # thu tu lo luc bat dau giu
+    reason: str | None = field(default=None, compare=False)  # 'luat' | 'nhom' | 'het_han'

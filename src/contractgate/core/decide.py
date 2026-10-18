@@ -60,23 +60,34 @@ def make_incident(
 
 
 def next_pin(
-    existing: Pin | None, report: Report, incident_id: int, checked_snapshot: int | None
+    existing: Pin | None,
+    report: Report,
+    incident_id: int,
+    checked_snapshot: int | None,
+    seq: int | None = None,
 ) -> Pin:
-    """B6: hold -> ghim tai snapshot da kiem truoc S; da ghim tu truoc thi GIU snapshot cu."""
+    """B6: hold -> ghim tai snapshot da kiem truoc S; da ghim tu truoc thi GIU snapshot cu.
+
+    `seq` la thu tu lo cua S (pinned_seq, muc 11.1). Ghim da het han (reason 'het_han') giu nguyen
+    Canh bao: moc da kiem luc nay da chua dong drift cua su kien cu, giu lai o do la giu so sai.
+    """
     if existing is not None:
         ids = list(existing.incident_ids)
         if incident_id not in ids:
             ids.append(incident_id)
+        if existing.reason == "het_han":
+            return Pin(report.report_id, "warn", None, ids, existing.pinned_seq, "het_han")
         state = "hold" if (existing.state == "hold" or report.policy == "hold") else "warn"
         snap = (
             existing.snapshot_id
             if existing.snapshot_id is not None
             else (checked_snapshot if state == "hold" else None)
         )
-        return Pin(report.report_id, state, snap, ids)
+        pinned = existing.pinned_seq if existing.pinned_seq is not None else seq
+        return Pin(report.report_id, state, snap, ids, pinned, "luat")
     if report.policy == "hold":
-        return Pin(report.report_id, "hold", checked_snapshot, [incident_id])
-    return Pin(report.report_id, "warn", None, [incident_id])
+        return Pin(report.report_id, "hold", checked_snapshot, [incident_id], seq, "luat")
+    return Pin(report.report_id, "warn", None, [incident_id], seq, "luat")
 
 
 def group_hold(
@@ -88,7 +99,8 @@ def group_hold(
     nhom bi giu o CUNG snapshot, cung incident_ids - de hai dashboard lien quan khong doc hai
     snapshot khac nhau (vd doanh thu cu chia cho so don moi).
 
-    Tra ve cac ghim moi can ghi; rong neu chua co ai trong nhom bi hold.
+    Tra ve cac ghim moi can ghi; rong neu chua co ai trong nhom bi hold. Thanh vien da het han
+    giu (reason 'het_han') khong bi keo lai vao Tam giu, cung ly do voi next_pin.
     """
     holds = [p for p in pins.values() if p is not None and p.state == "hold"]
     if not holds:
@@ -97,6 +109,8 @@ def group_hold(
     # Da co snapshot giu tu truoc thi giu nguyen (cung ly do voi next_pin); nhieu snapshot khac
     # nhau thi lay cai som nhat theo chuoi cha -> con, vi chi no chac chan sach voi ca nhom.
     target = snaps[0] if len(snaps) == 1 else earliest(snaps)
+    seqs = [p.pinned_seq for p in holds if p.pinned_seq is not None]
+    pinned = min(seqs) if seqs else None
     ids: list[int] = []
     for p in pins.values():
         for i in p.incident_ids if p is not None else []:
@@ -104,10 +118,42 @@ def group_hold(
                 ids.append(i)
     out = []
     for r in members:
-        new = Pin(r.report_id, "hold", target, sorted(ids))
-        if pins.get(r.report_id) != new:
+        old = pins.get(r.report_id)
+        if old is not None and old.reason == "het_han":
+            continue
+        # Thanh vien tu bi bo luat ket luan (ghim 'luat') giu ly do cua no; con lai la 'nhom'.
+        reason = "luat" if old is not None and old.reason == "luat" else "nhom"
+        new = Pin(r.report_id, "hold", target, sorted(ids), pinned, reason)
+        if old is None or (old, old.pinned_seq, old.reason) != (new, pinned, reason):
             out.append(new)
     return out
+
+
+def expire_holds(
+    members: list[Report],
+    pins: dict[str, Pin | None],
+    seq: int,
+    limit: Callable[[Report], float],
+    pending: Callable[[int], bool],
+) -> list[Pin]:
+    """B8b (muc 11.1): ghim hold co seq - pinned_seq >= N va con ho so cho_duyet -> Canh bao,
+    reason 'het_han'. `members` la mot nhom nhat quan (hoac mot bao cao le): mot thanh vien het
+    han thi ca nhom chuyen cung luc, de hai dashboard khong lech nhau (mot Tam giu, mot so moi).
+    """
+    due = False
+    for r in members:
+        p = pins.get(r.report_id)
+        if p is None or p.state != "hold" or p.pinned_seq is None:
+            continue
+        if seq - p.pinned_seq >= limit(r) and any(pending(i) for i in p.incident_ids):
+            due = True
+    if not due:
+        return []
+    return [
+        Pin(p.report_id, "warn", None, list(p.incident_ids), p.pinned_seq, "het_han")
+        for r in members
+        if (p := pins.get(r.report_id)) is not None and p.state == "hold"
+    ]
 
 
 def release(pin: Pin, incident_id: int) -> Pin | None:
@@ -115,7 +161,7 @@ def release(pin: Pin, incident_id: int) -> Pin | None:
     ids = [i for i in pin.incident_ids if i != incident_id]
     if not ids:
         return None
-    return Pin(pin.report_id, pin.state, pin.snapshot_id, ids)
+    return Pin(pin.report_id, pin.state, pin.snapshot_id, ids, pin.pinned_seq, pin.reason)
 
 
 def report_status(pin: Pin | None) -> str:

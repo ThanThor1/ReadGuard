@@ -110,7 +110,7 @@ function renderReports(st) {
       <div class="head"><span class="name">${esc(r.name)}</span>
         <span class="badge ${esc(r.status)}">${{ ok: "✅", hold: "⏸", warn: "⚠️" }[r.status] || ""} ${esc(r.status_vi)}</span></div>
       <div class="meta">Chính sách: <b>${r.policy === "hold" ? "Tạm giữ" : "Cảnh báo"}</b> · Snapshot dùng: <b title="${esc(r.snapshot_used)}">${esc(shortId(r.snapshot_used))}</b>
-        ${r.tinh_den_lo != null ? ` · Tính đến lô <b>${esc(r.tinh_den_lo)}</b>` : ""}
+        ${r.tinh_den_lo != null ? ` · Số tính đến lô <b>${esc(r.tinh_den_lo)}</b>${r.status === "hold" ? " (trước lỗi)" : ""}` : ""}
         ${r.missing ? ` · <b class="bad-mark">thiếu ${r.missing} lô</b>` : ""}
         ${r.group_id ? ` · Nhóm <b>${esc(r.group_id)}</b>${r.held_by_group ? " (giữ theo nhóm)" : ""}` : ""}</div>
       ${r.reason ? `<div class="reason">${esc(r.reason)}</div>` : ""}

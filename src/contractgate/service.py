@@ -11,7 +11,7 @@ from contractgate.adapters import pipeline_ctl
 from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
 from contractgate.adapters.source_pg import SourcePostgres
 from contractgate.adapters.sqlite_state import SqliteState
-from contractgate.core.model import load_contract, load_groups, load_reports
+from contractgate.core.model import load_contract, load_groups, load_hold_default, load_reports
 from contractgate.gate import GATE_LOCK, TABLE, Gate
 from contractgate.review import Reviewer
 
@@ -38,8 +38,17 @@ class Service:
         for g in self.groups:
             self.state.upsert_group(g)
         self.table = TABLE
-        self.publisher = lambda: publish.refresh_all(self.adapter, self.state, self.table)
-        self.gate = Gate(self.adapter, self.state, self.contract, TABLE, publisher=self._publish)
+        self.publisher = lambda: publish.refresh_all(
+            self.adapter, self.state, self.table, hold_default=load_hold_default(REPORTS_PATH)
+        )
+        self.gate = Gate(
+            self.adapter,
+            self.state,
+            self.contract,
+            TABLE,
+            publisher=self._publish,
+            hold_max_default=load_hold_default(REPORTS_PATH),
+        )
         self.truth = truth.PostgresTruth()
         self._baseline_cache: dict[int, dict] = {}
         self.reviewer = Reviewer(
