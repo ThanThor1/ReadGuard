@@ -9,7 +9,6 @@ from pathlib import Path
 from contractgate import publish, truth
 from contractgate.adapters import pipeline_ctl
 from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
-from contractgate.adapters.source_pg import SourcePostgres
 from contractgate.adapters.sqlite_state import SqliteState
 from contractgate.core.model import load_contract, load_groups, load_hold_default, load_reports
 from contractgate.gate import GATE_LOCK, TABLE, Gate
@@ -58,14 +57,7 @@ class Service:
         )
         self.truth = truth.PostgresTruth()
         self._baseline_cache: dict[int, dict] = {}
-        self.reviewer = Reviewer(
-            self.gate,
-            SourcePostgres(),
-            lambda before, pred, timeout: self.wait_new_snapshot(
-                before, timeout, must_contain=pred
-            ),
-            self.allowed_values,
-        )
+        self.reviewer = Reviewer(self.gate, self.allowed_values)
 
     # ---- dap an that (chi de chung minh, muc 12) --------------------------------------------
     def compare_reports(self) -> dict:
@@ -80,7 +72,7 @@ class Service:
         return self._baseline_cache[key]
 
     def allowed_values(self, column: str) -> list[str]:
-        """allowed hieu luc = allowed cua contract + gia tri da duoc Chap nhan (luu trong profile)."""
+        """allowed hieu luc = allowed cua contract + gia tri da duoc Tha (luu trong profile)."""
         spec = self.contract.columns[column]
         prof = self.state.get_profiles().get(column)
         return sorted(set(spec.allowed) | set(prof.categories if prof else []))

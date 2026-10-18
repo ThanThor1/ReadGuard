@@ -1,6 +1,6 @@
 """Nhom nhat quan (SPEC v2 muc 9.1), bang renders va cot _tinh_den_lo (B9)."""
 
-from memsys import MemSystem, T, make_reviewer
+from memsys import MemSystem, T
 
 from contractgate import publish
 from contractgate.core import decide
@@ -63,7 +63,9 @@ def test_group_released_together_after_fix():
     s.send("unit_change")
     s.gate.check_once()
     (inc,) = s.state.list_incidents()
-    make_reviewer(s).fix(inc.incident_id)
+    s.source_fix(
+        inc.row_keys, "sua", {"drift_type": "unit_change", "columns": inc.columns, **inc.params}
+    )
     s.gate.check_once()
     assert not ({"doanh_thu_ngay", "so_don_ngay"} & set(pins(s)))
     latest = str(s.state.get_checked_snapshot(T))

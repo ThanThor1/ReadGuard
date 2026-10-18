@@ -68,7 +68,7 @@ def main() -> None:
             svc.gate.check_once()
         shoot(page, "3_canh_bao_het_han.png")
         (inc,) = svc.state.list_incidents()
-        svc.reviewer.fix(inc.incident_id)
+        svc.source_fix(inc.incident_id, "sua")
         svc.gate.check_once()
         shoot(page, "4_sau_khi_sua.png")
         b.close()

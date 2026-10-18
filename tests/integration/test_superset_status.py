@@ -84,9 +84,9 @@ def test_dashboard_hold_with_reason_then_auto_normal_after_fix(request, cau_hinh
         assert one(sd1, "_trang_thai") == "Bình thường" and one(sd1, "_tinh_den_lo") > lo0
         assert len(sd1) == len(sd0) + 1
 
-    # Sua o Postgres nguon -> CDC -> kiem: doanh thu tu ve Binh thuong, so lieu moi, khong thao tac tay.
+    # Doi nguon sua o Postgres nguon -> CDC -> kiem: doanh thu tu ve Binh thuong, khong ai bam tha.
     (inc,) = svc.state.list_incidents()
-    assert svc.reviewer.fix(inc.incident_id).ok
+    svc.source_fix(inc.incident_id, "sua")
     svc.gate.check_once()
     dt2 = sup.rows("doanh_thu_ngay", ["ngay", "doanh_thu"])
     assert one(dt2, "_trang_thai") == "Bình thường" and one(dt2, "_ly_do") == ""

@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from memsys import MemSystem, T, make_reviewer
+from memsys import MemSystem, T
 
 from contractgate import publish
 from contractgate.core import decide
@@ -60,25 +60,6 @@ def test_hold_expires_exactly_after_n_batches_whole_group():
     # Lo sau: khong het han lan nua.
     s.send("normal")
     assert s.gate.check_once().processed[-1].expired == []
-
-
-def test_fix_before_expiry_releases_normally():
-    s = make(n=4)
-    rv = make_reviewer(s)
-    s.send("unit_change")
-    s.gate.check_once()
-    for _ in range(2):
-        s.send("normal")
-        s.gate.check_once()
-    (inc,) = s.state.list_incidents()
-    assert rv.fix(inc.incident_id).ok
-    res = s.gate.check_once()
-    assert pins(s) == {} and res.processed[-1].expired == []
-    for _ in range(3):  # qua moc N = 4 tinh tu lo drift: khong co gi het han
-        s.send("normal")
-        assert s.gate.check_once().processed[-1].expired == []
-    out = s.lake.read_report_result("doanh_thu_ngay")
-    assert out[0]["_trang_thai"] == "Bình thường" and out[0]["_ly_do"] == ""
 
 
 def test_expired_pin_stays_warning_on_new_incident():

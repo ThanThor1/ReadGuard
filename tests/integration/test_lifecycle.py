@@ -49,7 +49,7 @@ def test_fix_before_expiry_releases_whole_group(svc):
         svc.send_batch("normal")
         svc.gate.check_once()
     (inc,) = svc.state.list_incidents()
-    assert svc.reviewer.fix(inc.incident_id).ok
+    svc.source_fix(inc.incident_id, "sua")
     res = svc.gate.check_once()
     assert res.processed[-1].expired == [] and pins(svc) == {}
     for g in GROUP:

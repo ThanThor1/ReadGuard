@@ -79,7 +79,7 @@ def test_consistency_group_held_and_released_together(svc):
     seq = {r["snapshot_id"]: r["seq"] for r in svc.state.list_snapshots_seen(T)}
     assert {r["_tinh_den_lo"] for r in out} == {seq[base]}
     (inc,) = svc.state.list_incidents()
-    svc.reviewer.fix(inc.incident_id)
+    svc.source_fix(inc.incident_id, "sua")
     svc.gate.check_once()
     p = pins(svc)
     assert "doanh_thu_ngay" not in p and "so_don_ngay" not in p

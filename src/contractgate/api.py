@@ -13,10 +13,9 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from contractgate.core.model import DRIFT_TYPE_VI, DriftType
+from contractgate.core.model import DRIFT_TYPE_VI
 from contractgate.gate import GATE_LOCK
 from contractgate.publish import TRANG_THAI, held_by_group
-from contractgate.review import ReviewError, can_fix
 
 log = logging.getLogger("contractgate.api")
 WEB = Path(__file__).resolve().parents[2] / "web"
@@ -97,16 +96,6 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
     def require_duyet() -> None:
         if not duyet_on:
             raise HTTPException(404, "Khu duyệt đang tắt (ENABLE_KHU_DUYET=false)")
-
-    def require_xac_nhan(body: dict | None, viec: str) -> None:
-        # Sua va Bo ghi UPDATE/DELETE vao Postgres nguon (muc 11): giao dien phai hoi xac nhan truoc,
-        # API tu choi loi goi khong mang xac nhan (muc 14).
-        if (body or {}).get("xac_nhan") is not True:
-            raise HTTPException(
-                400,
-                f'{viec} ghi dữ liệu thật vào Postgres nguồn: cần gửi {{"xac_nhan": true}} sau khi '
-                "người duyệt đã xác nhận",
-            )
 
     cache = Cache()
     if not hasattr(svc, "busy"):
@@ -216,10 +205,6 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
         return cards
 
     def incident_view(inc) -> dict:
-        ok_fix, why = can_fix(inc)
-        col = inc.columns[0] if inc.columns else None
-        allowed = svc.allowed_values(col) if inc.drift_type is DriftType.NEW_VALUE and col else []
-        new_vals = inc.params.get("new_values") or []
         return {
             "id": inc.incident_id,
             "drift_type": inc.drift_type.value,
@@ -240,10 +225,7 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
             "prev_snapshot": inc.prev_snapshot,
             "fix_snapshot": inc.fix_snapshot,
             "created_at": inc.created_at,
-            "can_fix": ok_fix,
-            "fix_note": why,
             "can_review": inc.status == "cho_duyet",
-            "map_choices": [a for a in allowed if a not in new_vals],
         }
 
     # ---- route -------------------------------------------------------------------------------
@@ -314,41 +296,6 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
         svc.state.set_auto_check(svc.table, on)
         svc.state.log_event("MODE", "Chế độ Tự động" if on else "Chế độ Từng bước")
         return {"auto": on}
-
-    def _review(fn, *args):
-        try:
-            res = fn(*args)
-        except ReviewError as e:
-            raise HTTPException(400, str(e)) from e
-        cache.clear()
-        payload = {
-            "ok": res.ok,
-            "message": res.message,
-            "sql": res.sql,
-            "rows": res.rows,
-            "fix_snapshot": res.fix_snapshot,
-            "notes": res.notes,
-        }
-        if not res.ok:
-            return JSONResponse(_jsonable(payload), status_code=504)
-        return _jsonable(payload)
-
-    @app.post("/api/incidents/{iid}/fix")
-    def post_fix(iid: int, body: dict | None = Body(None)):
-        require_duyet()
-        require_xac_nhan(body, "Sửa")
-        return _review(svc.reviewer.fix, iid, (body or {}).get("map_to"))
-
-    @app.post("/api/incidents/{iid}/accept")
-    def post_accept(iid: int):
-        require_duyet()
-        return _review(svc.reviewer.accept, iid)
-
-    @app.post("/api/incidents/{iid}/drop")
-    def post_drop(iid: int, body: dict | None = Body(None)):
-        require_duyet()
-        require_xac_nhan(body, "Bỏ")
-        return _review(svc.reviewer.drop, iid)
 
     @app.get("/api/incidents/{iid}/explain")
     def get_explain(iid: int):

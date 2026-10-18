@@ -1,6 +1,6 @@
 """Moi route muc 14, test bang TestClient tren he thong bo nho (khong can Docker).
 
-SPEC 3.1: Sua/Bo yeu cau {"xac_nhan": true}; cac loi goi Sua/Bo trong test cu mang san xac nhan."""
+SPEC 3.2: khong con Sua/Chap nhan/Bo (ContractGate khong ghi Postgres nguon); chi Ghi chu va Tha."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -53,7 +53,7 @@ def test_full_flow_unit_change(client):
     assert cards["ti_le_khuyen_mai"]["status"] == "ok"
     assert cards["doanh_thu_ngay"]["prediction"]["verdict"] == "sai"
     (inc,) = st["incidents"]
-    assert inc["priority"] == "khan" and inc["can_fix"]
+    assert inc["priority"] == "khan" and inc["can_review"]
 
     ex = client.get(f"/api/incidents/{inc['id']}/explain").json()
     assert len(ex["verdicts"]) == 5 and "price" in ex["evidence"]
@@ -69,38 +69,16 @@ def test_full_flow_unit_change(client):
     cards = {c["report_id"]: c for c in client.get("/api/state").json()["reports"]}
     assert cards["doanh_thu_ngay"]["missing"] == 3
 
-    r = client.post(f"/api/incidents/{inc['id']}/fix", json={"xac_nhan": True})
-    assert r.status_code == 200 and r.json()["ok"]
-    assert (
-        client.post(f"/api/incidents/{inc['id']}/fix", json={"xac_nhan": True}).status_code == 400
-    )
+    # SPEC 3.2: khong co nut Sua; doi nguon sua o nguon (nut mo phong, ngoai ContractGate), B8 tu tha.
+    r = client.post("/api/sim/source-fix", json={"incident_id": inc["id"], "mode": "sua"})
+    assert r.status_code == 200
     client.post("/api/check-step")
     st = client.get("/api/state").json()
     assert all(c["status"] == "ok" for c in st["reports"])
 
     internals = client.get("/api/internals").json()
     assert {"state", "pins", "incidents", "iceberg_snapshots"} <= set(internals)
-    assert internals["incidents"][0]["status"] == "da_sua"
-
-
-def test_accept_and_drop_routes(client):
-    client.post("/api/batch", json={"scenario": "new_value"})
-    client.post("/api/check-step")
-    inc = client.get("/api/state").json()["incidents"][0]
-    assert inc["map_choices"] == ["CANCELLED", "PAID", "REFUNDED", "SHIPPED"]
-    r = client.post(f"/api/incidents/{inc['id']}/accept").json()
-    assert "Chủ báo cáo cần tự sửa SQL" in r["notes"][0]
-    client.post("/api/batch", json={"scenario": "null_spike"})
-    client.post("/api/check-step")
-    inc2 = client.get("/api/state").json()["incidents"][0]
-    assert (
-        inc2["priority"] == "thap" and not inc2["can_fix"] and "Không sửa được" in inc2["fix_note"]
-    )
-    assert (
-        client.post(f"/api/incidents/{inc2['id']}/fix", json={"xac_nhan": True}).status_code == 400
-    )
-    r = client.post(f"/api/incidents/{inc2['id']}/drop", json={"xac_nhan": True})
-    assert r.status_code == 200 and "XÓA" in r.json()["notes"][0]
+    assert internals["incidents"][0]["status"] == "tu_dong_sach"
 
 
 def test_auto_toggle(client):
@@ -122,19 +100,6 @@ def test_two_areas_served(client):
     view = client.get("/").text
     assert "data-fix" not in view and "Khu cách ly" not in view
     assert client.get("/api/state").json()["khu_duyet"] is True
-
-
-def test_fix_and_drop_require_confirmation(client):
-    client.post("/api/batch", json={"scenario": "unit_change"})
-    client.post("/api/check-step")
-    inc = client.get("/api/state").json()["incidents"][0]
-    for path, body in (("fix", None), ("fix", {}), ("fix", {"xac_nhan": False}), ("drop", None)):
-        r = client.post(f"/api/incidents/{inc['id']}/{path}", json=body)
-        assert r.status_code == 400 and "xac_nhan" in r.json()["detail"], (path, body)
-    # Khong co gi bi ghi: ho so van cho duyet, bao cao van bi giu.
-    st = client.get("/api/state").json()
-    assert st["incidents"][0]["status"] == "cho_duyet"
-    assert {c["report_id"]: c["status"] for c in st["reports"]}["doanh_thu_ngay"] == "hold"
 
 
 def test_review_area_disabled_returns_404():
