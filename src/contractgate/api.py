@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from contractgate.core import resolve
 from contractgate.core.model import DRIFT_TYPE_VI, INCIDENT_STATUS_VI
 from contractgate.gate import GATE_LOCK
 from contractgate.publish import TRANG_THAI, batch_seq, held_by_group
@@ -23,6 +25,7 @@ WEB = Path(__file__).resolve().parents[2] / "web"
 SCENARIOS = ("normal", "unit_change", "new_value", "null_spike")
 FIX_MODES = ("sua", "xoa", "sua_mot_phan", "sua_nham")
 AUTO_INTERVAL = 5.0
+ROW_PREVIEW = 20  # khu duyet hien toi da 20 dong nghi loi kem gia tri (muc 14)
 STATUS_KEY = {"Bình thường": "ok", "Tạm giữ": "hold", "Cảnh báo": "warn"}
 
 
@@ -225,10 +228,31 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
             "can_review": inc.status == "cho_duyet",
             "n_row_keys": len(inc.row_keys),
             "row_keys": inc.row_keys,
+            "rows_preview": rows_preview(inc),
             "notes": svc.state.list_notes(inc.incident_id),
             "closed_at": inc.closed_at,
             "closed_vi": closed_text(inc),
         }
+
+    def rows_preview(inc) -> list[dict]:
+        """Toi da ROW_PREVIEW dong nghi loi cua ho so dang cho, gia tri o snapshot da kiem moi nhat
+        (cung snapshot B8 vua xet). Dong da bi xoa o nguon thi khong con trong danh sach."""
+        if inc.status != "cho_duyet" or not inc.row_keys:
+            return []
+        checked = svc.state.get_checked_snapshot(svc.table)
+        if checked is None:
+            return []
+
+        def load():
+            part = replace(inc, row_keys=inc.row_keys[:ROW_PREVIEW])
+            sql = resolve.recheck_sql(part, svc.contract)
+            return svc.adapter.run_sql_at(sql, svc.table, checked)
+
+        try:
+            return cache.get(f"rows:{inc.incident_id}", 3600.0, load, checked)
+        except Exception as e:  # noqa: BLE001 - xem truoc la phu, khong lam hong trang
+            log.warning("Đọc dòng nghi lỗi #%s lỗi: %s", inc.incident_id, e)
+            return []
 
     def closed_text(inc) -> str:
         """Ho so da dong: tu dong (nguon da sach) hay nguoi duyet tha (kem ghi chu ly do)."""

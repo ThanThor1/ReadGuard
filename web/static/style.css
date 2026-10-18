@@ -103,3 +103,15 @@ pre.sql { background: #f6f8fa; padding: .7rem; border-radius: 6px; white-space: 
 .navlink { color: var(--accent); font-weight: 600; text-decoration: none; padding: .45rem .6rem; }
 .navlink.light { color: #fff; }
 .navlink:hover { text-decoration: underline; }
+
+/* Khu duyet SPEC 3.2: dong nghi loi, ghi chu, hop tha. */
+.who { display: inline-block; margin: .2rem 0 .8rem; }
+input[type=text], textarea { font: inherit; font-size: 1rem; padding: .4rem .55rem; border: 1px solid var(--line);
+  border-radius: 6px; }
+.note-input { flex: 1 1 24rem; min-width: 12rem; }
+textarea { width: 100%; margin-top: .3rem; }
+.inc table { margin: .3rem 0; font-variant-numeric: tabular-nums; }
+ul.notes { margin: .4rem 0; padding-left: 1.2rem; }
+.warn-box { background: var(--hold-bg); border: 1px solid #f0c9a3; border-radius: 6px; padding: .6rem .8rem; }
+.sim { border-left: 3px solid var(--grey); padding-left: .6rem; }
+.sim select { font: inherit; font-size: 1rem; padding: .35rem; }

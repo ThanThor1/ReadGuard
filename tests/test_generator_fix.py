@@ -45,6 +45,14 @@ def test_plan_source_fix_modes():
     up, _ = plan_source_fix(cur, truth, ids, "sua_nham", p)
     assert all(abs(r["price"] - 10 * truth[r["order_id"]]["price"]) < 1e-6 for r in up)
     assert plan_source_fix(cur, truth, [*ids, 999_999], "xoa", p) == ([], ids)
+    # Sua mot phan roi Sua (kich ban muc 16, buoc 8): nua da sua khong bi chia lan hai.
+    half, _ = plan_source_fix(cur, truth, ids, "sua_mot_phan", p)
+    after = {**cur, **{r["order_id"]: r for r in half}}
+    up, _ = plan_source_fix(after, truth, ids, "sua", p)
+    assert [r["order_id"] for r in up] == ids[len(ids) // 2 :]
+    assert (
+        plan_source_fix({**after, **{r["order_id"]: r for r in up}}, truth, ids, "sua", p)[0] == []
+    )
     # new_value / null_spike: doi nguon tra ve gia tri dung cua don.
     nv, nclean = _batch("new_value")
     cur = {r["order_id"]: r for r in nv}

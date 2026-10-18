@@ -127,3 +127,43 @@ def test_review_flag_from_env(monkeypatch):
     for v, want in (("false", False), ("0", False), ("true", True), ("TRUE", True)):
         monkeypatch.setenv("ENABLE_KHU_DUYET", v)
         assert khu_duyet_enabled() is want
+
+
+# ---- SPEC 3.2 muc 14: dong nghi loi, nut mo phong doi nguon, khu duyet khong co nut sua du lieu ----
+
+
+def test_review_area_shows_suspect_rows_and_no_data_write_buttons(client):
+    client.post("/api/batch", json={"scenario": "unit_change"})
+    client.post("/api/check-step")
+    (inc,) = client.get("/api/state").json()["incidents"]
+    assert inc["n_row_keys"] > 100 and len(inc["rows_preview"]) == 20
+    assert set(inc["rows_preview"][0]) == {"order_id", "price", "discount"}
+    assert inc["rows_preview"][0]["price"] > 10_000  # gia tri hien tai (van nhan 1000)
+    page = client.get("/duyet").text + client.get("/static/duyet.js").text
+    assert "Thả: dữ liệu đúng" in page and "Lưu ghi chú" in page
+    assert "Chỉ bấm khi đã xác nhận với đội nguồn rằng đây không phải lỗi" in page
+    for gone in ("/fix", "/drop", "/accept", "data-fix", "Chấp nhận"):
+        assert gone not in page, gone
+    view = client.get("/").text
+    assert "Mô phỏng đội nguồn — ngoài ContractGate" in view
+    assert 'data-srcfix="sua_mot_phan"' in view
+
+
+def test_sim_source_fix_route(client):
+    client.post("/api/batch", json={"scenario": "new_value"})
+    client.post("/api/check-step")
+    iid = client.get("/api/state").json()["incidents"][0]["id"]
+    sim = "/api/sim/source-fix"
+    assert client.post(sim, json={"incident_id": iid, "mode": "bogus"}).status_code == 400
+    assert client.post(sim, json={"incident_id": 999, "mode": "sua"}).status_code == 404
+    assert client.post(sim, json={"incident_id": iid, "mode": "sua_nham"}).status_code == 400
+    assert client.post(sim, json={"incident_id": iid, "mode": "sua_mot_phan"}).status_code == 200
+    client.post("/api/check-step")
+    assert client.get("/api/state").json()["incidents"][0]["status"] == "cho_duyet"
+    assert client.post(sim, json={"incident_id": iid, "mode": "sua"}).status_code == 200
+    client.post("/api/check-step")
+    inc = client.get("/api/state").json()["incidents"][0]
+    assert (
+        inc["status"] == "tu_dong_sach"
+        and inc["closed_vi"] == "đã tự đóng ở lô 8: dữ liệu nguồn đã sạch"
+    )

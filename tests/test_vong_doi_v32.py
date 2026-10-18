@@ -104,6 +104,18 @@ def test_unit_change_sua_mot_phan_van_ghim():
     assert {p[g].state for g in GROUP} == {"hold"} and p["doanh_thu_ngay"].snapshot_id == base
 
 
+def test_sua_mot_phan_roi_sua_tu_tha():
+    # Kich ban muc 16 buoc 8: doi nguon sua thieu, roi sua not phan con lai.
+    s = make()
+    inc = drift(s)
+    fix(s, inc, "sua_mot_phan")
+    assert pins(s)
+    fix(s, inc, "sua")
+    assert s.state.get_incident(inc.incident_id).status == "tu_dong_sach"
+    assert pins(s) == {} and len(s.state.list_incidents()) == 1
+    assert_matches_truth(s, "doanh_thu_ngay")
+
+
 def test_unit_change_sua_nham_van_ghim():
     s = make()
     inc = drift(s)

@@ -133,6 +133,12 @@ def make_batch(
     return apply_scenario(clean, scenario, rng, touched), clean
 
 
+def _same(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) <= 1e-6 * max(abs(b), 1.0)
+    return a == b
+
+
 def plan_source_fix(
     current: dict[int, dict],
     truth: dict[int, dict],
@@ -167,6 +173,8 @@ def plan_source_fix(
     out = []
     for i in ids:
         r = dict(current[i])
+        if i in truth and all(_same(r.get(c), truth[i].get(c)) for c in cols):
+            continue  # don da dung (vd da sua o lan truoc): doi nguon khong sua lai, khong chia lan hai
         if kind == "unit_change":
             k = float(params["k"]) / (10 if mode == "sua_nham" else 1)
             for c in cols:

@@ -1,5 +1,27 @@
-// Khu xem (/): dong thoi gian snapshot, the bao cao, nhat ky. Khong co nut Sua/Chap nhan/Bo (SPEC 3.1 muc 14).
+// Khu xem (/): dong thoi gian snapshot, the bao cao, nhat ky. Khong co thao tac duyet (SPEC 3.2 muc 14).
+// Nut "Mo phong doi nguon" o day dong vai doi nguon sua o Postgres nguon (qua pipeline/, ngoai
+// ContractGate): ContractGate chi biet ket qua qua CDC va buoc B8.
 "use strict";
+
+const SIM_VI = { sua: "Sửa", xoa: "Xóa", sua_mot_phan: "Sửa một phần", sua_nham: "Sửa nhầm" };
+
+function renderSim(st) {
+  const sel = $("#sim-inc");
+  const open = st.incidents.filter((i) => i.can_review && i.n_row_keys > 0);
+  const keep = sel.value;
+  const opts = open
+    .map((i) => `<option value="${i.id}">#${i.id} ${esc(i.drift_type_vi)} (${i.n_row_keys} dòng)</option>`)
+    .join("");
+  if (sel.dataset.opts !== opts) {
+    sel.innerHTML = opts || '<option value="">(không có hồ sơ chờ)</option>';
+    sel.dataset.opts = opts;
+    if (open.some((i) => String(i.id) === keep)) sel.value = keep;
+  }
+  const cur = open.find((i) => String(i.id) === sel.value);
+  for (const b of document.querySelectorAll("[data-srcfix]")) {
+    b.disabled = !cur || (b.dataset.srcfix === "sua_nham" && cur.drift_type !== "unit_change");
+  }
+}
 
 function renderTimeline(st) {
   $("#tbl").textContent = st.table;
@@ -67,7 +89,7 @@ function renderEvents(st) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   box.innerHTML = st.events
     .map(
-      (e) => `<div class="ev ${/LỖI|lỗi/.test(e.message) ? "err" : ""}"><span>${esc(e.ts.slice(11, 19))}</span><span class="step">${esc(e.step)}</span><span class="msg">${esc(e.message)}</span></div>`,
+      (e) => `<div class="ev ${/LỖI/.test(e.message) ? "err" : ""}"><span>${esc(e.ts.slice(11, 19))}</span><span class="step">${esc(e.step)}</span><span class="msg">${esc(e.message)}</span></div>`,
     )
     .join("");
   if (atBottom) box.scrollTop = box.scrollHeight;
@@ -82,6 +104,7 @@ function render(st) {
   renderTimeline(st);
   renderReports(st);
   renderEvents(st);
+  renderSim(st);
   $("#link-duyet").hidden = !st.khu_duyet;
   $("#btn-check").disabled = st.busy;
   $("#btn-reset").disabled = st.busy;
@@ -111,6 +134,7 @@ async function showInternals() {
   const tbl = (name, rows) => `<h3>${esc(name)}</h3>${rows.length ? resultTable(rows) : '<div class="note">(rỗng)</div>'}`;
   $("#internals").innerHTML = `<div class="raw">
     ${tbl("state", d.state)}${tbl("pins", d.pins)}${tbl("incidents", d.incidents)}
+    ${tbl("incident_notes", d.incident_notes)}
     ${tbl("Snapshot Iceberg (raw.orders, cha → con)", d.iceberg_snapshots)}
     ${tbl("snapshots_seen", d.snapshots_seen)}${tbl("profiles", d.profiles)}${tbl("published", d.published)}
     ${tbl("groups", d.groups)}${tbl("renders (gần nhất)", d.renders.slice(-25))}</div>`;
@@ -123,6 +147,13 @@ document.addEventListener("click", (e) => {
   const d = t.dataset;
   if (d.batch) {
     act((r) => `Bộ sinh đã ghi lô ${r.n_orders} đơn vào Postgres. Chờ CDC tạo snapshot…`, () => api("POST", "/api/batch", { scenario: d.batch }));
+  } else if (d.srcfix) {
+    const iid = $("#sim-inc").value;
+    if (!iid) return;
+    act(
+      (r) => `Đội nguồn (mô phỏng): ${r.message}. Chờ CDC tạo snapshot rồi bấm "Chạy bước kiểm".`,
+      () => api("POST", "/api/sim/source-fix", { incident_id: Number(iid), mode: d.srcfix }),
+    );
   } else if (t.id === "btn-check") {
     act((r) => r.message, () => api("POST", "/api/check-step"));
   } else if (t.id === "btn-reset") {
@@ -150,3 +181,5 @@ setInterval(() => {
   if (!$("#modal").open) refresh();
   if (!$("#tab-inside").hidden) showInternals().catch(() => {});
 }, 1000);
+
+$("#sim-inc").addEventListener("change", () => lastState && renderSim(lastState));
