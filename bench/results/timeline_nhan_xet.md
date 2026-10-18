@@ -1,64 +1,53 @@
-## Nhận xét
+## Nhận xét (viết tay, SPEC v3)
 
-1. **Phần lớn lợi ích đến từ cơ chế giữ riêng từng báo cáo, không phải từ bộ luật.** So với P1, P3 giảm S trung bình
-   523 báo cáo-lô. Trong đó 457 (87%) đã có ở P3b (giữ riêng từng báo cáo theo lineage cột); bộ luật thêm 66 (13%).
-   Hiệu P3b − P3 = 65,9 [58,8; 73,0], 20/20 seed cùng chiều (kiểm định dấu p ≈ 2·10⁻⁶): có ý nghĩa thống kê nhưng nhỏ.
-   Tỉ lệ này giữ nguyên ở SF 0,1 (5 seed: cơ chế 426,4, bộ luật 64,0 ở cả hai quy mô).
-2. **Nhóm nhất quán có giá:** P3 giữ oan nhiều hơn P3a 67,5 [53,3; 81,6] báo cáo-lô (+16%), đổi lại lệch nhóm từ 184,6
-   về 0. Khi trộn chính sách, nhóm vẫn đưa lệch nhóm về 0 (P3a: 159,7) với giá +55 S.
-3. **Không có điểm giao trong khoảng đã quét** (drift chạm toàn bộ lô): lợi thế (W+S) của P3 so với P1 dương ở mọi giá trị,
-   KTC 95% không chạm 0. Lợi thế giảm gần tuyến tính theo tỉ lệ báo cáo dùng cột bị drift (415 ở 10% → 68 ở 90%), ngoại
-   suy chạm 0 quanh 100%; tăng theo M và theo tỉ lệ báo nhầm.
-4. **Drift chạm một phần lô là điểm yếu lớn nhất, và nó thuộc về bộ phát hiện, không phải cơ chế giữ:**
-   - 50% đơn bị chạm: bộ phát hiện bỏ sót hoàn toàn 1,5/6 sự kiện và 14,1/24 lô drift. W của mọi cách có cổng là
-     248–249 so với 395 của P0, tức chỉ chặn được khoảng 37% số sai.
-   - 10% đơn bị chạm: bỏ sót 5,8/6 sự kiện, 23,8/24 lô. W của mọi cách có cổng gần bằng P0 (361–362 so với 365), trong
-     khi P1, P3, P3b vẫn giữ oan 207–287 (do báo nhầm): **các cổng gần như không có ích mà vẫn có giá**.
-   - Ở 50%, P3 có **16,6 vi phạm an toàn** (lần trước 0, vì drift luôn chạm toàn bộ lô). Đã kiểm seed 2: bộ phát hiện chỉ
-     gắn nhãn `l_extendedprice` với k = 100 (thật là 1000), bỏ sót `o_totalprice` cũng bị nhân; các báo cáo chỉ dùng
-     `o_totalprice` (T04, T09, T13…) được kết luận Không sai theo G1 trong khi thật ra sai. Bộ luật đúng với nhãn nó nhận;
-     lỗi là **nhãn thiếu cột**. P2 và P3b cũng có đúng 16,6 vi phạm vì cùng dựa vào nhãn đó.
-5. **Báo nhầm làm hại cả P3:** từ 0% lên 50% báo nhầm, S của P3 tăng 277 → 1361 (P1: 740 → 2152). Một nhãn "đổi đơn vị"
-   giả trên cột tiền khiến bộ luật kết luận Sai cho mọi báo cáo tổng tiền; ContractGate chỉ giữ ít hơn giữ cả bảng.
-6. **Độ bền theo quy mô:** SF 0,1 (5 seed) cho W, S gần như SF 0,01 cùng seed (P3: S 456 so với 469; P1: 946 so với 959);
-   kết luận không đổi. KTC ở 5 seed rộng hơn ở 20 seed.
+Mọi số dưới đây lấy từ các bảng ở trên (20 seed, τ = 0,1%); "theo cặp" là hiệu trên cùng seed.
 
-## Đánh đổi giữa P2 (gắn cờ) và P3 (giữ)
-
-Không có bên thắng hẳn; hai cách đổi loại lỗi này lấy loại lỗi khác (cấu hình mặc định, mỗi seed 11 780 báo cáo-lô):
-
-| | P2 Gắn cờ theo lineage | P3 ContractGate |
-|---|---|---|
-| Người xem thấy số **sai** (kèm cờ) | 401,9 | 0 |
-| Người xem thấy **cờ oan** trên số đúng | 478,4 | 0 |
-| Người xem thấy **số cũ** khi số mới đúng (S) | 0 | 479,9 |
-| Số **sai không cờ** (W) | 0 | 0 |
-
-- P2 hợp với nơi người xem cần số mới ngay và chịu đọc cờ (vận hành theo giờ); rủi ro là số sai vẫn được dùng nếu cờ bị
-  bỏ qua, và cờ oan nhiều (54% số cờ là oan) làm người xem quen bỏ qua cờ.
-- P3 hợp với nơi số sai có hậu quả (tài chính, báo cáo cho lãnh đạo); giá là 480 báo cáo-lô hiện số cũ (đều có nhãn
-  "Tạm giữ, tính đến lô X").
-- Cấu hình trộn chính sách cho thấy hai cách kết hợp được theo từng báo cáo: P3 trộn có S 258,8, sai kèm cờ 177,9, cờ oan
-  195,4, lệch nhóm 0. Mỗi chủ báo cáo chọn hold hay warn là chọn điểm trên đánh đổi này.
+1. **Cấu hình mặc định là cận trên.** Nhãn biết trước, không báo nhầm, không bỏ sót. Mọi cách có cổng (P1, P2, P3…) đều
+   có W0 = 0. Khác nhau nằm ở chỗ số sai được hiện **kèm cờ** (P2: W1 = 401,9) hay **bị giữ** (P3: W1 = 0, đổi lại
+   S = 276,6 và D = 678,6), và giữ **bao nhiêu báo cáo đúng** (P1: S = 740,0, D = 1 142,0).
+2. **So với P1 (giữ cả bảng):** P3 giảm S và D đi 463,4 [425,5; 501,3] báo cáo-lô (63% S của P1), 20/20 seed.
+   Trong đó cơ chế giữ theo từng báo cáo (P3b, lineage cột) đã giảm 409,2; **bộ luật thêm 54,2 [50,7; 57,7]** (12% phần
+   giảm, tức S của P3b lớn hơn P3 16%), có ý nghĩa (20/20 seed) nhưng **ở mức vừa phải**, đúng như SPEC dự đoán.
+3. **So với P2 (gắn cờ):** P3 không hiện số sai nào kể cả có cờ (W1 = 0 so với 401,9), nên Wp thấp hơn 201,0 khi người
+   xem bỏ qua cờ một nửa số lần (p = 0,5) và 401,9 khi bỏ qua hết (p = 1). **Giá phải trả:** S = 276,6 và D = 678,6 mà
+   P2 không có (P2: S = D = 0). Khi p = 0 (người xem luôn đọc cờ) P3 không hơn P2 về số sai người xem dùng, chỉ thua về S, D.
+4. **Nhóm nhất quán:** P3 giữ oan nhiều hơn P3a 49,6 [40,2; 59,0] báo cáo-lô (+22%) để đưa lệch nhóm từ 136,4 về 0.
+5. **Không có điểm giao trong khoảng đã quét** cho cả năm tham số, ở cả bốn so sánh (P1 về S, D; P2 về W1, Wp):
+   - *Tỉ lệ báo cáo dùng cột bị drift* 10% → 90%: lợi thế về S so với P1 giảm gần tuyến tính 352,8 → 55,2; ngoại suy
+     về 0 quanh 100%, tức khi gần như mọi báo cáo đều dùng cột bị drift thì giữ theo từng báo cáo không còn lợi hơn giữ cả
+     bảng. Lợi thế so với P2 về W1 tăng theo (31,0 → 257,9).
+   - *M* 1 → 15: mọi lợi thế tăng gần tỉ lệ với M (sửa càng chậm, cả giữ cả bảng lẫn gắn cờ càng tốn).
+   - *Báo nhầm* 0% → 50%: lợi thế so với P1 tăng (463 → 819) nhưng S của chính P3 tăng gấp gần 5 lần (277 → 1 334):
+     một nhãn đổi đơn vị giả trên cột tiền làm bộ luật kết luận Sai cho mọi báo cáo tổng tiền.
+   - *Bỏ sót* 0% → 50%: W0 của **mọi** cách có cổng tăng như nhau (0 → 129,2; P0: 401,9): cổng chỉ bảo vệ ở lô có nhãn.
+     Lợi thế của P3 so với P1 về S giảm (463 → 325) và so với P2 về W1 giảm (402 → 273), vẫn dương.
+   - *Hạn giữ N* ở M = 4: đường cong phẳng, vì người duyệt luôn sửa trước hạn (M < N), không có lần hết hạn nào.
+   - *Hạn giữ N khi M = 15* (bổ sung): N là núm đánh đổi. N = 5: P3 hết hạn 169,7 lần, W1 = 1 043,5 (67% của P2),
+     S = 344,2. N = 10: W1 = 525,6, S = 674,5. N ≥ 15 (≥ M): không hết hạn, W1 = 0, S = 997,2, D = 2 544,8. Lợi thế so
+     với P2 về W1 không về 0 ở N nào trong khoảng, nhưng ở N = 5 chỉ còn 504,1.
+6. **Drift chạm một phần lô, bộ phát hiện thật (mục 8.1):** ở 50%, bộ phát hiện bỏ sót 14,1/24 lô drift; W0 của mọi cách
+   có cổng là 247,8–249,3 (so với 395,4 của P0), tức chỉ chặn được khoảng 37% số sai. Ở 10%, bỏ sót 23,8/24 lô, các cổng
+   gần như không có tác dụng (W0 362,1 so với 364,6). Vi phạm an toàn ở đây **toàn bộ thuộc loại (a) thiếu nhãn**, 0 ca
+   loại (b) (xem phần 5 trong `NOTES.md`).
+7. **Độ bền theo quy mô:** SF 0,1 (5 seed) cho W0, W1, S gần như SF 0,01 cùng seed (P3: S 265,2 so với 278,4); D giống
+   hệt vì D chỉ phụ thuộc vị trí sự kiện, không phụ thuộc dữ liệu.
 
 ## Giới hạn của thí nghiệm (giả định có lợi cho ContractGate)
 
-1. **Bảng chính dùng drift chạm toàn bộ lô**, nên bộ phát hiện bắt 100% sự kiện và W = 0 cho mọi cách có cổng. Với drift
-   một phần (bảng bổ sung), lợi thế về W gần như mất.
-2. **Bộ phát hiện chỉ báo nhầm ở lô có thay đổi hợp lệ**, với xác suất cố định, và nhãn nhầm luôn là "đổi đơn vị k = 10
-   trên `l_extendedprice`". Báo nhầm thực tế có thể đa dạng hơn.
-3. **Người duyệt luôn sửa đúng sau đúng M lô**, bản sửa khôi phục 100% dữ liệu, và mô phỏng gỡ ghim ngay ở lô sửa
-   (nên thời gian khôi phục luôn 0). Không có sửa sai, sửa thiếu, hay quên hồ sơ.
-4. **Mọi báo cáo benchmark có chính sách hold** trong bảng chính; P2 và P1 không có khái niệm chính sách. Cấu hình trộn
-   cho thấy kết quả đổi đáng kể khi một nửa là warn.
-5. **Nhóm nhất quán do tôi tự đặt** (`BENCH_GROUPS`, 5 nhóm, 13 báo cáo), không lấy từ dashboard thật. Giá của nhóm (S)
-   và lợi ích (lệch nhóm) phụ thuộc trực tiếp vào cách ghép nhóm.
-6. **Báo cáo và dữ liệu là TPC-H**: báo cáo mẫu do tôi viết để phủ các phép toán; nhiều truy vấn TPC-H lọc theo ngày
-   không chạm lô drift. Tỉ lệ báo cáo dùng cột bị drift (71% trong bộ 62 báo cáo) quyết định lợi thế của giữ riêng
-   (đường cong 1).
-7. **Sự kiện drift không chồng nhau** (cách nhau ít nhất 17 lô) và mỗi lần chỉ một loại drift; không có drift cấu trúc.
-8. **Chi phí bằng nhau cho mọi báo cáo-lô**: W và S đếm số báo cáo-lô, không có trọng số theo tầm quan trọng của báo cáo
-   hay mức sai; một số sai lệch 0,2% và một số sai gấp 1000 lần tính như nhau khi vượt τ.
-9. **Đáp án là kết quả trên dữ liệu sạch cùng lô**, coi thay đổi hợp lệ là đúng; chỉ số không đo việc người xem có thực sự
-   bị đánh lừa hay không.
-10. **SF 0,01 cho thí nghiệm chính** (SF 0,1 chỉ kiểm 5 seed ở cấu hình mặc định); không chạy trên hệ thống Iceberg thật.
+1. **Kết quả mặc định là cận trên:** nhãn biết trước, đúng cột, đúng hệ số, không báo nhầm, không bỏ sót. Bộ phát hiện
+   thật (mục 8.1) bỏ sót drift chạm một phần lô (bảng bổ sung). Lỗi kiểu thiếu một phần giá trị ở ít dòng, luật thống kê
+   đơn giản khó bắt.
+2. **Báo nhầm chỉ ở lô có thay đổi hợp lệ**, với xác suất cố định, và nhãn nhầm luôn là "đổi đơn vị k = 10 trên
+   `l_extendedprice`". Bỏ sót mô phỏng bằng cách bỏ **hết** nhãn của lô, không mô phỏng nhãn thiếu một phần cột.
+3. **Người duyệt luôn sửa đúng sau đúng M lô**, bản sửa khôi phục 100% dữ liệu, gỡ ghim ngay ở lô sửa. Không có sửa sai,
+   sửa thiếu, hay chấp nhận nhầm.
+4. **Mọi báo cáo benchmark có chính sách hold** trong bảng chính; cấu hình trộn cho thấy kết quả đổi đáng kể khi một nửa là warn.
+5. **Nhóm nhất quán do tôi tự đặt** (5 nhóm, 13 báo cáo), không lấy từ dashboard thật.
+6. **Báo cáo và dữ liệu là TPC-H**; báo cáo mẫu do tôi viết. Tỉ lệ báo cáo dùng cột bị drift (71% trong bộ 62 báo cáo)
+   quyết định lợi thế của giữ theo từng báo cáo (đường cong 1).
+7. **Sự kiện drift không chồng nhau**, mỗi lần một loại; không có drift cấu trúc.
+8. **Chi phí bằng nhau cho mọi báo cáo-lô**: W0, W1, S, D không có trọng số theo tầm quan trọng hay mức sai. Wp giả định
+   người xem bỏ qua cờ với một tỉ lệ cố định, không đo hành vi thật.
+9. **Hạn giữ N chỉ áp cho P3, P3a, P3b**; P1 giữ tới khi sửa (hành vi của công cụ được mô phỏng).
+10. **SF 0,01 cho thí nghiệm chính**; không chạy trên hệ thống Iceberg thật. Độ trễ cổng đo khi 11 tiến trình chạy song
+    song nên cao hơn khi chạy một mình.

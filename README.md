@@ -120,30 +120,32 @@ Ma trận kết luận bắt buộc (mục 8.3 của SPEC) nằm ở `tests/test
 Cả hai **chỉ đo lõi** nên chạy trên môi trường nhẹ: dữ liệu TPC-H và đáp án tính bằng **DuckDB trong bộ nhớ**, lõi
 được gọi trực tiếp (không qua Iceberg/Trino, không cần Docker). Chỉ chạy khi bộ luật khớp tag `rules-frozen-v2`.
 
-### Thí nghiệm dòng thời gian: phơi nhiễm W và giữ oan S (mục 13.2, thí nghiệm chính)
+### Thí nghiệm dòng thời gian: W0, W1, S, D (mục 13.2, thí nghiệm chính)
 
 ```bash
-python -m contractgate.bench timeline              # 20 seed, ~35 phút → bench/results/timeline_*
+python -m contractgate.bench timeline              # 20 seed + SF 0,1, ~9 phút trên 12 lõi → bench/results/timeline_*
 python -m contractgate.bench timeline --seeds 1 2  # thử nhanh
 ```
 
-Mô phỏng 200 lô TPC-H (SF 0,01) nạp theo `o_orderdate`, 6 sự kiện drift kéo dài tới khi được sửa sau M lô, thay đổi
-hợp lệ có thể bị báo nhầm. Kết quả cấu hình mặc định (M = 4, báo nhầm 10%, 62 báo cáo × 190 lô, 20 seed, τ = 0,1%,
-trung bình [KTC 95%]):
+Mô phỏng 200 lô TPC-H (SF 0,01) nạp theo `o_orderdate`, 6 sự kiện drift kéo dài tới khi được sửa sau M lô, hạn giữ N.
+Cấu hình mặc định (M = 4, N = 10, **nhãn drift biết trước, báo nhầm 0%, bỏ sót 0%**, 62 báo cáo × 190 lô, 20 seed,
+τ = 0,1%, trung bình [KTC 95%]). Vì giả định bộ phát hiện tốt, đây là **cận trên**:
 
-| Cách làm | W: sai, không cờ | S: giữ oan | Sai kèm cờ | Cờ oan | Lệch nhóm |
-|---|---|---|---|---|---|
-| P0 Không chặn | 401,9 [356,3; 447,6] | 0 | 0 | 0 | 0 |
-| P1 Giữ cả bảng (kiểu Write-Audit-Publish) | 0 | 1003,3 [897,8; 1108,8] | 0 | 0 | 0 |
-| P2 Gắn cờ theo lineage (vẫn hiện số mới) | 0 | 0 | 401,9 | 478,4 | 0 |
-| P3 ContractGate | 0 | 479,9 [382,6; 577,2] | 0 | 0 | 0 |
-| P3a ContractGate không nhóm | 0 | 412,4 [328,6; 496,3] | 0 | 0 | 184,6 |
-| P3b Giữ từng báo cáo theo lineage cột | 0 | 545,8 [441,5; 650,1] | 0 | 0 | 0 |
+| Cách làm | W0 sai, không cờ | W1 sai, có cờ | S giữ oan | D độ trễ | Wp (p = 0,5) | Lệch nhóm |
+|---|---|---|---|---|---|---|
+| P0 Không chặn | 401,9 [356,3; 447,6] | 0 | 0 | 0 | 401,9 | 0 |
+| P1 Giữ cả bảng (kiểu Write-Audit-Publish) | 0 | 0 | 740,0 [715,8; 764,3] | 1 142,0 | 0 | 0 |
+| P2 Gắn cờ theo lineage (vẫn hiện số mới) | 0 | 401,9 [356,3; 447,6] | 0 | 0 | 201,0 | 0 |
+| P3 ContractGate | 0 | 0 | 276,6 [241,7; 311,6] | 678,6 | 0 | 0 |
+| P3a ContractGate không nhóm | 0 | 0 | 227,1 [201,3; 252,8] | 629,0 | 0 | 136,4 |
+| P3b Giữ từng báo cáo theo lineage cột | 0 | 0 | 330,9 [292,6; 369,1] | 732,8 | 0 | 0 |
 
-Phần lớn mức giảm giữ oan so với P1 đến từ **cơ chế giữ riêng từng báo cáo** (P1 → P3b: −457), bộ luật thêm −66 (P3b → P3).
-P2 và P3 là một **đánh đổi** (số sai kèm cờ và cờ oan, đổi lấy số cũ). Bảng này dùng drift chạm toàn bộ lô; khi drift chỉ
-chạm 10–50% đơn của lô, bộ phát hiện bỏ sót nhiều và mọi cách có cổng đều để lộ số sai. Bảng bổ sung (drift một phần, trộn
-chính sách, SF 0,1), đánh đổi P2–P3 và **giới hạn của thí nghiệm**: `bench/results/timeline_summary.md`.
+So với P1, P3 giảm S 463,4; phần lớn đến từ **giữ theo từng báo cáo** (P1 → P3b: −409,2), **bộ luật thêm −54,2
+[50,7; 57,7]** (P3b → P3): có ý nghĩa nhưng ở mức vừa phải. So với P2, P3 không hiện số sai nào (W1 = 0), đổi lại có S và D.
+Không có điểm giao trong khoảng đã quét của cả năm tham số; lợi thế so với P1 về S giảm gần tuyến tính theo tỉ lệ báo cáo
+dùng cột bị drift (ngoại suy về 0 quanh 100%). Khi bộ phát hiện bỏ sót, W0 của mọi cách có cổng tăng như nhau. Đường cong,
+điểm giao, bảng bổ sung (drift một phần lô với bộ phát hiện thật, trộn chính sách, SF 0,1) và **giới hạn của thí nghiệm**:
+`bench/results/timeline_summary.md`.
 
 ### Độ chính xác bộ luật (mục 13.1)
 
