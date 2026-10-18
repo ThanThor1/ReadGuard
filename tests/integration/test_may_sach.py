@@ -99,7 +99,8 @@ def test_three_commands_give_working_system(clean_stack):
     c = httpx.Client(base_url="http://localhost:8000", timeout=60)
     assert c.get("/").status_code == 200
     assert c.get("/duyet").status_code == 200
-    r = c.post("/api/incidents/1/fix", json={})
+    # SPEC 3.2: khong con Sua/Bo; Tha thieu xac nhan bi tu choi truoc khi cham so sach.
+    r = c.post("/api/incidents/1/release", json={})
     assert r.status_code == 400 and "xac_nhan" in r.json()["detail"]
     st = c.get("/api/state").json()
     assert len(st["reports"]) == 5 and all(x["status"] == "ok" for x in st["reports"])

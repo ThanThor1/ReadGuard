@@ -13,9 +13,10 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from contractgate.core.model import DRIFT_TYPE_VI
+from contractgate.core.model import DRIFT_TYPE_VI, INCIDENT_STATUS_VI
 from contractgate.gate import GATE_LOCK
-from contractgate.publish import TRANG_THAI, held_by_group
+from contractgate.publish import TRANG_THAI, batch_seq, held_by_group
+from contractgate.review import ReviewConflict, ReviewError
 
 log = logging.getLogger("contractgate.api")
 WEB = Path(__file__).resolve().parents[2] / "web"
@@ -214,19 +215,30 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
             "priority": inc.priority,
             "priority_vi": "Khẩn" if inc.priority == "khan" else "Thấp",
             "status": inc.status,
-            "status_vi": {
-                "cho_duyet": "Chờ duyệt",
-                "da_sua": "Đã sửa",
-                "chap_nhan": "Đã chấp nhận",
-                "da_bo": "Đã bỏ",
-            }[inc.status],
+            "status_vi": INCIDENT_STATUS_VI.get(inc.status, inc.status),
             "affected": inc.affected,
             "snapshot_id": inc.snapshot_id,
             "prev_snapshot": inc.prev_snapshot,
             "fix_snapshot": inc.fix_snapshot,
             "created_at": inc.created_at,
             "can_review": inc.status == "cho_duyet",
+            "n_row_keys": len(inc.row_keys),
+            "row_keys": inc.row_keys,
+            "notes": svc.state.list_notes(inc.incident_id),
+            "closed_at": inc.closed_at,
+            "closed_vi": closed_text(inc),
         }
+
+    def closed_text(inc) -> str:
+        """Ho so da dong: tu dong (nguon da sach) hay nguoi duyet tha (kem ghi chu ly do)."""
+        if inc.status == "tu_dong_sach":
+            lo = batch_seq(svc.state, svc.table, inc.fix_snapshot)
+            where = f"lô {lo}" if lo is not None else f"snapshot {inc.fix_snapshot}"
+            return f"đã tự đóng ở {where}: dữ liệu nguồn đã sạch"
+        if inc.status == "da_tha":
+            notes = svc.state.list_notes(inc.incident_id)
+            return f"đã thả bởi người duyệt: {notes[-1]['noi_dung'] if notes else ''}".rstrip(": ")
+        return ""
 
     # ---- route -------------------------------------------------------------------------------
     @app.get("/")
@@ -297,6 +309,39 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
         svc.state.log_event("MODE", "Chế độ Tự động" if on else "Chế độ Từng bước")
         return {"auto": on}
 
+    def _review_call(fn, *args):
+        try:
+            res = fn(*args)
+        except ReviewConflict as e:
+            raise HTTPException(409, str(e)) from e
+        except ReviewError as e:
+            code = 404 if str(e).startswith("Không có hồ sơ") else 400
+            raise HTTPException(code, str(e)) from e
+        cache.clear()
+        return res
+
+    @app.post("/api/incidents/{iid}/notes")
+    def post_note(iid: int, body: dict | None = Body(None)):
+        """Ghi chu (muc 11): chi ghi incident_notes, khong doi trang thai, khong go ghim."""
+        require_duyet()
+        b = body or {}
+        _review_call(svc.reviewer.add_note, iid, b.get("nguoi_ghi", ""), b.get("noi_dung", ""))
+        return _jsonable({"ok": True, "notes": svc.state.list_notes(iid)})
+
+    @app.post("/api/incidents/{iid}/release")
+    def post_release(iid: int, body: dict | None = Body(None)):
+        """Tha: du lieu dung (muc 11). Thieu xac_nhan hoac ghi chu rong -> 400; da dong -> 409."""
+        require_duyet()
+        b = body or {}
+        res = _review_call(
+            svc.reviewer.release,
+            iid,
+            b.get("ghi_chu", ""),
+            b.get("xac_nhan"),
+            b.get("nguoi_ghi", ""),
+        )
+        return _jsonable({"ok": res.ok, "message": res.message, "notes": res.notes})
+
     @app.get("/api/incidents/{iid}/explain")
     def get_explain(iid: int):
         inc = svc.state.get_incident(iid)
@@ -332,6 +377,7 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
                 "state": st.raw("state"),
                 "pins": st.raw("pins"),
                 "incidents": st.raw("incidents"),
+                "incident_notes": st.raw("incident_notes"),
                 "snapshots_seen": st.raw("snapshots_seen"),
                 "profiles": st.raw("profiles"),
                 "published": st.raw("published"),

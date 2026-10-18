@@ -110,8 +110,11 @@ def test_review_area_disabled_returns_404():
     c.post("/api/check-step")
     iid = c.get("/api/state").json()["incidents"][0]["id"]
     assert c.get("/duyet").status_code == 404
-    for path in ("fix", "accept", "drop"):
-        r = c.post(f"/api/incidents/{iid}/{path}", json={"xac_nhan": True})
+    for path, body in (
+        ("notes", {"noi_dung": "đã gọi"}),
+        ("release", {"ghi_chu": "đúng", "xac_nhan": True}),
+    ):
+        r = c.post(f"/api/incidents/{iid}/{path}", json=body)
         assert r.status_code == 404, path
     assert c.get("/").status_code == 200 and c.get("/api/state").json()["khu_duyet"] is False
 

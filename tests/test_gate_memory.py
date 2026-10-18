@@ -116,11 +116,10 @@ def test_b8_release_only_after_fix_snapshot_clean():
     s.send("unit_change")
     s.gate.check_once()
     (inc,) = s.state.list_incidents()
-    # Mo phong Sua: chia lai k o nguon, CDC tao snapshot sua.
+    # SPEC 3.2: doi nguon chia lai k o nguon, CDC tao snapshot sua; khong ai bam gi o ContractGate.
     rows = s.lake.changed_rows(T, inc.prev_snapshot, inc.snapshot_id)
     fixed = [{**r, "price": r["price"] / 1000, "discount": r["discount"] / 1000} for r in rows]
-    fix = s.lake.commit(T, fixed)
-    s.state.update_incident(inc.incident_id, status="da_sua", fix_snapshot=fix)
+    s.lake.commit(T, fixed)
     assert pins(s)  # chua go truoc khi kiem
     s.gate.check_once()
     assert pins(s) == {}
@@ -134,10 +133,9 @@ def test_early_release_guard_second_incident_keeps_pin():
     (inc1,) = s.state.list_incidents()
     s.send("unit_change")  # lo drift thu hai, chua kiem
     rows = s.lake.changed_rows(T, inc1.prev_snapshot, inc1.snapshot_id)
-    fix = s.lake.commit(
+    s.lake.commit(
         T, [{**r, "price": r["price"] / 1000, "discount": r["discount"] / 1000} for r in rows]
     )
-    s.state.update_incident(inc1.incident_id, status="da_sua", fix_snapshot=fix)
     s.gate.check_once()
     p = pins(s)["doanh_thu_ngay"]
     assert inc1.incident_id not in p.incident_ids and len(p.incident_ids) == 1
