@@ -3,6 +3,9 @@
 Khoi `pipeline/` la he thong co san: KHONG import gi tu contractgate.core hay contractgate.gate.
 Moi lan "gui lo": sinh 100-150 don, INSERT vao Postgres nguon trong mot giao dich, dong thoi ghi
 ban CHUA DRIFT cua cung cac don vao database `truth` (khong duoc CDC theo doi).
+
+`apply_source_fix` dong vai DOI NGUON sua du lieu o nguon sau khi data engineer lien he (SPEC 3.2
+muc 6.4): nhan danh sach order_id tu ben ngoai, khong biet gi ve ho so cua ContractGate.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 SCENARIOS = ("normal", "unit_change", "new_value", "null_spike")
+FIX_MODES = ("sua", "xoa", "sua_mot_phan", "sua_nham")
 STATUSES = (("PAID", 0.50), ("SHIPPED", 0.30), ("CANCELLED", 0.12), ("REFUNDED", 0.08))
 NEW_STATUS = "HOAN_MOT_PHAN"
 DEFAULT_SEED = 42
@@ -77,13 +81,21 @@ def make_clean_orders(start_id: int, day: date, n: int, rng: random.Random) -> l
     return out
 
 
-def apply_scenario(clean: list[dict], scenario: str, rng: random.Random) -> list[dict]:
-    """Ap kich ban drift O NGUON, giong loi do backend gay ra. Tra ve ban ghi vao Postgres nguon."""
+def apply_scenario(
+    clean: list[dict], scenario: str, rng: random.Random, touched: set[int] | None = None
+) -> list[dict]:
+    """Ap kich ban drift O NGUON, giong loi do backend gay ra. Tra ve ban ghi vao Postgres nguon.
+
+    touched: chi so cac don bi loi cham toi (lo tron); None = moi don.
+    """
     if scenario not in SCENARIOS:
         raise ValueError(f"Kịch bản không hợp lệ: {scenario}")
     out = []
-    for row in clean:
+    for i, row in enumerate(clean):
         r = dict(row)
+        if touched is not None and i not in touched:
+            out.append(r)
+            continue
         if scenario == "unit_change":
             r["price"] = round(r["price"] * 1000, 1)
             r["discount"] = round(r["discount"] * 1000, 2)
@@ -96,13 +108,77 @@ def apply_scenario(clean: list[dict], scenario: str, rng: random.Random) -> list
 
 
 def make_batch(
-    start_id: int, day: date, scenario: str = "normal", seed: int = DEFAULT_SEED, batch_no: int = 0
+    start_id: int,
+    day: date,
+    scenario: str = "normal",
+    seed: int = DEFAULT_SEED,
+    batch_no: int = 0,
+    ti_le_loi: float = 1.0,
 ) -> tuple[list[dict], list[dict]]:
-    """(dong ghi vao nguon, dong sach cho `truth`). Tat dinh theo (seed, batch_no)."""
+    """(dong ghi vao nguon, dong sach cho `truth`). Tat dinh theo (seed, batch_no).
+
+    ti_le_loi < 1 (lo tron, muc 6.4): chi ti le don nay bi kich ban cham toi, phan con lai binh
+    thuong; trong cac don bi cham, kich ban ap nhu mot lo thuong (new_value: 30% cua so do). Don bi
+    cham chon bang luong ngau nhien rieng: ti_le_loi = 1 cho dung chuoi ngau nhien cua ban truoc.
+    """
+    if not 0.0 <= ti_le_loi <= 1.0:
+        raise ValueError(f"ti_le_loi phải trong [0, 1]: {ti_le_loi}")
     rng = random.Random(seed * 1_000_003 + batch_no)
     n = rng.randint(100, 150)
     clean = make_clean_orders(start_id, day, n, rng)
-    return apply_scenario(clean, scenario, rng), clean
+    touched = None
+    if ti_le_loi < 1.0:
+        pick = random.Random(seed * 1_000_033 + batch_no)
+        touched = {i for i in range(n) if pick.random() < ti_le_loi}
+    return apply_scenario(clean, scenario, rng, touched), clean
+
+
+def plan_source_fix(
+    current: dict[int, dict],
+    truth: dict[int, dict],
+    order_ids: list[int],
+    mode: str,
+    params: dict,
+) -> tuple[list[dict], list[int]]:
+    """Doi nguon sua gi (muc 6.4): (cac dong sau khi sua, cac order_id xoa). Ham thuan, khong cham DB.
+
+    current: dong hien co o nguon; truth: ban sach (doi nguon biet gia tri dung cua don minh).
+    params: {"drift_type", "columns", "k"} lay tu ho so - nguoi goi chuyen sang, pipeline khong biet ho so.
+      sua          unit_change: chia lai cac cot tien cho k; new_value/null_spike: tra ve gia tri dung
+      xoa          DELETE cac don do (du lieu rac)
+      sua_mot_phan chi sua nua dau danh sach
+      sua_nham     unit_change: chia cho k/10 thay vi k
+    """
+    if mode not in FIX_MODES:
+        raise ValueError(f"Chế độ sửa không hợp lệ: {mode}")
+    kind, cols = params.get("drift_type"), list(params.get("columns") or [])
+    if mode != "xoa" and (kind == "structural" or not cols):
+        raise ValueError("Drift cấu trúc phải sửa ở schema nguồn, không sửa theo đơn")
+    unknown = set(cols) - set(COLUMNS[1:])
+    if unknown:
+        raise ValueError(f"Cột không hợp lệ: {', '.join(sorted(unknown))}")
+    if mode == "sua_nham" and kind != "unit_change":
+        raise ValueError("Sửa nhầm chỉ áp dụng cho đổi đơn vị (chia sai hệ số)")
+    ids = [i for i in order_ids if i in current]
+    if mode == "xoa":
+        return [], ids
+    if mode == "sua_mot_phan":
+        ids = ids[: len(ids) // 2]
+    out = []
+    for i in ids:
+        r = dict(current[i])
+        if kind == "unit_change":
+            k = float(params["k"]) / (10 if mode == "sua_nham" else 1)
+            for c in cols:
+                if r.get(c) is not None:
+                    r[c] = r[c] / k
+        else:
+            if i not in truth:
+                continue  # khong biet gia tri dung thi doi nguon khong sua don nay
+            for c in cols:
+                r[c] = truth[i][c]
+        out.append(r)
+    return out, []
 
 
 # --------------------------------------------------------------------------------------------
@@ -140,7 +216,10 @@ def _insert(cur, rows: list[dict]) -> None:
 
 
 def send_batch(
-    scenario: str = "normal", seed: int = DEFAULT_SEED, cfg: PgConfig | None = None
+    scenario: str = "normal",
+    seed: int = DEFAULT_SEED,
+    cfg: PgConfig | None = None,
+    ti_le_loi: float = 1.0,
 ) -> dict:
     """Gui mot lo: ban sach vao `truth`, ban (co the) drift vao nguon - moi ben MOT giao dich."""
     import psycopg
@@ -157,7 +236,7 @@ def send_batch(
         max_s = sc.execute("SELECT COALESCE(MAX(order_id), 0) FROM orders").fetchone()[0]
         start_id = max(max_t, max_s) + 1
         day = FIRST_DAY + timedelta(days=batch_no)
-        source_rows, clean_rows = make_batch(start_id, day, scenario, seed, batch_no)
+        source_rows, clean_rows = make_batch(start_id, day, scenario, seed, batch_no, ti_le_loi)
         with tc.cursor() as cur:
             _insert(cur, clean_rows)
             cur.execute(
@@ -174,6 +253,63 @@ def send_batch(
         "start_id": start_id,
         "n_orders": len(source_rows),
         "day": day.isoformat(),
+        "ti_le_loi": ti_le_loi,
+    }
+
+
+def _rows(cur, ids: list[int]) -> dict[int, dict]:
+    if not ids:
+        return {}
+    cur.execute(f"SELECT {', '.join(COLUMNS)} FROM orders WHERE order_id = ANY(%s)", (ids,))
+    return {r[0]: dict(zip(COLUMNS, r, strict=True)) for r in cur.fetchall()}
+
+
+def apply_source_fix(
+    order_ids: list[int], mode: str, params: dict, cfg: PgConfig | None = None
+) -> dict:
+    """Doi nguon sua o Postgres nguon (muc 6.4), MOT giao dich: CDC mang sang thanh MOT snapshot.
+
+    `truth` von da giu gia tri dung nen khong doi, tru che do `xoa`: don rac khong duoc tinh vao
+    dap an nen xoa ca o `truth`.
+    """
+    import psycopg
+
+    cfg = cfg or PgConfig()
+    ids = [int(i) for i in order_ids]
+    with (
+        psycopg.connect(cfg.dsn(cfg.source_db)) as sc,
+        psycopg.connect(cfg.dsn(cfg.truth_db)) as tc,
+    ):
+        with sc.cursor() as cur:
+            current = _rows(cur, ids)
+        with tc.cursor() as cur:
+            truth = _rows(cur, ids)
+        updates, deletes = plan_source_fix(current, truth, ids, mode, params)
+        cols = list(params.get("columns") or [])
+        with sc.cursor() as cur:
+            if updates:
+                sets = ", ".join(f"{c} = %s" for c in cols)
+                cur.executemany(
+                    f"UPDATE orders SET {sets} WHERE order_id = %s",
+                    [(*(r[c] for c in cols), r["order_id"]) for r in updates],
+                )
+            if deletes:
+                cur.execute("DELETE FROM orders WHERE order_id = ANY(%s)", (deletes,))
+        sc.commit()
+        if deletes:
+            with tc.cursor() as cur:
+                cur.execute("DELETE FROM orders WHERE order_id = ANY(%s)", (deletes,))
+            tc.commit()
+    if deletes:
+        what = f"DELETE {len(deletes)} đơn"
+    else:
+        what = f"UPDATE {', '.join(cols)} của {len(updates)} đơn"
+    return {
+        "mode": mode,
+        "n_updated": len(updates),
+        "n_deleted": len(deletes),
+        "n_requested": len(ids),
+        "message": f"Đội nguồn ({mode}): {what} ở Postgres nguồn",
     }
 
 

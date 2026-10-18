@@ -102,10 +102,27 @@ class Service:
             time.sleep(0.5)
         raise TimeoutError(f"Hết {timeout:.0f} giây mà CDC chưa tạo snapshot mới cho {self.table}")
 
-    def send_batch(self, scenario: str, wait: bool = True) -> dict:
+    def send_batch(self, scenario: str, wait: bool = True, ti_le_loi: float = 1.0) -> dict:
         before = self.snapshot_ids()
-        info = pipeline_ctl.send_batch(scenario)
+        info = pipeline_ctl.send_batch(scenario, ti_le_loi)
         if wait:
+            info["snapshot_id"] = self.wait_new_snapshot(before)
+        return info
+
+    def source_fix(self, incident_id: int, mode: str, wait: bool = True) -> dict:
+        """Nut mo phong doi nguon (SPEC 3.2 muc 14): doc row_keys cua ho so roi goi bo sinh sua o
+        Postgres nguon. Khong di qua review.py; ContractGate chi biet ket qua qua CDC va B8."""
+        inc = self.state.get_incident(incident_id)
+        if inc is None:
+            raise KeyError(incident_id)
+        params = {"drift_type": inc.drift_type.value, "columns": inc.columns, **inc.params}
+        before = self.snapshot_ids()
+        info = pipeline_ctl.apply_source_fix(inc.row_keys, mode, params)
+        self.state.log_event(
+            "PIPELINE",
+            f"Mô phỏng đội nguồn (ngoài ContractGate), hồ sơ #{incident_id}: {info['message']}",
+        )
+        if wait and (info["n_updated"] or info["n_deleted"]):
             info["snapshot_id"] = self.wait_new_snapshot(before)
         return info
 

@@ -10,7 +10,7 @@ from contractgate.adapters.memory import MemoryLakehouse
 from contractgate.adapters.sqlite_state import SqliteState
 from contractgate.core.model import load_contract, load_groups, load_hold_default, load_reports
 from contractgate.gate import Gate
-from contractgate.pipeline.generator import FIRST_DAY, make_batch
+from contractgate.pipeline.generator import FIRST_DAY, make_batch, plan_source_fix
 from contractgate.review import Reviewer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,13 +50,12 @@ class MemSystem:
         self.truth: dict[int, dict] = {}
 
     def send(self, scenario="normal", ti_le_loi=1.0):
-        kw = {"ti_le_loi": ti_le_loi} if ti_le_loi != 1.0 else {}
         src, clean = make_batch(
             self.next_id,
             FIRST_DAY + timedelta(days=self.batch_no),
             scenario,
             batch_no=self.batch_no,
-            **kw,
+            ti_le_loi=ti_le_loi,
         )
         self.batch_no += 1
         self.next_id += len(src)
@@ -65,29 +64,12 @@ class MemSystem:
         return self.lake.commit(T, src)
 
     def source_fix(self, order_ids, mode, params):
-        """Dong vai doi nguon sua o nguon (SPEC 3.2 muc 6.4) + CDC: moi lan sua la MOT snapshot."""
+        """Dong vai doi nguon sua o nguon + CDC (cung plan_source_fix voi Postgres that): MOT snapshot."""
         cur = self.lake.tables[T].data[self.lake.latest(T)]
-        ids = list(order_ids)
-        if mode == "sua_mot_phan":
-            ids = ids[: len(ids) // 2]
-        if mode == "xoa":
-            for i in ids:
-                self.truth.pop(i, None)
-            return self.lake.commit(T, [], deletes=ids)
-        rows = []
-        for i in ids:
-            if i not in cur:
-                continue
-            r = dict(cur[i])
-            if params["drift_type"] == "unit_change":
-                k = params["k"] / 10 if mode == "sua_nham" else params["k"]
-                for c in params["columns"]:
-                    r[c] = r[c] / k
-            else:
-                for c in params["columns"]:
-                    r[c] = self.truth[i][c]
-            rows.append(r)
-        return self.lake.commit(T, rows)
+        updates, deletes = plan_source_fix(cur, self.truth, list(order_ids), mode, params)
+        for i in deletes:
+            self.truth.pop(i, None)
+        return self.lake.commit(T, updates, deletes=deletes)
 
     def init(self, n=5):
         for _ in range(n):
@@ -120,8 +102,17 @@ class MemService:
         prof = self.sys.state.get_profiles().get(col)
         return sorted(set(spec.allowed) | set(prof.categories if prof else []))
 
-    def send_batch(self, scenario, wait=True):
-        sid = self.sys.send(scenario)
+    def source_fix(self, incident_id, mode, wait=True):
+        inc = self.state.get_incident(incident_id)
+        if inc is None:
+            raise KeyError(incident_id)
+        params = {"drift_type": inc.drift_type.value, "columns": inc.columns, **inc.params}
+        n = len(inc.row_keys)
+        sid = self.sys.source_fix(inc.row_keys, mode, params)
+        return {"mode": mode, "n_requested": n, "snapshot_id": sid, "message": mode}
+
+    def send_batch(self, scenario, wait=True, ti_le_loi=1.0):
+        sid = self.sys.send(scenario, ti_le_loi)
         return {
             "scenario": scenario,
             "n_orders": len(
@@ -142,6 +133,11 @@ class MemService:
         return latest
 
 
+# Kho dap an dung lai giua cac lan goi cung tap don (giao dien goi /api/state lien tuc): dung kho moi
+# moi lan lam test API cham gap vai lan. Khoa theo noi dung nen truth doi thi dung kho moi.
+_TRUTH_LAKES: dict = {}
+
+
 class MemTruth:
     """Dap an sach trong bo nho: chay SQL Trino bang DuckDB tren cac don sach cua MemSystem."""
 
@@ -155,9 +151,14 @@ class MemTruth:
         if order_ids is not None:
             keep = set(order_ids)
             rows = [r for r in rows if r["order_id"] in keep]
-        lake = MemoryLakehouse()
-        lake.create_table("truth.orders", COLS)
-        sid = lake.commit("truth.orders", rows)
+        key = hash(tuple(sorted(tuple(r[c] for c in COLS) for r in rows)))
+        if key not in _TRUTH_LAKES:
+            if len(_TRUTH_LAKES) > 16:
+                _TRUTH_LAKES.clear()
+            lake = MemoryLakehouse()
+            lake.create_table("truth.orders", COLS)
+            _TRUTH_LAKES[key] = (lake, lake.commit("truth.orders", rows))
+        lake, sid = _TRUTH_LAKES[key]
         return lake.run_sql_at(sql, "truth.orders", sid)
 
 

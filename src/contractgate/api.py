@@ -21,6 +21,7 @@ from contractgate.review import ReviewConflict, ReviewError
 log = logging.getLogger("contractgate.api")
 WEB = Path(__file__).resolve().parents[2] / "web"
 SCENARIOS = ("normal", "unit_change", "new_value", "null_spike")
+FIX_MODES = ("sua", "xoa", "sua_mot_phan", "sua_nham")
 AUTO_INTERVAL = 5.0
 STATUS_KEY = {"Bình thường": "ok", "Tạm giữ": "hold", "Cảnh báo": "warn"}
 
@@ -278,6 +279,26 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
         svc.state.log_event(
             "PIPELINE", f"Bộ sinh gửi lô '{scenario}': {info['n_orders']} đơn vào Postgres nguồn"
         )
+        cache.clear()
+        return _jsonable(info)
+
+    @app.post("/api/sim/source-fix")
+    def post_source_fix(body: dict = Body(...)):
+        """Mo phong doi nguon (muc 14): doc row_keys cua ho so roi goi pipeline (ngoai ContractGate).
+        Khong di qua review.py; giong nut Lo, khong cho CDC."""
+        mode = body.get("mode")
+        if mode not in FIX_MODES:
+            raise HTTPException(400, f"Chế độ không hợp lệ: {mode}")
+        try:
+            iid = int(body.get("incident_id"))
+        except (TypeError, ValueError) as e:
+            raise HTTPException(400, "Thiếu incident_id") from e
+        try:
+            info = svc.source_fix(iid, mode, wait=False)
+        except KeyError as e:
+            raise HTTPException(404, f"Không có hồ sơ #{iid}") from e
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
         cache.clear()
         return _jsonable(info)
 

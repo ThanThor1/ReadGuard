@@ -1,8 +1,9 @@
-"""Dieu khien pipeline cho lenh reset va nut "Lo ..." cua trang quan tri.
+"""Dieu khien pipeline cho lenh reset, nut "Lo ..." va nut mo phong doi nguon cua trang quan tri.
 
-Day la noi ContractGate cham vao pipeline: goi bo sinh nhu mot ung dung ben ngoai (ghi vao
-Postgres) va doc status.json cua bo nap CDC de biet no da xa het chua. Khong ghi thang vao `raw.*`,
-tru lenh reset (xoa bang de khoi tao lai demo - muc 14).
+Day la NOI DUY NHAT ContractGate cham vao pipeline (test kien truc kiem): goi bo sinh nhu mot ung
+dung ben ngoai (ghi vao Postgres) va doc status.json cua bo nap CDC. Ca ba la cong cu demo dong vai
+he thong ben ngoai (SPEC 3.2 muc 2, 14), khong phai thao tac cua nguoi duyet: review.py va gate.py
+khong goi toi day. Khong ghi thang vao `raw.*`, tru lenh reset (xoa bang de khoi tao lai demo).
 """
 
 from __future__ import annotations
@@ -82,5 +83,13 @@ def reset_pipeline(timeout: float = 60) -> None:
     _trino("DROP TABLE IF EXISTS iceberg.raw.orders")
 
 
-def send_batch(scenario: str) -> dict:
-    return generator.send_batch(scenario)
+def send_batch(scenario: str, ti_le_loi: float = 1.0) -> dict:
+    return generator.send_batch(scenario, ti_le_loi=ti_le_loi)
+
+
+FIX_MODES = generator.FIX_MODES
+
+
+def apply_source_fix(order_ids: list[int], mode: str, params: dict) -> dict:
+    """Mo phong doi nguon sua o nguon (ngoai ContractGate): danh sach don do nguoi goi dua vao."""
+    return generator.apply_source_fix(order_ids, mode, params)
