@@ -36,9 +36,14 @@ CREATE TABLE IF NOT EXISTS incidents (incident_id INTEGER PRIMARY KEY, table_nam
                         columns TEXT, drift_type TEXT, params TEXT,
                         fix_snapshot INTEGER, evidence TEXT,
                         affected TEXT,
+                        row_keys TEXT,
                         priority TEXT,
                         status TEXT,
+                        closed_at TEXT,
                         created_at TEXT);
+CREATE TABLE IF NOT EXISTS incident_notes (incident_id INTEGER, ts TEXT,
+                        nguoi_ghi TEXT,
+                        noi_dung TEXT);
 CREATE TABLE IF NOT EXISTS verdicts  (incident_id INTEGER, report_id TEXT,
                         verdict TEXT,
                         rule_ids TEXT, trace TEXT);
@@ -63,6 +68,7 @@ TABLES = (
     "state",
     "snapshots_seen",
     "incidents",
+    "incident_notes",
     "verdicts",
     "pins",
     "events",
@@ -89,10 +95,53 @@ class SqliteState:
             ("reports", "hold_max_batches", "REAL"),  # REAL de luu duoc vo han (N = inf)
             ("pins", "pinned_seq", "INTEGER"),
             ("pins", "reason", "TEXT"),
+            ("incidents", "row_keys", "TEXT"),  # SPEC 3.2
+            ("incidents", "closed_at", "TEXT"),
         ):
             cols = {r[1] for r in self._db.execute(f"PRAGMA table_info({table})")}
             if col not in cols:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ} NULL")
+        self._migrate_v32()
+
+    def _migrate_v32(self) -> None:
+        """So sach tu ban truoc 3.2 (co Sua/Chap nhan/Bo): doi trang thai ho so (muc 15.2 viec 2).
+
+        da_sua/da_bo -> tu_dong_sach, chap_nhan -> da_tha. Ho so da dong ma con nam trong ghim (B8 cu
+        chua kip go) thi B8 moi khong bao gio xet lai: go incident_id do khoi moi ghim ngay tai day.
+        Ho so cu khong co row_keys (NULL = rong): khong tu dong, chi Tha hoac het han.
+        """
+        old = {"da_sua": "tu_dong_sach", "da_bo": "tu_dong_sach", "chap_nhan": "da_tha"}
+        with self.transaction():
+            rows = self._db.execute(
+                "SELECT incident_id, status FROM incidents WHERE status IN (?, ?, ?)", tuple(old)
+            ).fetchall()
+            if not rows:
+                return
+            for r in rows:
+                self._db.execute(
+                    "UPDATE incidents SET status = ? WHERE incident_id = ?",
+                    (old[r["status"]], r["incident_id"]),
+                )
+            closed = {r["incident_id"] for r in rows}
+            freed = []
+            for p in self._db.execute("SELECT report_id, incident_ids FROM pins").fetchall():
+                ids = json.loads(p["incident_ids"])
+                left = [i for i in ids if i not in closed]
+                if left == ids:
+                    continue
+                if left:
+                    self._db.execute(
+                        "UPDATE pins SET incident_ids = ? WHERE report_id = ?",
+                        (json.dumps(left), p["report_id"]),
+                    )
+                else:
+                    self._db.execute("DELETE FROM pins WHERE report_id = ?", (p["report_id"],))
+                    freed.append(p["report_id"])
+            moved = ", ".join(f"#{r['incident_id']} {r['status']}→{old[r['status']]}" for r in rows)
+            msg = f"Chuyển sổ sách sang 3.2: {moved}"
+            if freed:
+                msg += f"; gỡ ghim mồ côi: {', '.join(freed)}"
+            self.log_event("MIGRATE", msg)
 
     @contextmanager
     def transaction(self):
@@ -236,12 +285,15 @@ class SqliteState:
             fix_snapshot=r["fix_snapshot"],
             created_at=r["created_at"],
             incident_id=r["incident_id"],
+            row_keys=json.loads(r["row_keys"] or "[]"),
+            closed_at=r["closed_at"],
         )
 
     def add_incident(self, i: Incident) -> int:
         return self._x(
             "INSERT INTO incidents (table_name, snapshot_id, prev_snapshot, columns, drift_type, params,"
-            " fix_snapshot, evidence, affected, priority, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            " fix_snapshot, evidence, affected, row_keys, priority, status, closed_at, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 i.table_name,
                 i.snapshot_id,
@@ -252,8 +304,10 @@ class SqliteState:
                 i.fix_snapshot,
                 json.dumps(i.evidence, ensure_ascii=False),
                 json.dumps(i.affected),
+                json.dumps(i.row_keys),
                 i.priority,
                 i.status,
+                i.closed_at,
                 i.created_at,
             ),
         )
@@ -266,13 +320,13 @@ class SqliteState:
         return [self._inc(r) for r in self._q("SELECT * FROM incidents ORDER BY incident_id")]
 
     def update_incident(self, incident_id: int, **fields) -> None:
-        allowed = {"status", "fix_snapshot", "affected", "priority"}
+        allowed = {"status", "fix_snapshot", "affected", "priority", "row_keys", "closed_at"}
         sets, args = [], []
         for k, v in fields.items():
             if k not in allowed:
                 raise ValueError(k)
             sets.append(f"{k} = ?")
-            args.append(json.dumps(v) if k == "affected" else v)
+            args.append(json.dumps(v) if k in ("affected", "row_keys") else v)
         if sets:
             self._x(
                 f"UPDATE incidents SET {', '.join(sets)} WHERE incident_id = ?",
@@ -294,6 +348,22 @@ class SqliteState:
                 "SELECT * FROM verdicts WHERE incident_id = ? ORDER BY rowid", (incident_id,)
             )
         ]
+
+    # ---- incident_notes (SPEC 3.2 muc 11: Ghi chu) -------------------------------------------
+    def add_note(self, incident_id: int, nguoi_ghi: str, noi_dung: str) -> None:
+        self._x(
+            "INSERT INTO incident_notes VALUES (?,?,?,?)",
+            (incident_id, datetime.now().isoformat(timespec="seconds"), nguoi_ghi, noi_dung),
+        )
+
+    def list_notes(self, incident_id: int | None = None) -> list[dict]:
+        if incident_id is None:
+            rows = self._q("SELECT * FROM incident_notes ORDER BY rowid")
+        else:
+            rows = self._q(
+                "SELECT * FROM incident_notes WHERE incident_id = ? ORDER BY rowid", (incident_id,)
+            )
+        return [dict(r) for r in rows]
 
     # ---- pins --------------------------------------------------------------------------------
     @staticmethod

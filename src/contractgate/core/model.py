@@ -228,10 +228,21 @@ class Incident:
     evidence: dict[str, Any]
     affected: list[str]
     priority: str  # 'thap' | 'khan'
-    status: str = "cho_duyet"  # 'cho_duyet' | 'da_sua' | 'chap_nhan' | 'da_bo'
-    fix_snapshot: int | None = None
+    status: str = "cho_duyet"  # 'cho_duyet' | 'da_tha' | 'tu_dong_sach' (SPEC 3.2 muc 9)
+    fix_snapshot: int | None = None  # snapshot ma B8 thay moi dong nghi loi da sach
     created_at: str = ""
     incident_id: int | None = None
+    # order_id cac dong nghi loi cua lo (muc 8.1, core/resolve.py); B8 kiem lai dung cac dong nay.
+    row_keys: list[int] = field(default_factory=list)
+    closed_at: str | None = None
+
+
+# Trang thai ho so (SPEC 3.2 muc 9, 11): chi 'cho_duyet' con mo; ca hai trang thai dong deu go ghim.
+INCIDENT_STATUS_VI = {
+    "cho_duyet": "Chờ duyệt",
+    "da_tha": "Đã thả (không phải lỗi)",
+    "tu_dong_sach": "Đã tự đóng (nguồn đã sạch)",
+}
 
 
 @dataclass
