@@ -30,6 +30,8 @@ from contractgate.core import lineage, rules
 from contractgate.core.model import Contract, DriftLabel, DriftType, Report, Verdict
 
 POLICIES = ("P0", "P1", "P2", "P3", "P3a", "P3b")
+# Cach lam co vong doi tam giu (het han sau N lo, muc 11.1). P1 (kieu WAP) giu toi khi sua.
+HOLD_LIFECYCLE = ("P3", "P3a", "P3b")
 POLICY_VI = {
     "P0": "P0 Không chặn",
     "P1": "P1 Giữ cả bảng (kiểu WAP)",
@@ -55,7 +57,13 @@ class Config:
     n_events: int = 6
     m: int = 4  # so lo cho nguoi duyet sua
     valid_rate: float = 0.10  # ti le lo co thay doi hop le (tang gia that)
-    p_fp: float = 0.10  # xac suat thay doi hop le bi bo phat hien gan nhan drift
+    # SPEC v3 muc 13.2: mac dinh bao nham 0%, bo sot 0% (ket qua la can tren), han giu N = 10.
+    p_fp: float = 0.0  # xac suat thay doi hop le bi bo phat hien gan nhan drift
+    p_miss: float = 0.0  # xac suat mot lo drift that khong duoc gan nhan nao
+    hold_n: float = 10  # han giu N (muc 11.1); math.inf = giu toi khi sua
+    labels: str = (
+        "biet_truoc"  # 'biet_truoc' (nhan dung) | 'phat_hien' (bo phat hien that, muc 8.1)
+    )
     kinds: tuple[str, ...] = ("unit_change", "unit_change", "new_value", "null_spike")
     report_frac: float | None = None  # ti le bao cao dung cot bi drift (duong cong 1)
     report_subset: int = 20
@@ -114,6 +122,13 @@ def plan_events(cfg: Config, seed: int) -> tuple[list[Event], list[int], dict[in
     valid = sorted(rng.sample(free, min(n_valid, len(free))))
     u = {v: rng.random() for v in valid}
     return events, valid, u
+
+
+def miss_draws(cfg: Config, seed: int) -> dict[int, float]:
+    """Ngau nhien u cua tung lo (bo sot neu u < p_miss). Luong rieng, chi phu thuoc seed: cung mot
+    lo bi bo sot o moi muc p_miss lon hon (so sanh theo cap giua cac muc)."""
+    rng = random.Random(seed * 15485863 + 11)
+    return {t: rng.random() for t in range(cfg.n_lots)}
 
 
 # --------------------------------------------------------------------------------------------
@@ -405,7 +420,9 @@ class Incident:
 class PolicyState:
     pins: dict[str, int] = field(default_factory=dict)  # bao cao -> lo dang giu
     pin_incs: dict[str, set[int]] = field(default_factory=dict)
+    pinned_seq: dict[str, int] = field(default_factory=dict)  # lo bat dau giu (muc 11.1)
     flags: dict[str, set[int]] = field(default_factory=dict)
+    expired: set[str] = field(default_factory=set)  # da het han giu, dang Canh bao
 
 
 @dataclass
@@ -421,6 +438,10 @@ class RunResult:
     events: int
     missed_lots: int = 0  # lo co drift that ma bo phat hien khong gan nhan
     drift_lots: int = 0
+    cases: list[dict] = field(default_factory=list)  # tung ca vi pham an toan cua P3
+    per_report: dict[str, dict[str, dict]] = field(
+        default_factory=dict
+    )  # cach lam -> bao cao -> chi so
 
 
 class Simulator:
@@ -436,6 +457,7 @@ class Simulator:
         self._sim: dict[tuple, list[dict]] = {}
         self._profiles = None
         self._verdicts: dict[tuple, dict[str, Verdict]] = {}
+        self._truth_verdict: dict[tuple[str, str], Verdict] = {}
 
     # ---- ket qua bao cao ---------------------------------------------------------------------
     def clean(self, t: int, rep: SimReport) -> list[dict]:
@@ -483,6 +505,55 @@ class Simulator:
             }
         return self._verdicts[key]
 
+    # ---- phan loai vi pham an toan -------------------------------------------------------------
+    def truth_labels(self, kind: str) -> list[DriftLabel]:
+        """Nhan ma bo phat hien LE RA phai gan cho lo drift loai `kind`: dung cot, dung loai, dung k."""
+        ds = self.lab.ds
+        if kind == "unit_change":
+            return [
+                DriftLabel(c, DriftType.UNIT_CHANGE, {"k": 1000.0}, {}, table=tb)
+                for tb, c in ds.money
+            ]
+        if kind == "new_value":
+            tb, c = ds.category
+            return [
+                DriftLabel(c, DriftType.NEW_VALUE, {"new_values": [ds.new_token]}, {}, table=tb)
+            ]
+        tb, c = ds.nulls
+        return [DriftLabel(c, DriftType.NULL_SPIKE, {"null_rate": 0.4}, {}, table=tb)]
+
+    def truth_verdict(self, kind: str, rep: SimReport) -> Verdict:
+        """Ket luan cua bo luat cho bao cao khi co nhan dung cua loai drift `kind`."""
+        key = (kind, rep.report_id)
+        if key not in self._truth_verdict:
+            self._truth_verdict[key] = rules.evaluate(
+                self.truth_labels(kind), rep.sql_trino, "orders", rep.report_id
+            ).verdict
+        return self._truth_verdict[key]
+
+    def classify_violation(
+        self, t: int, rep: SimReport, ev: Event, uses_rules: bool, tau: float = 0.001
+    ) -> str:
+        """Vi sao mot bao cao duoc tha ('Khong sai' / khong dung cot co nhan) ma so moi that ra sai.
+
+        'thieu_nhan': voi nhan dung, bo luat (hoac lineage cot) da khong tha -> loi o bo phat hien.
+        'khac':       ke ca nhan dung cung tha, va do lech khong den tu dong cua lo t ma tu cac lo drift
+                      truoc do (lo bi bo sot hoan toan) -> khong phai ket luan sai ve lo t.
+        'bo_luat':    nhan dung van tha, va chinh dong cua lo t lam bao cao lech -> loi suy luan.
+        """
+        gt = self.truth_labels(ev.kind)
+        if uses_rules:
+            freed = not self.truth_verdict(ev.kind, rep).affected
+        else:
+            freed = not _refs(rep.sql_trino, [(lb.table, lb.column) for lb in gt])
+        if not freed:
+            return "thieu_nhan"
+        return "bo_luat" if self.deviation_only_lot(t, rep, ev) > tau else "khac"
+
+    def deviation_only_lot(self, t: int, rep: SimReport, ev: Event) -> float:
+        """Do lech cua bao cao khi CHI cac dong cua lo t bi drift (bo phan do cac lo drift truoc)."""
+        return deviation(self.sim(t, rep, [(replace(ev, start=t), t)]), self.clean(t, rep))
+
     # ---- mot cau hinh ------------------------------------------------------------------------
     def run(
         self,
@@ -492,6 +563,7 @@ class Simulator:
         measure_latency: bool = False,
     ) -> RunResult:
         events, valid, u = plan_events(cfg, self.seed)
+        u_miss = miss_draws(cfg, self.seed)
         ds = self.lab.ds
         if cfg.policy_mix == "tron":
             # Nua bao cao hold, nua warn; chon theo seed (co dinh giua cac cach lam cua cung seed).
@@ -510,18 +582,27 @@ class Simulator:
         incidents: dict[str, list[Incident]] = {p: [] for p in POLICIES}
         m = {
             p: {
-                **{f"W@{tau}": 0 for tau in TAUS},
+                **{f"W0@{tau}": 0 for tau in TAUS},
+                **{f"W1@{tau}": 0 for tau in TAUS},
                 **{f"S@{tau}": 0 for tau in TAUS},
+                "D": 0,
+                "D_max": 0,
                 "co": 0,
                 "co_oan@0.001": 0,
-                "sai_kem_co@0.001": 0,
                 "lech_nhom": 0,
                 "vi_pham_an_toan": 0,
-                "khoi_phuc": [],
+                "vi_pham_thieu_nhan": 0,
+                "vi_pham_bo_luat": 0,
+                "het_han": 0,
             }
             for p in POLICIES
         }
+        per_report = {
+            p: {r.report_id: {"W0": 0, "W1": 0, "het_han": 0, "het_han_lo": []} for r in reports}
+            for p in POLICIES
+        }
         latency: list[float] = []
+        cases: list[dict] = []
         detected = set()
         missed_lots = 0
         next_iid = 0
@@ -531,9 +612,16 @@ class Simulator:
             active = [(e, e.last_drifted(t)) for e in events if e.last_drifted(t) is not None]
             cur_event = next((e for e, _ in active if e.start <= t), None)
 
-            # ---- nhan drift cua lo t (bo phat hien that + bao nham tiem vao lo hop le) -------
+            # ---- nhan drift cua lo t -------------------------------------------------------
+            # Mac dinh (muc 13.2): nhan biet truoc (dung cot, dung k); bo sot mo phong bang cach bo het
+            # nhan cua lo drift voi xac suat p_miss. 'phat_hien': chay bo phat hien that (muc 8.1).
             tic = time.perf_counter()
-            labels = self.detect(t, active)
+            if cfg.labels == "phat_hien":
+                labels = self.detect(t, active)
+            else:
+                labels = self.truth_labels(cur_event.kind) if cur_event is not None else []
+                if cur_event is not None and u_miss[t] < cfg.p_miss:
+                    labels = []
             if t in fp_lots:
                 tb, col = ds.money[0]
                 labels.append(
@@ -542,7 +630,8 @@ class Simulator:
                     )
                 )
             if labels and measure_latency:
-                # Do tre cua cong: phat hien + chay bo luat that cho moi bao cao (khong dung bo nho dem).
+                # Do tre cua cong: bo phat hien that + bo luat that cho moi bao cao (khong bo nho dem).
+                self.detect(t, active)
                 for r in reports:
                     rules.evaluate(labels, r.sql_trino, "orders", r.report_id)
                 latency.append((time.perf_counter() - tic) * 1000)
@@ -575,10 +664,10 @@ class Simulator:
                         dev[rid] = deviation(self.sim(t, rep, active), self.clean(t, rep))
                 return dev[rid]
 
-            # ---- moi cach lam: ho so moi, go ghim, nhom ------------------------------------
+            # ---- moi cach lam: ho so moi (B5, B6) ---------------------------------------------
+            lab_pairs = [(lb.table, lb.column) for lb in labels if lb.column]
             if labels:
                 lab_tables = {lb.table for lb in labels}
-                lab_pairs = [(lb.table, lb.column) for lb in labels if lb.column]
                 resolve = cur_event.fix if cur_event is not None else t + cfg.m
                 true_ev = cur_event.eid if cur_event is not None else None
                 for p in POLICIES:
@@ -595,12 +684,16 @@ class Simulator:
                     st = states[p]
                     for rid in aff:
                         hold = p == "P1" or (
-                            p in ("P3", "P3a", "P3b") and rep_by[rid].policy == "hold"
+                            p in HOLD_LIFECYCLE
+                            and rep_by[rid].policy == "hold"
+                            and rid not in st.expired
                         )
                         if hold:
                             st.pins.setdefault(rid, t - 1)
                             st.pin_incs.setdefault(rid, set()).add(inc.iid)
+                            st.pinned_seq.setdefault(rid, t)
                         else:
+                            # Ghim da het han giu nguyen Canh bao (cung luat voi decide.next_pin).
                             st.flags.setdefault(rid, set()).add(inc.iid)
                     if p in ("P3", "P3b"):
                         # Nhom nhat quan (muc 9.1): mot thanh vien bi giu -> ca nhom giu cung snapshot.
@@ -609,80 +702,143 @@ class Simulator:
                             if held:
                                 h = min(st.pins[rid] for rid in held)
                                 ids = set().union(*(st.pin_incs[rid] for rid in held))
+                                ps = min(st.pinned_seq[rid] for rid in held)
                                 for rid in members:
+                                    if rid in st.expired:
+                                        continue
                                     st.pins[rid] = h
                                     st.pin_incs[rid] = set(ids)
+                                    st.pinned_seq[rid] = ps
                 next_iid += 1
-                # Vi pham an toan: bo luat ket luan Khong sai ma so moi that ra sai (chi khi drift that).
-                if cur_event is not None:
-                    for rid, v in verdict.items():
-                        if v is Verdict.KHONG_SAI and deviation_at(rid) > 0.001:
-                            m["P3"]["vi_pham_an_toan"] += 1
-                            m["P3a"]["vi_pham_an_toan"] += 1
-                    for r in reports:
-                        if not _refs(r.sql_trino, lab_pairs) and deviation_at(r.report_id) > 0.001:
-                            m["P3b"]["vi_pham_an_toan"] += 1
-                            m["P2"]["vi_pham_an_toan"] += 1
 
+            # ---- vi pham an toan (chi o lo co drift that) ------------------------------------
+            # Bao cao duoc tha (khong nhan nao, hoac nhan khong lam no bi anh huong) ma so moi that ra
+            # sai. (a) thieu nhan: khong co nhan, hoac voi nhan dung bao cao da khong duoc tha, hoac do
+            # lech chi den tu lo drift truoc bi bo sot; (b) do bo luat: co nhan dung van tha va chinh
+            # dong cua lo t lam bao cao lech (classify_violation).
+            if cur_event is not None:
+                for r in reports:
+                    rid = r.report_id
+                    if deviation_at(rid) <= 0.001:
+                        continue
+                    # Bi tha khi da co nhan: bo luat ket luan Khong sai (P3, P3a), hoac bao cao khong
+                    # tham chieu cot co nhan (lineage cot: P2, P3b). Khong co nhan thi ca hai deu tha.
+                    freed_by = {
+                        True: not labels or verdict[rid] is Verdict.KHONG_SAI,
+                        False: not labels or not _refs(r.sql_trino, lab_pairs),
+                    }
+                    for fam, uses_rules in ((("P3", "P3a"), True), (("P2", "P3b"), False)):
+                        if not freed_by[uses_rules]:
+                            continue
+                        cls = (
+                            self.classify_violation(t, r, cur_event, uses_rules)
+                            if labels
+                            else "thieu_nhan"
+                        )
+                        cls = "bo_luat" if cls == "bo_luat" else "thieu_nhan"
+                        for p in fam:
+                            m[p]["vi_pham_an_toan"] += 1
+                            m[p][f"vi_pham_{cls}"] += 1
+                        if uses_rules:
+                            got = (
+                                rules.evaluate(labels, r.sql_trino, "orders", rid)
+                                if labels
+                                else None
+                            )
+                            cases.append(
+                                {
+                                    "lo": t,
+                                    "loai_drift": cur_event.kind,
+                                    "ti_le_don_drift": cur_event.frac,
+                                    "bao_cao": rid,
+                                    "nhan": "; ".join(
+                                        f"{lb.drift_type.value}({lb.table}.{lb.column}"
+                                        + (f", k={lb.k:g}" if lb.k else "")
+                                        + ")"
+                                        for lb in labels
+                                    )
+                                    or "(không có nhãn)",
+                                    "ket_luan": got.verdict.value if got else "",
+                                    "ma_luat": " ".join(got.rule_ids) if got else "",
+                                    "trace": got.trace if got else "",
+                                    "ket_luan_nhan_dung": self.truth_verdict(
+                                        cur_event.kind, r
+                                    ).value,
+                                    "do_lech": round(deviation_at(rid), 6),
+                                    "nguyen_nhan": cls,
+                                    "sql": " ".join(r.sql_trino.split()),
+                                }
+                            )
+
+            # ---- B8: go ghim / bo co khi ho so duoc giai quyet ---------------------------------
             for p in POLICIES:
                 st = states[p]
                 done = {i.iid for i in incidents[p] if i.resolve <= t}
                 for rid in list(st.pins):
                     st.pin_incs[rid] -= done
                     if not st.pin_incs[rid]:
-                        del st.pins[rid], st.pin_incs[rid]
+                        del st.pins[rid], st.pin_incs[rid], st.pinned_seq[rid]
                 for rid in list(st.flags):
                     st.flags[rid] -= done
                     if not st.flags[rid]:
                         del st.flags[rid]
+                        st.expired.discard(rid)
+
+            # ---- B8b: het han giu sau N lo (muc 11.1), ca nhom cung luc ------------------------
+            if cfg.hold_n != math.inf:
+                for p in HOLD_LIFECYCLE:
+                    st = states[p]
+                    units = (
+                        [[rid] for rid in rep_by]
+                        if p == "P3a"
+                        else [*groups.values(), *[[r] for r in rep_by if not rep_by[r].group_id]]
+                    )
+                    for members in units:
+                        if not any(
+                            rid in st.pins and t - st.pinned_seq[rid] >= cfg.hold_n
+                            for rid in members
+                        ):
+                            continue
+                        for rid in members:
+                            if rid not in st.pins:
+                                continue
+                            st.flags.setdefault(rid, set()).update(st.pin_incs[rid])
+                            del st.pins[rid], st.pin_incs[rid], st.pinned_seq[rid]
+                            st.expired.add(rid)
+                            m[p]["het_han"] += 1
+                            per_report[p][rid]["het_han"] += 1
+                            per_report[p][rid]["het_han_lo"].append(t)
 
             # ---- hien thi va dem --------------------------------------------------------------
             for p in POLICIES:
                 st, mp = states[p], m[p]
                 shown: dict[str, int] = {}
-                all_ok = True
                 for r in reports:
                     rid = r.report_id
+                    d = deviation_at(rid)
                     if rid in st.pins:
                         shown[rid] = st.pins[rid]
-                        d = deviation_at(rid)
+                        mp["D"] += 1
+                        mp["D_max"] = max(mp["D_max"], t - st.pins[rid])
                         for tau in TAUS:
                             if d <= max(tau, EPS):
                                 mp[f"S@{tau}"] += 1
-                        all_ok = False
                         continue
                     shown[rid] = t
-                    d = deviation_at(rid)
-                    if rid in st.flags:
+                    flagged = rid in st.flags
+                    if flagged:
                         mp["co"] += 1
                         if d <= 0.001:
                             mp["co_oan@0.001"] += 1
-                        if d > 0.001:
-                            mp["sai_kem_co@0.001"] += 1
-                            all_ok = False
-                        continue
                     for tau in TAUS:
                         if d > max(tau, EPS):
-                            mp[f"W@{tau}"] += 1
+                            mp[f"{'W1' if flagged else 'W0'}@{tau}"] += 1
                     if d > 0.001:
-                        all_ok = False
+                        per_report[p][rid]["W1" if flagged else "W0"] += 1
                 for members in groups.values():
                     if len({shown[rid] for rid in members}) > 1:
                         mp["lech_nhom"] += len(members)
-                mp.setdefault("_ok_lots", []).append((t, all_ok))
 
-        # ---- thoi gian khoi phuc: tu lo sua toi khi moi bao cao khop dap an -------------------
-        for p in POLICIES:
-            ok = dict(m[p].pop("_ok_lots"))
-            for e in events:
-                d = next(
-                    (x - e.fix for x in range(e.fix, cfg.n_lots) if ok.get(x)), cfg.n_lots - e.fix
-                )
-                m[p]["khoi_phuc"].append(d)
-            m[p]["khoi_phuc_tb"] = (
-                sum(m[p]["khoi_phuc"]) / len(m[p]["khoi_phuc"]) if events else 0.0
-            )
-            del m[p]["khoi_phuc"]
         return RunResult(
             self.seed,
             cfg.name,
@@ -695,6 +851,8 @@ class Simulator:
             len(events),
             missed_lots,
             sum(e.fix - e.start for e in events),
+            cases,
+            per_report,
         )
 
 

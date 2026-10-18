@@ -1,7 +1,7 @@
 """Benchmark ContractGate.
 
 python -m contractgate.bench rules      do chinh xac bo luat (muc 13.1) -> bench/results/rules_*
-python -m contractgate.bench timeline   thi nghiem dong thoi gian W/S (muc 13.2) -> bench/results/timeline_*
+python -m contractgate.bench timeline   thi nghiem dong thoi gian W0/W1/S/D (muc 13.2) -> bench/results/timeline_*
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def main() -> None:
     pr = sub.add_parser("rules", help="độ chính xác bộ luật (mục 13.1)")
     pr.add_argument("--seeds", type=int, nargs="+", default=[42, 43, 44])
     pr.add_argument("--quick", action="store_true", help="ít kịch bản hơn (thử nhanh)")
-    pt = sub.add_parser("timeline", help="thí nghiệm dòng thời gian W/S (mục 13.2)")
+    pt = sub.add_parser("timeline", help="thí nghiệm dòng thời gian W0/W1/S/D (mục 13.2)")
     pt.add_argument(
         "--seeds", type=int, nargs="+", default=list(range(1, 21)), help="mặc định 20 seed: 1..20"
     )
