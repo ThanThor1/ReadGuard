@@ -26,8 +26,16 @@ import sqlglot
 from contractgate.bench.data import to_float
 from contractgate.bench.experiment import CONTRACTS, EPS, deviation
 from contractgate.core import drift as drift_mod
-from contractgate.core import lineage, rules
-from contractgate.core.model import Contract, DriftLabel, DriftType, Report, Verdict
+from contractgate.core import lineage, resolve, rules
+from contractgate.core.model import (
+    ColumnSpec,
+    Contract,
+    DriftLabel,
+    DriftType,
+    Report,
+    Verdict,
+)
+from contractgate.core.model import Incident as GateIncident
 
 POLICIES = ("P0", "P1", "P2", "P3", "P3a", "P3b")
 # Cach lam co vong doi tam giu (het han sau N lo, muc 11.1). P1 (kieu WAP) giu toi khi sua.
@@ -299,6 +307,23 @@ class TimelineLab:
         self.con.execute("SET search_path = 'main'")
         return out
 
+    def keyed_rows(
+        self, table: str, lot: int, active: list[tuple[Event, int]], keys=None
+    ) -> list[dict]:
+        """Dong cua lo `lot` kem khoa `_key` (bieu thuc khoa cua bang), tai trang thai drift `active`.
+        keys: chi lay cac dong co khoa nay (B8 doc lai dung row_keys cua ho so)."""
+        key = self.ds.fact[table]
+        cases = self._drift_cases(table, active)
+        cols = ", ".join(f"{cases[c]} AS {c}" if c in cases else c for c in self.cols[table])
+        where = f"_lot = {lot}"
+        if keys is not None:
+            if not keys:
+                return []
+            where += f" AND ({key}) IN ({', '.join(map(str, sorted(keys)))})"
+        cur = self.con.execute(f"SELECT ({key}) AS _key, {cols} FROM base_{table} WHERE {where}")
+        names = [d[0] for d in cur.description]
+        return to_float([dict(zip(names, r, strict=True)) for r in cur.fetchall()])
+
     def batch_rows(self, table: str, t: int, active: list[tuple[Event, int]]) -> list[dict]:
         cur = self.con.execute(self._select(table, f"_lot = {t}", active))
         names = [d[0] for d in cur.description]
@@ -412,8 +437,13 @@ def pick_subset(
 @dataclass
 class Incident:
     iid: int
-    resolve: int  # lo duoc go (lo sua cua su kien, hoac lo nguoi duyet Chap nhan bao nham)
+    # P1, P2: lo duoc go (lo sua cua su kien, hoac lo nguoi duyet Tha bao nham). P3, P3a, P3b (SPEC
+    # 3.2): chi ho so bao nham dung lo nay (Tha); ho so cua loi that tu dong khi B8 thay moi dong
+    # nghi loi da sach (Simulator.rows_clean), khong theo lo sua.
+    resolve: int
     true_event: int | None
+    lot: int = -1  # lo tao ho so
+    skey: tuple = ()  # khoa dong nghi loi cua ho so (Simulator.remember_suspects)
 
 
 @dataclass
@@ -458,6 +488,8 @@ class Simulator:
         self._profiles = None
         self._verdicts: dict[tuple, dict[str, Verdict]] = {}
         self._truth_verdict: dict[tuple[str, str], Verdict] = {}
+        self._suspects: dict[tuple, list] = {}  # khoa ho so -> dong nghi loi (B5)
+        self._clean_rows: dict[tuple, bool] = {}  # (lo ho so, su kien phu lo do) -> da sach (B8)
 
     # ---- ket qua bao cao ---------------------------------------------------------------------
     def clean(self, t: int, rep: SimReport) -> list[dict]:
@@ -504,6 +536,68 @@ class Simulator:
                 for r in reports
             }
         return self._verdicts[key]
+
+    # ---- B8 theo tung dong (SPEC 3.2 muc 10) ---------------------------------------------------
+    def _keyed_contract(self, table: str) -> Contract:
+        c = self.lab.ds.contracts[table]
+        return Contract(c.table, {"_key": ColumnSpec("_key", "UBIGINT", "key"), **c.columns})
+
+    @staticmethod
+    def _cover(lot: int, active) -> tuple:
+        """Su kien dang hieu luc phu lo `lot`: chi chung quyet dinh gia tri cac dong cua lo do."""
+        return tuple(sorted((e.eid, e.kind, e.frac) for e, _ in active if e.start <= lot))
+
+    def remember_suspects(self, lot: int, labels: list[DriftLabel], active) -> tuple:
+        """B5: dong nghi loi cua ho so lo `lot` (resolve.suspect_rows), moi nhom nhan mot phan, kem
+        gia tri luc loi. Tra khoa de B8 doc lai; cac cach lam cung lo, cung nhan dung chung."""
+        sig = tuple(sorted((lb.drift_type.value, lb.table, lb.column, lb.k or 0) for lb in labels))
+        skey = (lot, sig, self._cover(lot, active))
+        if skey in self._suspects:
+            return skey
+        groups: dict[tuple, list[DriftLabel]] = {}
+        for lb in labels:
+            if lb.column is None or lb.drift_type is DriftType.STRUCTURAL:
+                groups.setdefault(("structural", None, None), []).append(lb)
+                continue
+            groups.setdefault((lb.table, lb.drift_type, lb.k), []).append(lb)
+        parts = []
+        for (tb, kind, k), labs in groups.items():
+            if tb == "structural":
+                parts.append(None)  # khong tu dong (chi Tha hoac het han)
+                continue
+            rows = self.lab.keyed_rows(tb, lot, active)
+            keys = resolve.suspect_rows(rows, labs, self.profiles()[tb], self._keyed_contract(tb))
+            keep = set(keys)
+            then = [r for r in rows if r["_key"] in keep]
+            params = {"k": k} if k else {}
+            inc = GateIncident(
+                tb, lot, None, [lb.column for lb in labs], kind, params, {}, [], "", row_keys=keys
+            )
+            parts.append((tb, inc, then))
+        self._suspects[skey] = parts
+        return skey
+
+    def rows_clean(self, skey: tuple, active) -> bool:
+        """B8: moi dong nghi loi cua ho so da sach hoac da xoa (resolve.check_rows) o trang thai
+        `active`. Dong cua lo ho so chi doi khi tap su kien phu lo do doi, nen nho theo tap do."""
+        lot = skey[0]
+        sig = (skey, self._cover(lot, active))
+        if sig not in self._clean_rows:
+            ok = True
+            for part in self._suspects[skey]:
+                if part is None:
+                    ok = False
+                    break
+                tb, inc, then = part
+                now = self.lab.keyed_rows(tb, lot, active, set(inc.row_keys))
+                chk = resolve.check_rows(
+                    inc, now, self.profiles()[tb], self._keyed_contract(tb), then
+                )
+                if not chk.ok:
+                    ok = False
+                    break
+            self._clean_rows[sig] = ok
+        return self._clean_rows[sig]
 
     # ---- phan loai vi pham an toan -------------------------------------------------------------
     def truth_labels(self, kind: str) -> list[DriftLabel]:
@@ -667,6 +761,7 @@ class Simulator:
             # ---- moi cach lam: ho so moi (B5, B6) ---------------------------------------------
             lab_pairs = [(lb.table, lb.column) for lb in labels if lb.column]
             if labels:
+                skey = self.remember_suspects(t, labels, active)
                 lab_tables = {lb.table for lb in labels}
                 resolve = cur_event.fix if cur_event is not None else t + cfg.m
                 true_ev = cur_event.eid if cur_event is not None else None
@@ -679,7 +774,7 @@ class Simulator:
                         aff = {r.report_id for r in reports if _refs(r.sql_trino, lab_pairs)}
                     else:
                         aff = {rid for rid, v in verdict.items() if v.affected}
-                    inc = Incident(next_iid, resolve, true_ev)
+                    inc = Incident(next_iid, resolve, true_ev, t, skey)
                     incidents[p].append(inc)
                     st = states[p]
                     for rid in aff:
@@ -771,9 +866,21 @@ class Simulator:
                             )
 
             # ---- B8: go ghim / bo co khi ho so duoc giai quyet ---------------------------------
+            # P3, P3a, P3b theo B8 cua SPEC 3.2: doc lai dung cac dong nghi loi cua ho so o lo t.
             for p in POLICIES:
                 st = states[p]
-                done = {i.iid for i in incidents[p] if i.resolve <= t}
+                if p in HOLD_LIFECYCLE:
+                    done = {
+                        i.iid
+                        for i in incidents[p]
+                        if i.lot < t
+                        and (
+                            (i.true_event is None and i.resolve <= t)
+                            or self.rows_clean(i.skey, active)
+                        )
+                    }
+                else:
+                    done = {i.iid for i in incidents[p] if i.resolve <= t}
                 for rid in list(st.pins):
                     st.pin_incs[rid] -= done
                     if not st.pin_incs[rid]:
