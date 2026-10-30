@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# Can cai truoc: contractgate (../contractgate). cgdemo dung no nhu thu vien chi doc (adapter Iceberg,
+# lineage, model). Khong ghi vao `dependencies` de pip khong di tim ten trung tren PyPI.
+[project]
+name = "contractgate-demo"
+version = "0.3.3"
+description = "Cong cu demo cua ContractGate: ung dung nguon gia lap, doi nguon gia lap, Reset, dap an, trang Dieu khien"
+requires-python = ">=3.11"
+dependencies = [
+    "psycopg[binary]==3.3.6",
+    "trino==0.340.0",
+    "sqlglot==30.23.0",
+    "fastapi==0.143.3",
+    "uvicorn>=0.30",
+    "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "duckdb==1.5.6"]
+# Chi de chup man hinh dashboard (docs/anh/chup_man_hinh.py), dung Chrome co san tren may.
+anh = ["playwright==1.48.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cgdemo = ["web/*.html", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Mac dinh bo qua test can Docker; `pytest -m integration` ghi de.
+addopts = "-m 'not integration'"
+markers = [
+    "integration: can Docker (cd demo && docker compose up -d)",
+    "may_sach: dung stack moi tu ban clone (CG_TEST_MAY_SACH=1, phai docker compose down truoc)",
+]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "BLE"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/cgdemo/app.py" = ["B008"]

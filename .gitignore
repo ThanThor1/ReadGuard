@@ -5,3 +5,5 @@ data/
 .pytest_cache/
 .ruff_cache/
 bench/results/*.tmp
+.env
+build/

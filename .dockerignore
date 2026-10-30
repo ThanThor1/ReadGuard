@@ -1,10 +1,16 @@
+# Context goc repo chi dung cho image demo (demo/Dockerfile): can contractgate/src va demo/src.
 .venv
 .git
-data
-bench/results
-spikes/logs
+**/data
 **/__pycache__
-.pytest_cache
-.ruff_cache
-*.egg-info
-docs/demo/*.png
+**/.pytest_cache
+**/.ruff_cache
+**/*.egg-info
+**/build
+bench
+spikes
+cdc
+contractgate/tests
+demo/tests
+demo/docs
+demo/ha_tang
