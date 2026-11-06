@@ -5,6 +5,7 @@ Dùng chung cho `bench/run.py` (thí nghiệm, kèm chạy báo cáo) và cho te
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -47,6 +48,10 @@ class Simulation:
         self.cfg = cfg
         self.seed = seed
         self.con = con or duckdb.connect()
+        # Chạy song song nhiều tiến trình (run-all): mỗi kết nối chỉ dùng phần luồng của nó.
+        threads = os.environ.get("CG_DUCKDB_THREADS")
+        if threads:
+            self.con.execute(f"SET threads = {int(threads)}")
         t = time.perf_counter()
         self.info = load_initial(self.con, cfg.sf)
         self.gen = StreamGenerator(self.con, cfg, seed, self.info)
