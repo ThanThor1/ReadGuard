@@ -1,3 +1,20 @@
+# ContractGate: cách ly theo từng báo cáo ở tầng đọc (hệ thống thí nghiệm theo SPEC.md)
+
+Đặc tả: [`SPEC.md`](SPEC.md). Quyết định khi đặc tả chưa rõ: [`DECISIONS.md`](DECISIONS.md). Kết quả benchmark:
+[`BAO_CAO_BENCHMARK.md`](BAO_CAO_BENCHMARK.md) (sinh bằng `python -m cg report`).
+
+```bash
+uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e ".[dev]"
+.venv-cg/bin/python -m pytest -q                                     # test (không cần Docker)
+.venv-cg/bin/python -m cg gen --config configs/base_new_value.yaml --seed 0   # chỉ sinh log hai luồng
+```
+
+<!-- CG-README-CMDS -->
+
+---
+
+*Phần dưới là README của phiên bản cũ (folder `contractgate/`, `demo/`, `bench/`, `cdc/`), giữ nguyên.*
+
     git clone <địa-chỉ-repo> contractgate && cd contractgate/demo
     cp .env.example .env
     docker compose up -d

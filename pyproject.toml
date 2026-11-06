@@ -1,0 +1,37 @@
+[project]
+name = "cg"
+version = "0.1.0"
+description = "ContractGate: cách ly theo từng báo cáo ở tầng đọc (thí nghiệm theo SPEC.md)"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.1",
+    "sqlglot>=25",
+    "pandas",
+    "pyarrow",
+    "numpy",
+    "pyyaml",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+trino = ["trino", "pyiceberg[s3fs]"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cg*"]
+
+[tool.pytest.ini_options]
+# Chỉ test của hệ thống mới; các folder cũ (contractgate/, demo/, bench/, cdc/) có pytest riêng.
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["contractgate", "demo", "bench", "cdc", "spikes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

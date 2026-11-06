@@ -1,0 +1,97 @@
+"""Tạo schema v_* (truth, full, revert, drop, hyp_*) cho biến thể (SPEC §6, §10.1).
+
+Mỗi biến thể là một schema chứa view `lineitem` và `orders` có đúng cột như bảng TPC-H gốc. Báo cáo chạy với
+`SET search_path = '<schema>,main'` và SQL không sửa đổi. View tính từ `cur` + `lastclean` (cài đặt tăng dần).
+"""
+
+from __future__ import annotations
+
+import re
+
+from cg import schema as S
+
+VARIANT_SCHEMA = {"truth": "v_truth", "full": "v_full", "revert": "v_revert", "drop": "v_drop"}
+
+
+def hyp_schema(name: str) -> str:
+    return "v_hyp_" + re.sub(r"[^0-9A-Za-z]+", "_", name).strip("_")
+
+
+def schema_of(variant: str) -> str:
+    if variant.startswith("hyp:"):
+        return hyp_schema(variant[4:])
+    return VARIANT_SCHEMA[variant]
+
+
+def _cols(table: str, alias: str = "") -> str:
+    p = f"{alias}." if alias else ""
+    return ", ".join(f"{p}{c}" for c in S.names(table))
+
+
+def _cast(expr: str, column: str) -> str:
+    return f"CAST(({expr}) AS {S.types('lineitem')[column]})"
+
+
+def revert_select() -> str:
+    """V_revert (§6): cột nghi lỗi lấy giá trị sạch gần nhất; không có thì loại cả khóa."""
+    keys = S.KEYS["lineitem"]
+    sel = []
+    for c in S.names("lineitem"):
+        if c in S.MONITORED:
+            sel.append(f"CASE WHEN la.{S.sus_col(c)} THEN lc.{c} ELSE la.{c} END AS {c}")
+        else:
+            sel.append(f"la.{c}")
+    where = " AND ".join(
+        f"NOT (la.{S.sus_col(c)} AND NOT coalesce(lc.{S.has_col(c)}, false))" for c in S.MONITORED
+    )
+    on = " AND ".join(f"la.{k} = lc.{k}" for k in keys)
+    return (
+        f"SELECT {', '.join(sel)} FROM main.dirty_cur_lineitem la "
+        f"LEFT JOIN main.{S.LASTCLEAN} lc ON {on} WHERE {where}"
+    )
+
+
+def drop_select() -> str:
+    where = " AND ".join(f"NOT {S.sus_col(c)}" for c in S.MONITORED)
+    return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem WHERE {where}"
+
+
+def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
+    """V_hyp (§6): dòng có sự kiện mới nhất nghi lỗi ở cột `column` được thay bằng f_h(column)."""
+    sus = S.sus_col(column)
+    if kind == "drop":
+        return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem WHERE NOT {sus}"
+    if kind == "keep" or sql_expr is None:
+        return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem"
+    expr = _cast(sql_expr.replace("{col}", column), column)
+    sel = [f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
+           for c in S.names("lineitem")]
+    return f"SELECT {', '.join(sel)} FROM main.dirty_cur_lineitem"
+
+
+def _create(con, schema: str, lineitem_sql: str, orders_sql: str) -> None:
+    con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+    con.execute(f"CREATE OR REPLACE VIEW {schema}.lineitem AS {lineitem_sql}")
+    con.execute(f"CREATE OR REPLACE VIEW {schema}.orders AS {orders_sql}")
+
+
+def create_static_views(con) -> None:
+    clean_o = f"SELECT {_cols('orders')} FROM main.clean_cur_orders"
+    dirty_o = f"SELECT {_cols('orders')} FROM main.dirty_cur_orders"
+    _create(con, "v_truth", f"SELECT {_cols('lineitem')} FROM main.clean_cur_lineitem", clean_o)
+    _create(con, "v_full", f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem", dirty_o)
+    _create(con, "v_revert", revert_select(), dirty_o)
+    _create(con, "v_drop", drop_select(), dirty_o)
+
+
+def create_hyp_view(con, name: str, column: str, kind: str, sql_expr: str | None) -> str:
+    schema = hyp_schema(name)
+    _create(con, schema, hyp_select(column, kind, sql_expr),
+            f"SELECT {_cols('orders')} FROM main.dirty_cur_orders")
+    return schema
+
+
+def read_variant(con, variant: str, table: str = "lineitem"):
+    """Toàn bộ dòng của một biến thể, sắp theo khóa (dùng cho test)."""
+    keys = ", ".join(S.KEYS[table])
+    return con.execute(f"SELECT * FROM {schema_of(variant)}.{table} ORDER BY {keys}").fetchall()

@@ -1,0 +1,12 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.11 .venv-cg
+      - run: uv pip install --python .venv-cg/bin/python -e ".[dev]"
+      - run: .venv-cg/bin/python -m cg --help
+      - run: .venv-cg/bin/python -m pytest -q

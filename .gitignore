@@ -7,3 +7,7 @@ data/
 bench/results/*.tmp
 .env
 build/
+
+# Hệ thống thí nghiệm mới (SPEC.md)
+.venv-cg/
+runs/

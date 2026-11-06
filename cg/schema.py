@@ -1,0 +1,112 @@
+"""Định nghĩa bảng, khóa chính, cột được giám sát (SPEC §4).
+
+Thứ tự và kiểu cột lấy đúng theo bảng do `dbgen` của DuckDB sinh ra, để mọi khung nhìn có cùng tập cột và thứ
+tự cột với bảng TPC-H gốc (§6.1, §10.1). Lý do lệch §4.2 ghi ở DECISIONS.md.
+"""
+
+from __future__ import annotations
+
+LINEITEM_COLS: list[tuple[str, str]] = [
+    ("l_orderkey", "BIGINT"),
+    ("l_partkey", "BIGINT"),
+    ("l_suppkey", "BIGINT"),
+    ("l_linenumber", "BIGINT"),
+    ("l_quantity", "DECIMAL(15,2)"),
+    ("l_extendedprice", "DECIMAL(15,2)"),
+    ("l_discount", "DECIMAL(15,2)"),
+    ("l_tax", "DECIMAL(15,2)"),
+    ("l_returnflag", "VARCHAR"),
+    ("l_linestatus", "VARCHAR"),
+    ("l_shipdate", "DATE"),
+    ("l_commitdate", "DATE"),
+    ("l_receiptdate", "DATE"),
+    ("l_shipinstruct", "VARCHAR"),
+    ("l_shipmode", "VARCHAR"),
+    ("l_comment", "VARCHAR"),
+]
+
+ORDERS_COLS: list[tuple[str, str]] = [
+    ("o_orderkey", "BIGINT"),
+    ("o_custkey", "BIGINT"),
+    ("o_orderstatus", "VARCHAR"),
+    ("o_totalprice", "DECIMAL(15,2)"),
+    ("o_orderdate", "DATE"),
+    ("o_orderpriority", "VARCHAR"),
+    ("o_clerk", "VARCHAR"),
+    ("o_shippriority", "INTEGER"),
+    ("o_comment", "VARCHAR"),
+]
+
+COLS = {"lineitem": LINEITEM_COLS, "orders": ORDERS_COLS}
+KEYS = {"lineitem": ["l_orderkey", "l_linenumber"], "orders": ["o_orderkey"]}
+LOGGED_TABLES = ["orders", "lineitem"]  # thứ tự đánh _lsn ở lô 0: orders trước, lineitem sau
+STATIC_TABLES = ["part", "partsupp", "supplier", "customer", "nation", "region"]
+
+# Cột được giám sát (đã khóa, §4.1). Thứ tự này là thứ tự cột _sus_* và cột của lastclean.
+MONITORED = ["l_returnflag", "l_extendedprice", "l_discount"]
+MONITORED_TABLE = "lineitem"
+META = [("_batch_id", "INTEGER"), ("_lsn", "BIGINT"), ("_op", "VARCHAR")]
+STREAMS = ["clean", "dirty"]
+
+
+def names(table: str) -> list[str]:
+    return [c for c, _ in COLS[table]]
+
+
+def types(table: str) -> dict[str, str]:
+    return dict(COLS[table])
+
+
+def sus_col(column: str) -> str:
+    return f"_sus_{column}"
+
+
+def has_col(column: str) -> str:
+    return f"_has_{column}"
+
+
+def log_table(stream: str, table: str) -> str:
+    return f"{stream}_{table}_log"
+
+
+def cur_table(stream: str, table: str) -> str:
+    return f"{stream}_cur_{table}"
+
+
+LASTCLEAN = "dirty_lastclean_lineitem"
+
+
+def ddl(name: str, cols: list[tuple[str, str]]) -> str:
+    body = ", ".join(f"{c} {t}" for c, t in cols)
+    return f"CREATE TABLE {name} ({body})"
+
+
+def log_cols(table: str) -> list[tuple[str, str]]:
+    return COLS[table] + META
+
+
+def cur_cols(stream: str, table: str) -> list[tuple[str, str]]:
+    extra = (
+        [(sus_col(c), "BOOLEAN") for c in MONITORED]
+        if stream == "dirty" and table == MONITORED_TABLE
+        else []
+    )
+    return COLS[table] + extra
+
+
+def lastclean_cols() -> list[tuple[str, str]]:
+    t = types("lineitem")
+    return (
+        [(k, t[k]) for k in KEYS["lineitem"]]
+        + [(c, t[c]) for c in MONITORED]
+        + [(has_col(c), "BOOLEAN") for c in MONITORED]
+    )
+
+
+def sqlglot_schema(con) -> dict[str, dict[str, str]]:
+    """Schema cho sqlglot.optimizer.qualify: mọi bảng mà báo cáo có thể đọc (§8.1)."""
+    out: dict[str, dict[str, str]] = {t: dict(COLS[t]) for t in LOGGED_TABLES}
+    for t in STATIC_TABLES:
+        rows = con.execute(f"DESCRIBE main.{t}").fetchall()
+        out[t] = {r[0]: r[1] for r in rows}
+    return out
