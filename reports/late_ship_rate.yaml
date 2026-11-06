@@ -1,0 +1,9 @@
+id: late_ship_rate
+dashboard: ops
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT AVG(CASE WHEN l_receiptdate > l_commitdate THEN 1.0 ELSE 0 END) AS v FROM lineitem

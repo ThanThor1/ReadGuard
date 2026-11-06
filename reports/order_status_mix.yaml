@@ -1,0 +1,10 @@
+id: order_status_mix
+dashboard: ops
+kind: grouped
+keys:
+- o_orderstatus
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT o_orderstatus, COUNT(*) AS n FROM orders GROUP BY o_orderstatus ORDER BY o_orderstatus

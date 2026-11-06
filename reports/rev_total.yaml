@@ -1,0 +1,9 @@
+id: rev_total
+dashboard: sales
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT SUM(l_extendedprice * (1 - l_discount)) AS v FROM lineitem WHERE l_returnflag <> 'R'

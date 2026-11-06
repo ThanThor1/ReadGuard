@@ -1,0 +1,9 @@
+id: orders_total
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT SUM(o_totalprice) AS v FROM orders
