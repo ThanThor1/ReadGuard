@@ -633,6 +633,15 @@ def sec_limits() -> str:
         "Dòng bẩn nằm lại trong trạng thái sau cửa sổ drift (§5.4), nên với new_value và unit sự cố "
         "thường mở tới hết 100 lô; khi đó cổng chuyển sang `warn` sau N_MAX_HOLD = 48 lô và hiện số "
         "chưa kiểm chứng, còn circuit breaker giữ mãi. Điều này ảnh hưởng mạnh tới err_mean trên cửa sổ dài.",
+        "Ngưỡng hạ `certainty` của oracle là p hoặc r < 0.9 (§7.2). Ở đúng mức r = 0.9, sự cố vẫn "
+        "`exact`/`high` nên cổng chọn `clean`, nhưng khoảng 10% dòng lỗi không được đánh dấu vẫn nằm trong "
+        "khung nhìn sạch: báo cáo nhóm theo cột lỗi có cả nhóm lạ, sai số có thể lên tới 1 mà vẫn mang nhãn "
+        "đã làm sạch. Vì vậy ở mục 6, err_mean của cổng tại r = 0.9 có thể cao hơn tại r = 0.7 "
+        "(khi đó cổng hạ xuống `pin`). Chế độ `clean` chỉ đúng khi bộ phát hiện đánh dấu đủ dòng lỗi.",
+        "Với batch_fn > 0, một lô bị bỏ sót đưa báo cáo về `full` (không nhãn), nên chuỗi lô giữ liên tục "
+        "bị cắt và mốc N_MAX_HOLD tính lại từ đầu; cổng vì thế ít sang `warn` hơn và err_mean có thể thấp "
+        "hơn khi không bỏ sót. Circuit breaker thì ngược lại: ở lô bỏ sót nó làm mới ra số sai rồi giữ "
+        "luôn số đó. So sánh ở mục 6.5 chịu ảnh hưởng của cả hai cơ chế này.",
         "Circuit breaker được dựng lại từ log theo đúng cơ chế (giữ kết quả lần làm mới trước), không chạy "
         "sản phẩm thương mại nào.",
         "Phép thử thay giả thuyết chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) "
