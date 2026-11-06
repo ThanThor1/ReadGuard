@@ -11,3 +11,4 @@ build/
 # Hệ thống thí nghiệm mới (SPEC.md)
 .venv-cg/
 runs/
+runs_sf001/

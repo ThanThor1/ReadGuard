@@ -9,7 +9,19 @@ uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e
 .venv-cg/bin/python -m cg gen --config configs/base_new_value.yaml --seed 0   # chỉ sinh log hai luồng
 ```
 
-<!-- CG-README-CMDS -->
+```bash
+.venv-cg/bin/python -m cg gen-configs                                 # 32 cấu hình vào configs/
+.venv-cg/bin/python -m cg run --config configs/base_new_value.yaml --seed 0   # 1 cấu hình × 1 seed → runs/
+.venv-cg/bin/python -m cg run-all --configs configs --jobs 4          # mọi cấu hình × 20 seed, rồi replay + metrics
+.venv-cg/bin/python -m cg replay --config-id base_new_value           # dựng lại 7 chiến lược → metrics.csv
+.venv-cg/bin/python -m cg metrics --config-id base_new_value          # trung bình + KTC 95% → metrics_summary.csv
+.venv-cg/bin/python -m cg plot                                        # runs/figures/*.png, *.pdf
+.venv-cg/bin/python -m cg report                                      # BAO_CAO_BENCHMARK.md (mẫu cố định)
+```
+
+Một lần chạy SF 0.1 × 100 lô mất khoảng 75 giây (một mình) hoặc 113 giây (4 tiến trình song song); toàn bộ 640 lần
+chạy với `--jobs 4` mất khoảng 5 giờ. Giới hạn: mỗi sự cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều
+sự cố (§17).
 
 ---
 
