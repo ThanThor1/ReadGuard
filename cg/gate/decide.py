@@ -86,26 +86,49 @@ def decide_core(
         label = f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả nằm trong [{lo}, {hi}]"
         return Decision(rep.id, B, "pass", B, max_dev, rmin, rmax, label, ids)
     if rep.owner_mode == "warn" or (held_since is not None and B - held_since >= N_MAX_HOLD):
-        return Decision(rep.id, B, "warn", B, max_dev, None, None,
-                        f"Cảnh báo: {cols} có giá trị nghi lỗi", ids)
-    if all(i.certainty in ("exact", "high") and not stats.get(i.incident_id, (False, 0))[0]
-           for i in hit):
+        return Decision(
+            rep.id, B, "warn", B, max_dev, None, None, f"Cảnh báo: {cols} có giá trị nghi lỗi", ids
+        )
+    if all(
+        i.certainty in ("exact", "high") and not stats.get(i.incident_id, (False, 0))[0]
+        for i in hit
+    ):
         n = sum(stats.get(i.incident_id, (False, 0))[1] for i in hit)
-        return Decision(rep.id, B, "clean", B, max_dev, rmin, rmax,
-                        f"Đã hoàn tác {n} dòng nghi lỗi ở {cols} về giá trị trước đó", ids)
+        return Decision(
+            rep.id,
+            B,
+            "clean",
+            B,
+            max_dev,
+            rmin,
+            rmax,
+            f"Đã hoàn tác {n} dòng nghi lỗi ở {cols} về giá trị trước đó",
+            ids,
+        )
     rb = min(i.start_batch for i in hit) - 1
-    return Decision(rep.id, B, "pin", rb, max_dev, None, None,
-                    f"Đang hiển thị số liệu đến lô {rb}", ids)
+    return Decision(
+        rep.id, B, "pin", rb, max_dev, None, None, f"Đang hiển thị số liệu đến lô {rb}", ids
+    )
 
 
-def decide(rep, B, incidents, results: dict[str, pd.DataFrame], held_since: int | None,
-           tau: float, hyp_filter: Callable[[Hypothesis], bool] = lambda h: True,
-           schema: dict | None = None, stats: dict | None = None) -> Decision:
+def decide(
+    rep,
+    B,
+    incidents,
+    results: dict[str, pd.DataFrame],
+    held_since: int | None,
+    tau: float,
+    hyp_filter: Callable[[Hypothesis], bool] = lambda h: True,
+    schema: dict | None = None,
+    stats: dict | None = None,
+) -> Decision:
     """Theo đặc tả §8.4. `results` có các khóa 'full', 'revert', 'drop' và 'hyp:<name>'. `schema` là schema
     sqlglot cho lineage (mặc định suy ra từ cột của các DataFrame không đủ, nên phải truyền)."""
     keys = tuple(rep.keys)
     rows = {k: dv.df_rows(v, keys) for k, v in results.items()}
-    return decide_core(rep, B, incidents, rows.get, held_since, tau, schema or {}, hyp_filter, stats)
+    return decide_core(
+        rep, B, incidents, rows.get, held_since, tau, schema or {}, hyp_filter, stats
+    )
 
 
 def envelope_json(d: Decision):

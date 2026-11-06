@@ -22,8 +22,9 @@ def fmt_num(x: float) -> str:
 def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list[Hypothesis]:
     if inc.drift_type == "new_value":
         out = [
-            Hypothesis(f"as:{v}", "replace", f"'{v}'",
-                       true_value is not None and str(v) == str(true_value))
+            Hypothesis(
+                f"as:{v}", "replace", f"'{v}'", true_value is not None and str(v) == str(true_value)
+            )
             for v in inc.params.get("known_values", [])
         ]
         return out + [Hypothesis("drop", "drop", None, False)]

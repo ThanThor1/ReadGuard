@@ -10,8 +10,12 @@ import pyarrow as pa
 from cg import schema as S
 
 _SUS_SCHEMA = pa.schema(
-    [("table_name", pa.string()), ("_lsn", pa.int64()), ("column_name", pa.string()),
-     ("incident_id", pa.string())]
+    [
+        ("table_name", pa.string()),
+        ("_lsn", pa.int64()),
+        ("column_name", pa.string()),
+        ("incident_id", pa.string()),
+    ]
 )
 
 
@@ -23,8 +27,9 @@ def _match(a: str, b: str, keys: list[str]) -> str:
     return " AND ".join(f"{a}.{k} = {b}.{k}" for k in keys)
 
 
-def apply_batch(con, stream: str, batch: int, events: dict[str, pa.Table],
-                suspects: pa.Table | None = None) -> None:
+def apply_batch(
+    con, stream: str, batch: int, events: dict[str, pa.Table], suspects: pa.Table | None = None
+) -> None:
     """Áp sự kiện của lô `batch` lên `{stream}_cur_*` (và `dirty_lastclean_lineitem` với luồng bẩn).
 
     `events[table]` là sự kiện của lô (cột bảng + _batch_id, _lsn, _op). `suspects` (chỉ luồng bẩn) có cột
@@ -52,11 +57,10 @@ def _apply_table(con, stream: str, table: str) -> None:
     cols = S.names(table)
     with_sus = stream == "dirty" and table == S.MONITORED_TABLE
     if with_sus:
-        flags = ", ".join(
-            f"bool_or(column_name = '{c}') AS {S.sus_col(c)}" for c in S.MONITORED
+        flags = ", ".join(f"bool_or(column_name = '{c}') AS {S.sus_col(c)}" for c in S.MONITORED)
+        sus_sel = ", ".join(
+            f"coalesce(s.{S.sus_col(c)}, false) AS {S.sus_col(c)}" for c in S.MONITORED
         )
-        sus_sel = ", ".join(f"coalesce(s.{S.sus_col(c)}, false) AS {S.sus_col(c)}"
-                            for c in S.MONITORED)
         con.execute(
             f"CREATE OR REPLACE TEMP TABLE _ev AS SELECT e.*, {sus_sel} FROM _ev_in e "
             f"LEFT JOIN (SELECT _lsn, {flags} FROM _sus WHERE table_name = '{table}' "

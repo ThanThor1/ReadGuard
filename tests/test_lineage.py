@@ -15,8 +15,11 @@ CASES = [
     ("SELECT COUNT(*) FROM lineitem", False),
     ("SELECT SUM(l_quantity) FROM lineitem WHERE l_returnflag='R'", True),
     ("SELECT * FROM lineitem", True),
-    ("SELECT o.o_orderpriority, SUM(li.l_extendedprice) FROM orders o JOIN lineitem li "
-     "ON o.o_orderkey=li.l_orderkey GROUP BY 1", False),
+    (
+        "SELECT o.o_orderpriority, SUM(li.l_extendedprice) FROM orders o JOIN lineitem li "
+        "ON o.o_orderkey=li.l_orderkey GROUP BY 1",
+        False,
+    ),
     ("WITH t AS (SELECT l_returnflag AS f FROM lineitem) SELECT COUNT(*) FROM t WHERE f='A'", True),
     ("SELECT AVG(CASE WHEN l_returnflag='R' THEN 1.0 ELSE 0 END) FROM lineitem", True),
 ]
@@ -33,7 +36,8 @@ def test_count_star_rong():
 
 def test_select_star_moi_cot():
     assert columns_read("SELECT * FROM lineitem", SCHEMA) == {
-        ("lineitem", c) for c in S.names("lineitem")}
+        ("lineitem", c) for c in S.names("lineitem")
+    }
 
 
 def test_join_co_extendedprice():

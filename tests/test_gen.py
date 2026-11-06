@@ -8,8 +8,14 @@ from cg import schema as S
 from cg.config import Config, DriftSpec
 from cg.gen.streams import generate_logs
 
-NV = DriftSpec(type="new_value", column="l_returnflag", start_batch=4, duration=3, rate=0.5,
-               params={"new_value": "X", "true_value": "R"})
+NV = DriftSpec(
+    type="new_value",
+    column="l_returnflag",
+    start_batch=4,
+    duration=3,
+    rate=0.5,
+    params={"new_value": "X", "true_value": "R"},
+)
 
 
 def _cfg(drift: DriftSpec, update_frac: float = 0.3) -> Config:
@@ -93,10 +99,13 @@ def test_lsn_duy_nhat_tang_nghiem_ngat_va_c_dau_tien(nv_con):
             assert bad == 0 and orphan == 0
     # Hai luồng dùng cùng một chuỗi _lsn.
     for t in S.LOGGED_TABLES:
-        assert nv_con.execute(
-            f"SELECT COUNT(*) FROM (SELECT _lsn, _op, _batch_id FROM {S.log_table('clean', t)} "
-            f"EXCEPT SELECT _lsn, _op, _batch_id FROM {S.log_table('dirty', t)})"
-        ).fetchone()[0] == 0
+        assert (
+            nv_con.execute(
+                f"SELECT COUNT(*) FROM (SELECT _lsn, _op, _batch_id FROM {S.log_table('clean', t)} "
+                f"EXCEPT SELECT _lsn, _op, _batch_id FROM {S.log_table('dirty', t)})"
+            ).fetchone()[0]
+            == 0
+        )
 
 
 def test_ap_toan_bo_log_sach_so_don_bang_n0(nv_con):

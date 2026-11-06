@@ -64,8 +64,10 @@ def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
     if kind == "keep" or sql_expr is None:
         return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem"
     expr = _cast(sql_expr.replace("{col}", column), column)
-    sel = [f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
-           for c in S.names("lineitem")]
+    sel = [
+        f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
+        for c in S.names("lineitem")
+    ]
     return f"SELECT {', '.join(sel)} FROM main.dirty_cur_lineitem"
 
 
@@ -86,8 +88,12 @@ def create_static_views(con) -> None:
 
 def create_hyp_view(con, name: str, column: str, kind: str, sql_expr: str | None) -> str:
     schema = hyp_schema(name)
-    _create(con, schema, hyp_select(column, kind, sql_expr),
-            f"SELECT {_cols('orders')} FROM main.dirty_cur_orders")
+    _create(
+        con,
+        schema,
+        hyp_select(column, kind, sql_expr),
+        f"SELECT {_cols('orders')} FROM main.dirty_cur_orders",
+    )
     return schema
 
 

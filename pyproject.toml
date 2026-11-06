@@ -35,3 +35,5 @@ extend-exclude = ["contractgate", "demo", "bench", "cdc", "spikes"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+# Độ rộng mã do `ruff format` lo; dòng dài còn lại là chuỗi và comment tiếng Việt.
+ignore = ["E501"]

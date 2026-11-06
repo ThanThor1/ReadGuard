@@ -59,12 +59,15 @@ def test_pass_khop_dap_an(which, request):
 @pytest.mark.parametrize("which", ["nv", "unit"])
 def test_gate_giu_oan_khong_hon_cb_branch(which, request):
     m, _, _ = request.getfixturevalue(which)
-    assert m.loc["unnecessary_holds_all", "gate_revert"] <= m.loc["unnecessary_holds_all", "cb_branch"]
+    assert (
+        m.loc["unnecessary_holds_all", "gate_revert"] <= m.loc["unnecessary_holds_all", "cb_branch"]
+    )
 
 
 def test_line_count_orders_total_khong_bi_giu_khi_new_value(nv):
     _, trace, _ = nv
-    t = trace[trace.strategy.isin(["cb_branch", "gate_revert"])
-              & trace.report_id.isin(["line_count", "orders_total"])]
+    t = trace[
+        trace.strategy.isin(["cb_branch", "gate_revert"])
+        & trace.report_id.isin(["line_count", "orders_total"])
+    ]
     assert set(t["mode"]) == {"full"}
-

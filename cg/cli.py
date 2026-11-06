@@ -99,10 +99,14 @@ def _serve_trino(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="python -m cg", description="ContractGate: thí nghiệm theo SPEC.md")
+    p = argparse.ArgumentParser(
+        prog="python -m cg", description="ContractGate: thí nghiệm theo SPEC.md"
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    g = sub.add_parser("gen", help="Sinh log hai luồng (lô 0 + các lô thay đổi), không chạy bộ phát hiện")
+    g = sub.add_parser(
+        "gen", help="Sinh log hai luồng (lô 0 + các lô thay đổi), không chạy bộ phát hiện"
+    )
     g.add_argument("--config", required=True)
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--out")
@@ -130,7 +134,9 @@ def build_parser() -> argparse.ArgumentParser:
     gc.add_argument("--out", default="configs")
     gc.set_defaults(fn=_gen_configs)
 
-    rp = sub.add_parser("replay", help="Dựng lại số hiển thị theo từng chiến lược → metrics.csv (§11)")
+    rp = sub.add_parser(
+        "replay", help="Dựng lại số hiển thị theo từng chiến lược → metrics.csv (§11)"
+    )
     rp.add_argument("--config-id", required=True)
     rp.add_argument("--runs", default="runs")
     rp.add_argument("--jobs", type=int, default=1)

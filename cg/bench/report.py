@@ -93,6 +93,31 @@ class Data:
         p = self.runs / cid / "metrics.csv"
         return pd.read_csv(p) if p.exists() else None
 
+    def run_cfg(self):
+        """Cấu hình thật của lần chạy (config.yaml đầu tiên tìm thấy), để nhãn SF / số lô đúng thực tế."""
+        from cg.config import load_config
+
+        for p in sorted(self.runs.glob("*/seed=*/config.yaml")):
+            return load_config(p)
+        return base_new_value()
+
+    def parallel(self) -> str:
+        p = self.runs / "run_all.log"
+        if p.exists():
+            first = p.read_text(encoding="utf-8").splitlines()[:1]
+            if first and "tiến trình" in first[0]:
+                return first[0].split(",", 1)[1].strip()
+        return "—"
+
+    def traces(self, cid: str) -> pd.DataFrame | None:
+        frames = []
+        d = self.runs / cid
+        for p in sorted(d.glob("seed=*/trace.parquet")) if d.exists() else []:
+            t = pd.read_parquet(p)
+            t["seed"] = int(p.parent.name.split("=")[1])
+            frames.append(t)
+        return pd.concat(frames, ignore_index=True) if frames else None
+
     def seeds_done(self, cid: str) -> int:
         d = self.runs / cid
         return sum(1 for p in d.glob("seed=*") if (p / "metrics.parquet").exists()) if d.exists() else 0
@@ -164,15 +189,19 @@ def sec_info(d: Data, ids: list[str]) -> str:
         ["Cấu hình đã chạy đủ seed / dự kiến", f"{done_cfg} / {len(ids)}"],
         ["Lần chạy (cấu hình × seed) đã xong / dự kiến", f"{done_runs} / {len(ids) * n_seeds}"],
         ["Tổng thời gian chạy, cộng mọi lần chạy (giây)", total],
-        ["Một lần chạy SF 0.1 × 100 lô: trung bình / lớn nhất (giây)", avg],
+        [f"Một lần chạy SF {d.run_cfg().sf:g} × {d.run_cfg().n_batches} lô: trung bình / lớn nhất (giây)",
+         avg],
+        ["Chạy song song", d.parallel()],
         ["Lệnh tái lập", "`python -m cg gen-configs && python -m cg run-all --configs configs "
                          "--jobs 4 && python -m cg plot && python -m cg report`"],
     ]
     return "## 0. Thông tin lần đo\n\n" + _table(["Mục", "Giá trị"], rows)
 
 
-def sec_setup() -> str:
+def sec_setup(d: Data) -> str:
     nv, un = base_new_value(), base_unit()
+    real = d.run_cfg()
+    nv.sf, nv.n_batches = real.sf, real.n_batches
     rows = [
         ["Dữ liệu", f"TPC-H SF {nv.sf} (DuckDB `dbgen`), {nv.n_batches} lô thay đổi sau lô 0; mỗi lô "
                     f"xóa và chèn {nv.stream.rf_frac:g}·N0 đơn, cập nhật theo `update_frac` = "
@@ -235,6 +264,106 @@ def sec_main(d: Data) -> str:
     return "\n\n".join(parts)
 
 
+MODES = ["full", "pass", "clean", "pin", "hold", "warn"]
+MODE_STRATS = ["cb_branch", "pin_only", "gate_drop", "gate_revert"]
+
+
+def _window(runs: Path, cid: str, seed: int, start: int, n: int, dur: int) -> tuple[int, int]:
+    p = Path(runs) / cid / f"seed={seed}" / "incidents.parquet"
+    if not p.exists():
+        return start, n
+    inc = pd.read_parquet(p)
+    opened = inc[inc.end_batch.isna()].batch
+    last = int(opened.max()) if len(opened) else start + dur - 1
+    return start, min(n, max(last, start) + 5)
+
+
+def _affected_pairs(d: Data, cid: str) -> pd.DataFrame | None:
+    """Vết tham số mặc định, chỉ các cặp trong cửa sổ của các báo cáo bị ảnh hưởng thật ít nhất một lần
+    (bị ảnh hưởng thật ở tau = 0 ⇔ chiến lược `nothing` hiển thị lệch đáp án)."""
+    tr = d.traces(cid)
+    if tr is None:
+        return None
+    cfg = d.run_cfg()
+    from cg.config import load_config
+
+    p = next(iter(sorted((d.runs / cid).glob("seed=*/config.yaml"))), None)
+    if p is not None:
+        cfg = load_config(p)
+    parts = []
+    for seed, g in tr.groupby("seed"):
+        w0, w1 = _window(d.runs, cid, int(seed), cfg.drift.start_batch, cfg.n_batches,
+                         cfg.drift.duration)
+        g = g[(g.batch >= w0) & (g.batch <= w1)]
+        nothing = g[g.strategy == "nothing"]
+        aff = set(nothing[nothing.err > 1e-9].report_id)
+        parts.append(g[g.report_id.isin(aff)].assign(w0=w0))
+    return pd.concat(parts, ignore_index=True) if parts else None
+
+
+def _mean_ci(vals: list[float]) -> tuple[float, float]:
+    from cg.bench.metrics import t975
+
+    v = [x for x in vals if x == x]
+    if not v:
+        return math.nan, math.nan
+    m = sum(v) / len(v)
+    if len(v) < 2:
+        return m, math.nan
+    sd = (sum((x - m) ** 2 for x in v) / (len(v) - 1)) ** 0.5
+    return m, t975(len(v) - 1) * sd / math.sqrt(len(v))
+
+
+def split_hold(d: Data, cid: str, strat: str) -> tuple[tuple, tuple]:
+    """err_mean trước mốc hạn giữ (lô start … start+47) và từ mốc trở đi, trung bình ± KTC qua seed."""
+    from cg.gate.decide import N_MAX_HOLD
+
+    a = _affected_pairs(d, cid)
+    if a is None:
+        return (math.nan, math.nan), (math.nan, math.nan)
+    a = a[a.strategy == strat]
+    before, after = [], []
+    for _, g in a.groupby("seed"):
+        cut = g.w0.iloc[0] + N_MAX_HOLD
+        b, f = g[g.batch < cut].err, g[g.batch >= cut].err
+        before.append(float(b.mean()) if len(b) else math.nan)
+        after.append(float(f.mean()) if len(f) else math.nan)
+    return _mean_ci(before), _mean_ci(after)
+
+
+def sec_modes(d: Data) -> str:
+    parts = ["## 2b. Sai số theo chế độ hiển thị và theo mốc hạn giữ (vết từng lô, tham số mặc định)",
+             "Chỉ tính các cặp (báo cáo, lô) trong cửa sổ đánh giá của các báo cáo bị ảnh hưởng thật ít nhất "
+             "một lần (cùng tập với err_mean). Ô dạng `số cặp trung bình mỗi seed · err trung bình`."]
+    for i, (cid, name) in enumerate(DRIFTS, 1):
+        a = _affected_pairs(d, cid)
+        rows = []
+        for s in MODE_STRATS:
+            cells = []
+            for m in MODES:
+                if a is None:
+                    cells.append("—")
+                    continue
+                g = a[(a.strategy == s) & (a["mode"] == m)]
+                if g.empty:
+                    cells.append("—")
+                    continue
+                n = len(g) / a.seed.nunique()
+                cells.append(f"{n:.1f} · {g.err.mean():.4f}")
+            rows.append([STRAT_VI[s]] + cells)
+        parts.append(f"### 2b.{i} Theo chế độ · {name}\n\n" + _table(["Chiến lược"] + MODES, rows))
+    rows = []
+    for cid, name in DRIFTS:
+        for s in MODE_STRATS:
+            (b, bc), (f, fc) = split_hold(d, cid, s)
+            rows.append([name.split(" ")[0], STRAT_VI[s], fmt(b, bc, "err_mean"), fmt(f, fc, "err_mean")])
+    parts.append("### 2b.4 Trước và sau mốc hạn giữ N_MAX_HOLD = 48 lô (tính từ start_batch)\n\n"
+                 "Cổng chuyển báo cáo đang giữ sang `warn` (số mới, có cờ) khi giữ quá 48 lô; circuit "
+                 "breaker và pin_only không có hạn giữ.\n\n"
+                 + _table(["Drift", "Chiến lược", "err_mean trước mốc", "err_mean từ mốc"], rows))
+    return "\n\n".join(parts)
+
+
 def sec_quick(d: Data) -> str:
     """Đọc nhanh: câu theo mẫu, chỉ điền số và chiều so sánh (không diễn giải)."""
     lines = ["## 3. Đọc nhanh (câu theo mẫu, số lấy từ mục 2)"]
@@ -259,6 +388,13 @@ def sec_quick(d: Data) -> str:
             f"{fmt(g['wrong_releases'], math.nan, 'wrong_releases')}; wrong_unlabeled "
             f"{fmt(g['wrong_unlabeled'], math.nan, 'wrong_unlabeled')}; pin_fallback_rate "
             f"{fmt(g['pin_fallback_rate'], math.nan, 'pin_fallback_rate')}."
+        )
+        (gb, _), (ga, _) = split_hold(d, cid, "gate_revert")
+        (cb, _), (ca, _) = split_hold(d, cid, "cb_branch")
+        lines.append(
+            f"  - Trước mốc hạn giữ 48 lô: err_mean gate_revert {fmt(gb, math.nan, 'err_mean')} so với "
+            f"cb_branch {fmt(cb, math.nan, 'err_mean')} ({cmp(gb, cb)}); từ mốc trở đi: "
+            f"{fmt(ga, math.nan, 'err_mean')} so với {fmt(ca, math.nan, 'err_mean')} ({cmp(ga, ca)})."
         )
     return "\n".join(lines)
 
@@ -385,11 +521,11 @@ def sec_cost(d: Data) -> str:
                     + [d.cell(cid, f"cost_ms_per_batch_{p}", "_run") for p in phases]
                     + [d.cell(cid, "cost_ms_per_batch", "_run"), d.cell(cid, "run_seconds", "_run"),
                        d.cell(cid, "storage_ratio", "_run"), d.cell(cid, "storage_ratio_rows", "_run")])
-    return ("## 7. Chi phí và lưu trữ (SF 0.1, DuckDB, chạy song song 4 tiến trình)\n\n"
+    return (f"## 7. Chi phí và lưu trữ (SF {d.run_cfg().sf:g}, DuckDB)\n\n"
             + _table(["Drift"] + [f"ms/lô {p}" for p in phases]
                      + ["ms/lô tổng", "giây/lần chạy", "storage_ratio (byte)", "storage_ratio (dòng)"],
                      rows)
-            + "\n\nThời gian đo khi 4 lần chạy song song trên cùng máy, mỗi tiến trình 3 luồng DuckDB; "
+            + f"\n\nThời gian đo khi nhiều lần chạy song song trên cùng máy ({d.parallel()}); "
               "không phải số đo khi chạy một mình.")
 
 
@@ -515,7 +651,7 @@ def write_report(runs: Path, out: Path) -> Path:
             "luôn có mặt theo cùng thứ tự qua mọi lần đo; ô chưa có dữ liệu ghi `—`. Số dạng "
             "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: "
             "`SPEC.md`; quyết định: `DECISIONS.md`.")
-    body = [head, sec_info(d, ids), sec_setup(), sec_main(d), sec_quick(d), sec_ch1(d), sec_ch2(d),
+    body = [head, sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d), sec_quick(d), sec_ch1(d), sec_ch2(d),
             sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d), sec_figures(runs, out),
             sec_limits()]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")

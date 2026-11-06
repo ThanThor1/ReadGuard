@@ -8,26 +8,39 @@ from cg.bench.sim import Simulation
 from cg.config import Config, DetectorCfg, DriftSpec
 from cg.detect.base import BaseDetector
 
-NV = DriftSpec(type="new_value", column="l_returnflag", start_batch=3, duration=5, rate=0.5,
-               params={"new_value": "X", "true_value": "R"})
+NV = DriftSpec(
+    type="new_value",
+    column="l_returnflag",
+    start_batch=3,
+    duration=5,
+    rate=0.5,
+    params={"new_value": "X", "true_value": "R"},
+)
 
 
 def _unit(factor: float) -> DriftSpec:
-    return DriftSpec(type="unit", column="l_extendedprice", start_batch=3, duration=5, rate=1.0,
-                     params={"factor": factor})
+    return DriftSpec(
+        type="unit",
+        column="l_extendedprice",
+        start_batch=3,
+        duration=5,
+        rate=1.0,
+        params={"factor": factor},
+    )
 
 
 def _run(drift: DriftSpec, kind: str = "oracle", n: int = 12, seed: int = 2, **det):
-    cfg = Config(id="t", sf=0.01, n_batches=n, drift=drift,
-                 detector=DetectorCfg(kind=kind, **det))
+    cfg = Config(id="t", sf=0.01, n_batches=n, drift=drift, detector=DetectorCfg(kind=kind, **det))
     sim = Simulation(cfg, seed)
     states = [sim.step(b) for b in range(n + 1)]
     return sim, states
 
 
 def _marking(con, column: str) -> tuple[int, int, int]:
-    q = (f"SELECT _lsn FROM suspect_events WHERE column_name = '{column}'",
-         f"SELECT _lsn FROM truth_events WHERE column_name = '{column}'")
+    q = (
+        f"SELECT _lsn FROM suspect_events WHERE column_name = '{column}'",
+        f"SELECT _lsn FROM truth_events WHERE column_name = '{column}'",
+    )
     tp = con.execute(f"SELECT COUNT(*) FROM (({q[0]}) INTERSECT ({q[1]}))").fetchone()[0]
     fp = con.execute(f"SELECT COUNT(*) FROM (({q[0]}) EXCEPT ({q[1]}))").fetchone()[0]
     fn = con.execute(f"SELECT COUNT(*) FROM (({q[1]}) EXCEPT ({q[0]}))").fetchone()[0]
@@ -37,8 +50,12 @@ def _marking(con, column: str) -> tuple[int, int, int]:
 def test_oracle_hoan_hao_suspect_bang_truth():
     sim, _ = _run(NV)
     con = sim.con
-    a = con.execute("SELECT table_name, _lsn, column_name FROM suspect_events ORDER BY 2, 3").fetchall()
-    b = con.execute("SELECT table_name, _lsn, column_name FROM truth_events ORDER BY 2, 3").fetchall()
+    a = con.execute(
+        "SELECT table_name, _lsn, column_name FROM suspect_events ORDER BY 2, 3"
+    ).fetchall()
+    b = con.execute(
+        "SELECT table_name, _lsn, column_name FROM truth_events ORDER BY 2, 3"
+    ).fetchall()
     assert a == b and len(a) > 0
 
 
@@ -79,8 +96,10 @@ class _Fake(BaseDetector):
 def test_dong_su_co_dung_lo_theo_dinh_nghia():
     con = duckdb.connect()
     con.execute(S.ddl("dirty_cur_lineitem", S.cur_cols("dirty", "lineitem")))
-    con.execute("INSERT INTO dirty_cur_lineitem (l_orderkey, l_linenumber, _sus_l_returnflag, "
-                "_sus_l_extendedprice, _sus_l_discount) VALUES (1, 1, true, false, false)")
+    con.execute(
+        "INSERT INTO dirty_cur_lineitem (l_orderkey, l_linenumber, _sus_l_returnflag, "
+        "_sus_l_extendedprice, _sus_l_discount) VALUES (1, 1, true, false, false)"
+    )
     d = _Fake()
     d._open(5, "l_returnflag", "new_value", "exact", {})
     # Lô 5: có sự kiện nghi lỗi → không đóng dù sao đi nữa.
@@ -108,4 +127,8 @@ def test_suspect_dataframe_schema():
     d = _Fake()
     df = d._suspects([])
     assert isinstance(df, pd.DataFrame) and list(df.columns) == [
-        "table_name", "_lsn", "column_name", "incident_id"]
+        "table_name",
+        "_lsn",
+        "column_name",
+        "incident_id",
+    ]

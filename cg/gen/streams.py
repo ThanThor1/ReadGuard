@@ -39,7 +39,9 @@ def to_arrow(rows: list[dict], cols: list[tuple[str, str]]) -> pa.Table:
 @dataclass
 class BatchEvents:
     batch: int
-    events: dict[str, dict[str, pa.Table]]  # stream -> table -> sự kiện (cột bảng + _batch_id, _lsn, _op)
+    events: dict[
+        str, dict[str, pa.Table]
+    ]  # stream -> table -> sự kiện (cột bảng + _batch_id, _lsn, _op)
     truth: pa.Table  # table_name, _lsn, column_name
 
 
@@ -84,20 +86,34 @@ class StreamGenerator:
             li = {}
             if dels:
                 li.update(
-                    self._rows(stream, "lineitem", "t.l_orderkey = k.k",
-                               pa.table({"k": pa.array(dels, pa.int64())}))
+                    self._rows(
+                        stream,
+                        "lineitem",
+                        "t.l_orderkey = k.k",
+                        pa.table({"k": pa.array(dels, pa.int64())}),
+                    )
                 )
             if lines:
                 li.update(
                     self._rows(
-                        stream, "lineitem", "t.l_orderkey = k.o AND t.l_linenumber = k.l",
-                        pa.table({"o": pa.array([k[0] for k in lines], pa.int64()),
-                                  "l": pa.array([k[1] for k in lines], pa.int64())}),
+                        stream,
+                        "lineitem",
+                        "t.l_orderkey = k.o AND t.l_linenumber = k.l",
+                        pa.table(
+                            {
+                                "o": pa.array([k[0] for k in lines], pa.int64()),
+                                "l": pa.array([k[1] for k in lines], pa.int64()),
+                            }
+                        ),
                     )
                 )
             od = (
-                self._rows(stream, "orders", "t.o_orderkey = k.k",
-                           pa.table({"k": pa.array(orders, pa.int64())}))
+                self._rows(
+                    stream,
+                    "orders",
+                    "t.o_orderkey = k.k",
+                    pa.table({"k": pa.array(orders, pa.int64())}),
+                )
                 if orders
                 else {}
             )
@@ -107,8 +123,9 @@ class StreamGenerator:
     # ---- một lô ------------------------------------------------------------------------------
     def batch(self, b: int) -> BatchEvents:
         cfg, spec = self.cfg, self.cfg.drift
-        ops = generate_ops(self.con, b, self.rng_ops, self.ctx, cfg.stream.rf_frac,
-                           cfg.stream.update_frac)
+        ops = generate_ops(
+            self.con, b, self.rng_ops, self.ctx, cfg.stream.rf_frac, cfg.stream.update_frac
+        )
         state = self._load_state(ops)
         out = {s: {"lineitem": [], "orders": []} for s in S.STREAMS}
         truth: list[dict] = []
@@ -134,10 +151,18 @@ class StreamGenerator:
                 ok = op.key[0]
                 lkeys = sorted(k for k in state["clean"]["lineitem"] if k[0] == ok)
                 for lk in lkeys:
-                    emit("lineitem", "d", state["clean"]["lineitem"][lk],
-                         state["dirty"]["lineitem"][lk])
-                emit("orders", "d", state["clean"]["orders"][op.key],
-                     state["dirty"]["orders"][op.key])
+                    emit(
+                        "lineitem",
+                        "d",
+                        state["clean"]["lineitem"][lk],
+                        state["dirty"]["lineitem"][lk],
+                    )
+                emit(
+                    "orders",
+                    "d",
+                    state["clean"]["orders"][op.key],
+                    state["dirty"]["orders"][op.key],
+                )
             elif op.kind == "ins_order":
                 emit("orders", "c", op.values, op.values)
             elif op.kind == "ins_line":
@@ -152,19 +177,25 @@ class StreamGenerator:
                 new = money(cur["l_extendedprice"] * Decimal(repr(1 + op.values["u"])))
                 values = {"l_extendedprice": new}
                 ch = inject.inject_update(spec, b, self.rng_inj, "price", values)
-                emit("lineitem", "u", {**cur, **values},
-                     {**state["dirty"]["lineitem"][op.key], **ch})
+                emit(
+                    "lineitem", "u", {**cur, **values}, {**state["dirty"]["lineitem"][op.key], **ch}
+                )
             elif op.kind == "close":
-                emit("orders", "u", {**state["clean"]["orders"][op.key], **op.values},
-                     {**state["dirty"]["orders"][op.key], **op.values})
+                emit(
+                    "orders",
+                    "u",
+                    {**state["clean"]["orders"][op.key], **op.values},
+                    {**state["dirty"]["orders"][op.key], **op.values},
+                )
 
         events = {
             s: {t: to_arrow(out[s][t], S.log_cols(t)) for t in S.LOGGED_TABLES} for s in S.STREAMS
         }
         tr = pa.Table.from_pylist(
             truth,
-            schema=pa.schema([("table_name", pa.string()), ("_lsn", pa.int64()),
-                              ("column_name", pa.string())]),
+            schema=pa.schema(
+                [("table_name", pa.string()), ("_lsn", pa.int64()), ("column_name", pa.string())]
+            ),
         )
         return BatchEvents(b, events, tr)
 
@@ -214,13 +245,25 @@ def export_logs(con, out_dir) -> list:
     for s in S.STREAMS:
         for t in S.LOGGED_TABLES:
             p = out / f"{S.log_table(s, t)}.parquet"
-            con.execute(f"COPY (SELECT * FROM {S.log_table(s, t)} ORDER BY _lsn) TO '{p}' (FORMAT parquet)")
+            con.execute(
+                f"COPY (SELECT * FROM {S.log_table(s, t)} ORDER BY _lsn) TO '{p}' (FORMAT parquet)"
+            )
             files.append(p)
     p = out / "truth_events.parquet"
-    con.execute(f"COPY (SELECT * FROM truth_events ORDER BY _lsn, column_name) TO '{p}' (FORMAT parquet)")
+    con.execute(
+        f"COPY (SELECT * FROM truth_events ORDER BY _lsn, column_name) TO '{p}' (FORMAT parquet)"
+    )
     files.append(p)
     return files
 
 
-__all__ = ["BatchEvents", "StreamGenerator", "write_log", "to_arrow", "arrow_schema", "line_code",
-           "generate_logs", "export_logs"]
+__all__ = [
+    "BatchEvents",
+    "StreamGenerator",
+    "write_log",
+    "to_arrow",
+    "arrow_schema",
+    "line_code",
+    "generate_logs",
+    "export_logs",
+]

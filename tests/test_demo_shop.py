@@ -11,8 +11,9 @@ from cg.gate.hypotheses import report_hypotheses
 from cg.reports.registry import Report
 
 KNOWN = ["COMPLETED", "CANCELLED", "REFUNDED"]
-INC = Incident("status@1", "shop_orders", "status", "new_value", 1, None, "exact",
-               {"known_values": KNOWN})
+INC = Incident(
+    "status@1", "shop_orders", "status", "new_value", 1, None, "exact", {"known_values": KNOWN}
+)
 SCHEMA = {"shop_orders": {"id": "INTEGER", "status": "VARCHAR", "price": "BIGINT"}}
 REPORTS = {
     "net_revenue": "SELECT SUM(price) AS v FROM shop_orders WHERE status <> 'REFUNDED'",
@@ -26,7 +27,7 @@ REPORTS = {
 def con():
     c = duckdb.connect()
     c.execute("CREATE TABLE main.base (id INTEGER, status VARCHAR, price BIGINT)")
-    rows = ([("COMPLETED", 2700), ("CANCELLED", 120), ("REFUNDED", 120), ("PENDING_REFUND", 60)])
+    rows = [("COMPLETED", 2700), ("CANCELLED", 120), ("REFUNDED", 120), ("PENDING_REFUND", 60)]
     i = 0
     for st, n in rows:
         c.execute(f"INSERT INTO main.base SELECT {i} + range, '{st}', 300000 FROM range({n})")
@@ -34,12 +35,15 @@ def con():
     c.execute("CREATE SCHEMA v_full")
     c.execute("CREATE VIEW v_full.shop_orders AS SELECT * FROM main.base")
     for v in KNOWN:
-        c.execute(f"CREATE SCHEMA \"v_as_{v}\"")
-        c.execute(f"CREATE VIEW \"v_as_{v}\".shop_orders AS SELECT id, CASE WHEN status = "
-                  f"'PENDING_REFUND' THEN '{v}' ELSE status END AS status, price FROM main.base")
+        c.execute(f'CREATE SCHEMA "v_as_{v}"')
+        c.execute(
+            f'CREATE VIEW "v_as_{v}".shop_orders AS SELECT id, CASE WHEN status = '
+            f"'PENDING_REFUND' THEN '{v}' ELSE status END AS status, price FROM main.base"
+        )
     c.execute("CREATE SCHEMA v_drop")
-    c.execute("CREATE VIEW v_drop.shop_orders AS SELECT * FROM main.base "
-              "WHERE status <> 'PENDING_REFUND'")
+    c.execute(
+        "CREATE VIEW v_drop.shop_orders AS SELECT * FROM main.base WHERE status <> 'PENDING_REFUND'"
+    )
     return c
 
 
@@ -54,16 +58,20 @@ def _results(con, sql):
 def _decide(con, rid, tau, overrides=None):
     rep = Report(rid, "shop", "scalar", REPORTS[rid], hypothesis_overrides=overrides or {})
     res = _results(con, rep.sql)
-    return decide(rep, 5, [INC], res, None, tau, schema=SCHEMA,
-                  stats={INC.incident_id: (False, 60)}), res
+    return decide(
+        rep, 5, [INC], res, None, tau, schema=SCHEMA, stats={INC.incident_id: (False, 60)}
+    ), res
 
 
-@pytest.mark.parametrize("rid,full,lo,hi,max_dev,m0,m5", [
-    ("order_count", 3000, None, None, None, "full", "full"),
-    ("net_revenue", 864_000_000, 846_000_000, 864_000_000, 18 / 864, "clean", "pass"),
-    ("refund_rate", 0.04, 0.04, 0.06, 0.5, "clean", "clean"),
-    ("cancelled", 120, 120, 180, 0.5, "clean", "clean"),
-])
+@pytest.mark.parametrize(
+    "rid,full,lo,hi,max_dev,m0,m5",
+    [
+        ("order_count", 3000, None, None, None, "full", "full"),
+        ("net_revenue", 864_000_000, 846_000_000, 864_000_000, 18 / 864, "clean", "pass"),
+        ("refund_rate", 0.04, 0.04, 0.06, 0.5, "clean", "clean"),
+        ("cancelled", 120, 120, 180, 0.5, "clean", "clean"),
+    ],
+)
 def test_bang_ky_vong(con, rid, full, lo, hi, max_dev, m0, m5):
     d0, res = _decide(con, rid, 0.0)
     d5, _ = _decide(con, rid, 0.05)

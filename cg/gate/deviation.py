@@ -131,7 +131,9 @@ def deviation(res: pd.DataFrame, ref: pd.DataFrame, rep) -> float:
     return deviation_rows(df_rows(res, keys), df_rows(ref, keys), rep.kind, keys)
 
 
-def envelope_rows(results: list[list[dict]], kind: str, keys) -> tuple[list[dict], list[dict]] | None:
+def envelope_rows(
+    results: list[list[dict]], kind: str, keys
+) -> tuple[list[dict], list[dict]] | None:
     """Min/max theo từng ô (ghép theo keys). `topk` thì trả None."""
     if kind == "topk":
         return None

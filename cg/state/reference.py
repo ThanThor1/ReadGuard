@@ -21,8 +21,9 @@ def _keys(table: str) -> str:
     return ", ".join(S.KEYS[table])
 
 
-def current_sql(stream: str, table: str, batch: int, prefix: str = "",
-                dialect: str = "duckdb") -> str:
+def current_sql(
+    stream: str, table: str, batch: int, prefix: str = "", dialect: str = "duckdb"
+) -> str:
     """V_current(stream, B): sự kiện mới nhất của mỗi khóa; là 'd' thì khóa không có mặt."""
     log = prefix + S.log_table(stream, table)
     return (
@@ -89,8 +90,14 @@ def drop_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
     return f"WITH {_events(batch, prefix)} SELECT {_cols('lineitem')} FROM latest WHERE {where}"
 
 
-def hyp_sql(batch: int, column: str, kind: str, sql_expr: str | None, prefix: str = "",
-            dialect: str = "duckdb") -> str:
+def hyp_sql(
+    batch: int,
+    column: str,
+    kind: str,
+    sql_expr: str | None,
+    prefix: str = "",
+    dialect: str = "duckdb",
+) -> str:
     """V_hyp(h, B): dòng có sự kiện mới nhất nghi lỗi ở `column` được thay bằng f_h(column)."""
     sus = S.sus_col(column)
     base = f"WITH {_events(batch, prefix)} "
@@ -100,6 +107,8 @@ def hyp_sql(batch: int, column: str, kind: str, sql_expr: str | None, prefix: st
         return base + f"SELECT {_cols('lineitem')} FROM latest"
     typ = S.types("lineitem")[column]
     expr = f"CAST(({sql_expr.replace('{col}', column)}) AS {typ})"
-    sel = [f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
-           for c in S.names("lineitem")]
+    sel = [
+        f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
+        for c in S.names("lineitem")
+    ]
     return base + f"SELECT {', '.join(sel)} FROM latest"

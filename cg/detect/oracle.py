@@ -47,19 +47,32 @@ class OracleDetector(BaseDetector):
             return self.open_incidents(), self._suspects([])
         col = self.spec.column
         lo, hi = int(events["_lsn"].min()), int(events["_lsn"].max())
-        true = [int(r[0]) for r in con.execute(
-            "SELECT _lsn FROM truth_events WHERE column_name = ? AND _lsn BETWEEN ? AND ? "
-            "ORDER BY _lsn", [col, lo, hi]).fetchall()]
+        true = [
+            int(r[0])
+            for r in con.execute(
+                "SELECT _lsn FROM truth_events WHERE column_name = ? AND _lsn BETWEEN ? AND ? "
+                "ORDER BY _lsn",
+                [col, lo, hi],
+            ).fetchall()
+        ]
         kept = [lsn for lsn in true if self.rng.random() < self.r]
         n_fake = int(round(len(kept) * (1 - self.p) / self.p)) if self.p > 0 else 0
         fake: list[int] = []
         if n_fake:
             tset = set(true)
-            cand = np.array(sorted(int(x) for x, op in zip(events["_lsn"], events["_op"], strict=True)
-                                   if op in ("c", "u") and int(x) not in tset), dtype=np.int64)
+            cand = np.array(
+                sorted(
+                    int(x)
+                    for x, op in zip(events["_lsn"], events["_op"], strict=True)
+                    if op in ("c", "u") and int(x) not in tset
+                ),
+                dtype=np.int64,
+            )
             if len(cand):
-                fake = [int(x) for x in self.rng.choice(cand, size=min(n_fake, len(cand)),
-                                                        replace=False)]
+                fake = [
+                    int(x)
+                    for x in self.rng.choice(cand, size=min(n_fake, len(cand)), replace=False)
+                ]
         marked = sorted(set(kept) | set(fake))
         if marked:
             self._open(B, col, self.spec.type, self._certainty(), self._params())

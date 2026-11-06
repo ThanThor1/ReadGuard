@@ -35,8 +35,9 @@ def inject_line_insert(spec: DriftSpec, batch: int, rng: np.random.Generator, ro
     return row
 
 
-def inject_update(spec: DriftSpec, batch: int, rng: np.random.Generator, kind: str,
-                  changes: dict) -> dict:
+def inject_update(
+    spec: DriftSpec, batch: int, rng: np.random.Generator, kind: str, changes: dict
+) -> dict:
     """Giá trị tuyệt đối mà thao tác cập nhật ghi vào luồng bẩn (`changes` là giá trị sạch)."""
     if not spec.active(batch):
         return changes

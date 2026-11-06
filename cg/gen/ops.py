@@ -154,16 +154,19 @@ def _choose(rng, candidates: np.ndarray, n: int) -> np.ndarray:
     return candidates[rng.choice(len(candidates), size=n, replace=False)]
 
 
-def generate_ops(con, batch: int, rng: np.random.Generator, ctx: GenContext, rf_frac: float,
-                 update_frac: float) -> list[Op]:
+def generate_ops(
+    con, batch: int, rng: np.random.Generator, ctx: GenContext, rf_frac: float, update_frac: float
+) -> list[Op]:
     """Thao tác của lô `batch`, sinh từ trạng thái sạch `clean_cur_*` ở cuối lô trước."""
     day = BASE_DAY + timedelta(days=batch)
     n_rf = int(round(rf_frac * ctx.n0))
 
     # 1. Xóa: đơn đang tồn tại (đơn chèn trong lô này chưa có, vì bước chèn đi sau).
-    okeys = con.execute(
-        f"SELECT o_orderkey FROM {S.cur_table('clean', 'orders')} ORDER BY 1"
-    ).fetchnumpy()["o_orderkey"].astype(np.int64)
+    okeys = (
+        con.execute(f"SELECT o_orderkey FROM {S.cur_table('clean', 'orders')} ORDER BY 1")
+        .fetchnumpy()["o_orderkey"]
+        .astype(np.int64)
+    )
     dels = np.sort(_choose(rng, okeys, n_rf))
     ops = [Op("del_order", (int(k),)) for k in dels]
 
@@ -194,13 +197,19 @@ def generate_ops(con, batch: int, rng: np.random.Generator, ctx: GenContext, rf_
     )
     all_lines = np.concatenate([codes[alive], new_codes])
     n_lines = np.concatenate([codes[alive & is_n], new_codes[new_n]])
-    open_orders = con.execute(
-        f"SELECT o_orderkey FROM {S.cur_table('clean', 'orders')} "
-        "WHERE o_orderstatus = 'O' ORDER BY 1"
-    ).fetchnumpy()["o_orderkey"].astype(np.int64)
+    open_orders = (
+        con.execute(
+            f"SELECT o_orderkey FROM {S.cur_table('clean', 'orders')} "
+            "WHERE o_orderstatus = 'O' ORDER BY 1"
+        )
+        .fetchnumpy()["o_orderkey"]
+        .astype(np.int64)
+    )
     open_orders = np.concatenate(
-        [open_orders[~np.isin(open_orders, dels)],
-         np.array([o.key[0] for o in inserted if o.kind == "ins_order"], dtype=np.int64)]
+        [
+            open_orders[~np.isin(open_orders, dels)],
+            np.array([o.key[0] for o in inserted if o.kind == "ins_order"], dtype=np.int64),
+        ]
     )
 
     # Mỗi loại chọn mục tiêu khác nhau (không lặp trong lô), theo thứ tự trả hàng, đổi giá, chốt đơn.
@@ -211,12 +220,18 @@ def generate_ops(con, batch: int, rng: np.random.Generator, ctx: GenContext, rf_
         if k == 0 and ret:
             c = int(ret.pop(0))
             flag = "R" if rng.random() < 0.5 else "A"
-            ops.append(Op("return", (c // LINE_MULT, c % LINE_MULT),
-                          {"l_returnflag": flag, "l_linestatus": "F"}))
+            ops.append(
+                Op(
+                    "return",
+                    (c // LINE_MULT, c % LINE_MULT),
+                    {"l_returnflag": flag, "l_linestatus": "F"},
+                )
+            )
         elif k == 1 and px:
             c = int(px.pop(0))
-            ops.append(Op("price", (c // LINE_MULT, c % LINE_MULT),
-                          {"u": float(rng.uniform(-0.1, 0.1))}))
+            ops.append(
+                Op("price", (c // LINE_MULT, c % LINE_MULT), {"u": float(rng.uniform(-0.1, 0.1))})
+            )
         elif k == 2 and close:
             ops.append(Op("close", (int(close.pop(0)),), {"o_orderstatus": "F"}))
     return ops
