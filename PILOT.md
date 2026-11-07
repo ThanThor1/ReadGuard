@@ -226,3 +226,75 @@ Bảng đầy đủ: `runs/seeds_needed.json`.
 3. Bỏ mức `update_frac = 0.7` của new_value.
 
 **Cổng bậc 3: KHÔNG ĐẠT (sai số > 0.5 ở chế độ clean). Dừng ở bậc 3; chưa chạy bậc 4 và Phần E.**
+
+## Bậc 2 lần 3: pilot sau C13 (2026-11-07) — KHÔNG ĐẠT, đã dừng
+
+Sau quyết định C13 (hoàn tác theo sự kiện, `gate_revert_event` là chiến lược chính; DECISIONS.md "quyết định sau bậc 3
+lần đầu"), `runs/` và `cache/streams/` đã xóa, pilot chạy lại với 12 cấu hình như trước (SF 0.1, seed 0). Không lần
+chạy nào lỗi; 129 giây cả replay. Điều kiện dừng "sai số > 0.5 ở clean" thay bằng "ở gate_revert_event, cặp ở chế độ
+clean có sai số lớn hơn của `nothing` trên cùng cặp".
+
+| Mã | Kết quả | Số đo |
+|---|---|---|
+| P1 | ĐẠT | 8/8 cấu hình đóng đúng F |
+| P2 | ĐẠT | staleness_mean cb_branch 3.9315 > 1.2891 > 0.6562 |
+| P3 | ĐẠT | 3.9315 > 1.2891 > 0.8077 |
+| P4 | ĐẠT | q1 `truth` không có (R, O)/(A, O) |
+| P5 | ĐẠT | hold_recall gate_revert_event = 1.0 |
+| P6 | ĐẠT | bất biến (gồm cả gate_revert_event) 16/16, 16/16, 8/8, 16/16, 5/5 |
+| P7 | ĐẠT | factor 2 + rules: mark_recall = 0; factor 1000 + rules: 1.0 / 1.0 |
+| P8 | ĐẠT | unit__recall_0.7: pin_fallback_rate gate_revert_event = 1.0, wrong_unlabeled = 0 |
+| P9 | ghi lại | 27.0 s/lần chạy trung bình (4 song song); không cache 30 s/30 lô, 52–54 s/45 lô; có cache 11–16 s |
+| P10 | ĐẠT | precision 0.7 và recall 0.7 đóng ở lô 20 = F |
+| P11 | ĐẠT | new_value gốc 396, duration 1 → 72; unit 3572; null_spike 309 |
+
+**Sai số lớn nhất ở chế độ clean của ba cách làm sạch (seed 0)**
+
+| Cấu hình | gate_drop | gate_revert (theo cột) | gate_revert_event (theo sự kiện) |
+|---|---|---|---|
+| base_new_value | 0.0027 (q1, lô 17) | 0.1080 (q1, lô 17) | 0.0027 (q1, lô 17) |
+| new_value__duration_20 | 0.0110 (q1, lô 29) | 0.4507 (q1, lô 29) | 0.0110 (q1, lô 29) |
+| new_value__fix_after_20 | 0.0027 (q1, lô 17) | 0.1094 (q1, lô 31) | 0.0027 (q1, lô 17) |
+| base_unit | 0.0111 (q1, lô 14) | 0.0102 (q1, lô 14) | 0.0102 (q1, lô 14) |
+
+Hoàn tác theo sự kiện bỏ được lỗi (N, F) của hoàn tác theo cột ở q1 (0.108 → 0.0027 ở cấu hình gốc).
+
+### Kiểm tra không đạt: gate_revert_event ở clean sai hơn "không làm gì" trên cùng cặp
+
+| Cấu hình | Số cặp clean | Số cặp sai hơn `nothing` | Báo cáo | err lớn nhất | err của `nothing` |
+|---|---|---|---|---|---|
+| base_new_value | 60 | 10 | `nonreturned_lines` | 0.000871 | 0 |
+| new_value__duration_1 | 36 | 6 | `nonreturned_lines` | 0.000159 | 0 |
+| new_value__duration_20 | 150 | 25 | `nonreturned_lines` | 0.003525 | 0 |
+| new_value__fix_after_2 | 42 | 7 | `nonreturned_lines` | 0.000871 | 0 |
+| new_value__fix_after_20 | 150 | 25 | `nonreturned_lines` | 0.000871 | 0 |
+| new_value__precision_0.7 | 60 | 10 | `nonreturned_lines` | 0.000584 | 0 |
+
+Mọi cặp vi phạm đều là báo cáo `nonreturned_lines` (`COUNT(*) WHERE l_returnflag IN ('A', 'N')`), ở mọi lô có sự
+cố. gate_revert (theo cột) bị đúng cùng các cặp đó; gate_drop không bị.
+
+### Nguyên nhân
+
+Giá trị lỗi 'X' và giá trị đúng 'R' nằm **cùng phía** của bộ lọc `IN ('A', 'N')`: cả hai đều không được đếm. Vì vậy trên
+dữ liệu bẩn báo cáo này **đúng tuyệt đối** (`nothing` có sai số 0). Hai cách hoàn tác đưa dòng về giá trị trước lần trả
+hàng là 'N', nên dòng bị đếm thêm: sai số bằng số dòng 'X' chia tổng (0.0009 ở cấu hình gốc, 0.0035 khi drift kéo dài 20
+lô). Loại dòng (drop) bỏ dòng khỏi cả tử lẫn mẫu nên vẫn đếm đúng.
+
+Cổng chọn `clean` vì ở tau = 0 phép thử giả thuyết thấy độ lệch: `as:R` cho đúng số `full` nhưng `as:N` thì không, nên
+max_dev > 0 và báo cáo không được `pass`. Ở tau = 0.01, max_dev ≈ 0.0009 < tau nên báo cáo sẽ `pass` (hiện số đúng kèm
+khoảng). Đây không phải lỗi cài đặt; đây là giới hạn chung của mọi cách "hoàn tác về giá trị trước lỗi": với báo cáo
+mà giá trị lỗi và giá trị đúng tác động như nhau, hoàn tác làm số tệ hơn không làm gì. Sai số rất nhỏ (< 0.004).
+
+Ghi thêm: script vẫn báo `staleness_mean` của gate_revert = 0 ở mọi mức duration và fix_after; như các lần trước, đó là
+đúng theo định nghĩa (clean đọc lô hiện tại), không tính là điều bất thường phải dừng.
+
+### Hướng xử lý (chưa làm)
+
+1. Giữ điều kiện nhưng thêm ngưỡng: chỉ dừng khi sai số ở clean lớn hơn sai số của `nothing` **quá tau mặc định hoặc
+   một biên** (ví dụ 0.01), vì chênh lệch dưới 0.004 là kết quả thật, không phải lỗi.
+2. Chỉ dừng khi gate_revert_event sai hơn `nothing` **và** sai hơn gate_drop trên cùng cặp (tức hoàn tác theo sự kiện
+   kém hơn cả đối chứng đơn giản nhất), còn trường hợp như `nonreturned_lines` ghi vào báo cáo như một giới hạn.
+3. Chấp nhận như kết quả, bỏ điều kiện, và nêu trong báo cáo: "hoàn tác có thể làm số tệ hơn không làm gì khi giá
+   trị lỗi và giá trị đúng có cùng tác động lên báo cáo".
+
+**Cổng bậc 2 (lần 3): KHÔNG ĐẠT. Dừng; chưa chạy lại bậc 3, bậc 4 và Phần E.**
