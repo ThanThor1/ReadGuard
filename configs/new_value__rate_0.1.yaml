@@ -1,4 +1,4 @@
-id: new_value__rate_0.05
+id: new_value__rate_0.1
 sf: 0.1
 n_batches: 30
 seeds:
@@ -30,7 +30,7 @@ drift:
   column: l_returnflag
   start_batch: 10
   duration: 5
-  rate: 0.05
+  rate: 0.1
   params:
     new_value: X
     true_value: R

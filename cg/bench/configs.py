@@ -40,7 +40,8 @@ def base_new_value() -> Config:
                 column="l_returnflag",
                 start_batch=START,
                 duration=5,
-                rate=0.1,
+                # v2 (quyết định bậc 2): mọi lần trả hàng 'R' trong cửa sổ drift mang giá trị mới.
+                rate=1.0,
                 params={"new_value": "X", "true_value": "R"},
                 fix_after=FIX_AFTER,
             ),
@@ -87,7 +88,7 @@ def variants() -> list[Config]:
             c.id = f"{short}__{param}_{_fmt(value)}"
             out.append(_finish(c))
 
-        rates = [0.05, 0.5, 1.0] if short == "new_value" else [0.1, 0.5]
+        rates = [0.1, 0.5]  # mức gốc 1.0 ở cả hai kiểu drift
         for r in rates:
             mk("rate", r, lambda c, r=r: setattr(c.drift, "rate", r))
         # v2 (C3): drift new_value chỉ đi qua UPDATE, nên update_frac = 0 không còn sự kiện đủ điều kiện.

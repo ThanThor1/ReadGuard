@@ -11,7 +11,7 @@ uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e
 ```
 
 ```bash
-.venv-cg/bin/python -m cg gen-configs                                 # 38 cấu hình vào configs/
+.venv-cg/bin/python -m cg gen-configs                                 # 37 cấu hình vào configs/
 .venv-cg/bin/python -m cg run --config configs/base_new_value.yaml --seed 0 [--sf 0.01]  # 1 cấu hình × 1 seed → runs/
 .venv-cg/bin/python -m cg run-all --configs configs --jobs 4 --seeds 5   # N seed đầu của mọi cấu hình, rồi replay + metrics
 .venv-cg/bin/python -m cg seeds-needed                                # KTC 95% hiện tại và số seed n* cần thêm

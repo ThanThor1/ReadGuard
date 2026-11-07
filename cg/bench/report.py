@@ -272,10 +272,14 @@ def sec_setup(d: Data) -> str:
         ("staleness_mean", "trung bình B − lô dữ liệu đang hiển thị"),
         ("unnecessary_holds", "số cặp (báo cáo, lô) bị giữ (clean, pin, giữ của CB) mà không bị ảnh "
                               "hưởng thật"),
-        ("wrong_releases", "số cặp không giữ, không warn, mà số đang hiện sai ở chính lô dữ liệu của nó"),
-        ("wrong_unlabeled", "số cặp không nhãn mà số hiện lệch đáp án ở lô dữ liệu đang hiện quá tau "
-                            "(lỗi do drift)"),
-        ("stale_unlabeled", "số cặp không nhãn chỉ lệch đáp án của lô hiện tại (lỗi do độ cũ khi làm mới thưa)"),
+        ("wrong_releases", "số cặp (r, B) mà ¬held ∧ mode ≠ warn ∧ affected_true(r, read_batch): số đang hiện "
+                           "không giữ, không cảnh báo, và sai ở chính lô dữ liệu của nó. **Khác v1:** v1 xét "
+                           "affected_true(r, B) ở lô hiện tại, nên khi làm mới thưa số cũ nhưng đúng ở lô của nó "
+                           "cũng bị tính. Ở refresh_every = 1 hai định nghĩa trùng nhau"),
+        ("wrong_unlabeled", "số cặp mà deviation(hiển thị, truth[read_batch]) > tau ∧ ¬labeled (lỗi do drift). "
+                            "**Khác v1:** v1 so với truth[B] của lô hiện tại, lẫn cả lỗi do độ cũ"),
+        ("stale_unlabeled", "số cặp mà deviation(hiển thị, truth[B]) > tau ∧ ¬labeled và không bị tính trong "
+                            "wrong_unlabeled (lỗi do độ cũ khi làm mới thưa). **Mới ở v2**, v1 không có"),
         ("hold_precision / recall / f1", "của quyết định giữ so với nhãn bị ảnh hưởng thật"),
         ("range_coverage", "tỉ lệ cặp pass/clean mà đáp án nằm trong [min, max] (scalar, grouped)"),
         ("pin_fallback_rate", "tỉ lệ cặp bị giữ mà chế độ là pin"),
@@ -438,8 +442,8 @@ def sec_ch2(d: Data) -> str:
     k += 1
     m2 = ["err_mean", "err_mean_scalar", "unnecessary_holds", "wrong_releases", "pin_fallback_rate"]
     parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · new_value", [
-        ("rate = 0.05", "new_value__rate_0.05"), ("rate = 0.1 (gốc)", "base_new_value"),
-        ("rate = 0.5", "new_value__rate_0.5"), ("rate = 1.0", "new_value__rate_1")],
+        ("rate = 0.1", "new_value__rate_0.1"), ("rate = 0.5", "new_value__rate_0.5"),
+        ("rate = 1.0 (gốc)", "base_new_value")],
         ["cb_branch", "gate_revert"], m2))
     k += 1
     parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · unit", [

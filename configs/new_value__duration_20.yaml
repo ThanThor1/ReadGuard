@@ -30,7 +30,7 @@ drift:
   column: l_returnflag
   start_batch: 10
   duration: 20
-  rate: 0.1
+  rate: 1.0
   params:
     new_value: X
     true_value: R
