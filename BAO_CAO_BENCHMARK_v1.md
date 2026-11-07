@@ -507,13 +507,13 @@ Thời gian đo khi nhiều lần chạy song song trên cùng máy (4 tiến tr
 
 | Biểu đồ | File |
 |---|---|
-| CH1: unnecessary_holds theo tau | [runs/figures/ch1_unnecessary_holds_theo_tau.png](runs/figures/ch1_unnecessary_holds_theo_tau.png) |
-| CH2a: err_mean theo duration | [runs/figures/ch2a_err_mean_theo_duration.png](runs/figures/ch2a_err_mean_theo_duration.png) |
-| CH2b: sai số từng lô, new_value, seed 0 | [runs/figures/ch2b_sai_so_theo_lo_base_new_value.png](runs/figures/ch2b_sai_so_theo_lo_base_new_value.png) |
-| CH2b: sai số từng lô, unit, seed 0 | [runs/figures/ch2b_sai_so_theo_lo_base_unit.png](runs/figures/ch2b_sai_so_theo_lo_base_unit.png) |
-| CH2c: drop − revert theo update_frac | [runs/figures/ch2c_drop_tru_revert_theo_update_frac.png](runs/figures/ch2c_drop_tru_revert_theo_update_frac.png) |
-| CH3: theo precision / recall | [runs/figures/ch3_theo_precision_recall.png](runs/figures/ch3_theo_precision_recall.png) |
-| Chi phí và lưu trữ | [runs/figures/chi_phi_va_luu_tru.png](runs/figures/chi_phi_va_luu_tru.png) |
+| CH1: unnecessary_holds theo tau | [runs_v1/figures/ch1_unnecessary_holds_theo_tau.png](runs_v1/figures/ch1_unnecessary_holds_theo_tau.png) |
+| CH2a: err_mean theo duration | [runs_v1/figures/ch2a_err_mean_theo_duration.png](runs_v1/figures/ch2a_err_mean_theo_duration.png) |
+| CH2b: sai số từng lô, new_value, seed 0 | [runs_v1/figures/ch2b_sai_so_theo_lo_base_new_value.png](runs_v1/figures/ch2b_sai_so_theo_lo_base_new_value.png) |
+| CH2b: sai số từng lô, unit, seed 0 | [runs_v1/figures/ch2b_sai_so_theo_lo_base_unit.png](runs_v1/figures/ch2b_sai_so_theo_lo_base_unit.png) |
+| CH2c: drop − revert theo update_frac | [runs_v1/figures/ch2c_drop_tru_revert_theo_update_frac.png](runs_v1/figures/ch2c_drop_tru_revert_theo_update_frac.png) |
+| CH3: theo precision / recall | [runs_v1/figures/ch3_theo_precision_recall.png](runs_v1/figures/ch3_theo_precision_recall.png) |
+| Chi phí và lưu trữ | [runs_v1/figures/chi_phi_va_luu_tru.png](runs_v1/figures/chi_phi_va_luu_tru.png) |
 
 ## 11. Giới hạn của kết quả
 
