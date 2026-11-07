@@ -107,12 +107,13 @@ def violations(con, relation: str, inc: Incident) -> int:
     return 0
 
 
-def residual(con, inc: Incident) -> int:
-    """Phần dư (§7.1, C5): số dòng của khung nhìn sạch `v_revert.lineitem` vẫn vi phạm luật của kiểu drift.
-    null_spike không tính (luôn `approx` nên luôn `pin`)."""
+def residual(con, inc: Incident, relation: str = "v_revert.lineitem") -> int:
+    """Phần dư (§7.1, C5): số dòng của một khung nhìn sạch (`v_revert`, `v_drop` hoặc `v_revert_event`) vẫn vi
+    phạm luật của kiểu drift. Mỗi chiến lược kiểm trên khung nhìn của chính nó (C13). null_spike không tính (luôn
+    `approx` nên luôn `pin`)."""
     if inc.drift_type == "null_spike":
         return 0
-    return violations(con, "v_revert.lineitem", inc)
+    return violations(con, relation, inc)
 
 
 class BaseDetector:

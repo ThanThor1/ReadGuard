@@ -56,13 +56,13 @@ def summarize(cfg_dir: Path) -> Path:
 
 
 SEED_METRICS = ["err_mean", "err_mean_scalar", "staleness_mean", "unnecessary_holds"]
-SEED_STRATS = ["gate_revert", "cb_branch"]
+SEED_STRATS = ["gate_revert_event", "cb_branch"]
 DEFAULT_PARAMS = {"tau": 0.0, "refresh_every": 1, "batch_fp": 0.0, "batch_fn": 0.0,
                   "hyp_set": "default", "max_hold": -1}
 
 
 def seeds_needed(runs: Path, lo: int = 5, hi: int = 20) -> dict:
-    """Số seed cần để nửa độ rộng KTC 95% < 10% |chênh lệch gate_revert − cb_branch| (§12, C12d).
+    """Số seed cần để nửa độ rộng KTC 95% < 10% |chênh lệch gate_revert_event − cb_branch| (§12, C12d).
 
     n* = ceil(n × (nửa_độ_rộng / mục_tiêu)²) cho mỗi (cấu hình, chỉ số, chiến lược); chênh lệch bằng 0 thì bỏ qua
     chỉ số đó. Trả bảng chi tiết và n* lớn nhất, kẹp trong [lo, hi].
@@ -84,7 +84,7 @@ def seeds_needed(runs: Path, lo: int = 5, hi: int = 20) -> dict:
                                int(r.iloc[0]["n"]))
             if len(vals) < 2:
                 continue
-            diff = abs(vals["gate_revert"][0] - vals["cb_branch"][0])
+            diff = abs(vals["gate_revert_event"][0] - vals["cb_branch"][0])
             target = 0.1 * diff
             for s, (mean, ci, n) in vals.items():
                 if diff <= 1e-12 or math.isnan(mean):

@@ -36,6 +36,9 @@ def apply_batch(
     table_name, _lsn, column_name, incident_id.
     """
     sus = suspects if suspects is not None else empty_suspects()
+    if stream == "dirty" and events[S.MONITORED_TABLE].num_rows:
+        # Phải chạy trước khi cập nhật cur: D của sự kiện đầu tiên tính so với ảnh bẩn đầu lô.
+        _apply_replay(con, events[S.MONITORED_TABLE], sus)
     con.register("_sus", sus)
     try:
         for table in S.LOGGED_TABLES:
@@ -49,6 +52,80 @@ def apply_batch(
                 con.unregister("_ev_in")
     finally:
         con.unregister("_sus")
+
+
+def _has_table(con, name: str) -> bool:
+    return bool(
+        con.execute(
+            "SELECT COUNT(*) FROM duckdb_tables() WHERE table_name = ? AND NOT temporary", [name]
+        ).fetchall()[0][0]  # fetchall: DuckDB 2.0 không cho register khi còn kết quả chưa đọc hết
+    )
+
+
+def _apply_replay(con, ev: pa.Table, sus: pa.Table) -> None:
+    """Cập nhật `dirty_replay_lineitem` (khung nhìn hoàn tác theo sự kiện, §6.4) cho các khóa có sự kiện trong lô.
+
+    Mỗi lô chỉ khoảng 1 000 sự kiện nên xử lý từng khóa bằng Python, theo đúng luật `replay_event`.
+    """
+    from cg.gen.streams import arrow_schema
+    from cg.state.reference import replay_event
+
+    if not _has_table(con, S.REPLAY):
+        return
+    cols = S.names("lineitem")
+    rows = sorted(ev.to_pylist(), key=lambda r: r["_lsn"])
+    keys = sorted({(r["l_orderkey"], r["l_linenumber"]) for r in rows})
+    con.register(
+        "_rk",
+        pa.table(
+            {
+                "o": pa.array([k[0] for k in keys], pa.int64()),
+                "l": pa.array([k[1] for k in keys], pa.int64()),
+            }
+        ),
+    )
+    try:
+        sel = ", ".join(f"t.{c}" for c in cols)
+        on = "t.l_orderkey = k.o AND t.l_linenumber = k.l"
+        prev = {}
+        for r in con.execute(
+            f"SELECT {sel} FROM {S.cur_table('dirty', 'lineitem')} t JOIN _rk k ON {on}"
+        ).fetchall():
+            d = dict(zip(cols, r, strict=True))
+            prev[(d["l_orderkey"], d["l_linenumber"])] = d
+        rep = {}
+        for r in con.execute(f"SELECT {sel} FROM {S.REPLAY} t JOIN _rk k ON {on}").fetchall():
+            d = dict(zip(cols, r, strict=True))
+            rep[(d["l_orderkey"], d["l_linenumber"])] = d
+        smap: dict[int, set[str]] = {}
+        for lsn, col, tbl in zip(
+            sus.column("_lsn").to_pylist(),
+            sus.column("column_name").to_pylist(),
+            sus.column("table_name").to_pylist(),
+            strict=True,
+        ):
+            if tbl == S.MONITORED_TABLE:
+                smap.setdefault(int(lsn), set()).add(col)
+        for r in rows:
+            key = (r["l_orderkey"], r["l_linenumber"])
+            rep[key], prev[key] = replay_event(
+                rep.get(key),
+                prev.get(key),
+                r["_op"],
+                {c: r[c] for c in cols},
+                smap.get(int(r["_lsn"]), set()),
+            )
+        con.execute(
+            f"DELETE FROM {S.REPLAY} USING _rk k WHERE {S.REPLAY}.l_orderkey = k.o "
+            f"AND {S.REPLAY}.l_linenumber = k.l"
+        )
+    finally:
+        con.unregister("_rk")
+    out = [rep[k] for k in keys if rep.get(k) is not None]
+    if out:
+        con.register("_rr", pa.Table.from_pylist(out, schema=arrow_schema(S.COLS["lineitem"])))
+        con.execute(f"INSERT INTO {S.REPLAY} SELECT * FROM _rr")
+        con.unregister("_rr")
 
 
 def _apply_table(con, stream: str, table: str) -> None:

@@ -39,7 +39,7 @@ def _row(k: int, flag: str, shipmode: str = "MAIL") -> dict:
     }
 
 
-# (khóa, lô, op, l_returnflag, nghi lỗi?, l_shipmode). `X*` ở §6.3 = nghi lỗi ở l_returnflag.
+# (khóa, lô, op, l_returnflag, nghi lỗi?, l_shipmode[, cột khác]). `X*` ở §6.3 = nghi lỗi ở l_returnflag.
 SPREAD = [
     (1, 0, "c", "N", False, "MAIL"),
     (1, 1, "u", "X", True, "MAIL"),
@@ -57,10 +57,28 @@ SPREAD = [
     (6, 1, "u", "X", True, "MAIL"),
     (6, 2, "u", "R", False, "MAIL"),
     (7, 0, "c", "A", False, "MAIL"),
+    # v2 (C13): trả hàng đổi cả l_returnflag lẫn l_linestatus, rồi đổi giá trên dòng đang mang lỗi.
+    (8, 0, "c", "N", False, "MAIL"),
+    (8, 1, "u", "X", True, "MAIL", {"l_linestatus": "F"}),
+    (8, 2, "u", "X", True, "MAIL", {"l_linestatus": "F", "l_extendedprice": Decimal("20.00")}),
 ]
 
-EXPECT_REVERT = {1: ("N", "MAIL"), 3: ("N", "AIR"), 6: ("R", "MAIL"), 7: ("A", "MAIL")}
+EXPECT_REVERT = {
+    1: ("N", "MAIL"),
+    3: ("N", "AIR"),
+    6: ("R", "MAIL"),
+    7: ("A", "MAIL"),
+    8: ("N", "MAIL"),
+}
 EXPECT_DROP = {6: "R", 7: "A"}
+# (l_returnflag, l_linestatus, l_shipmode, l_extendedprice) của V_revert_event (§6.4).
+EXPECT_REVERT_EVENT = {
+    1: ("N", "O", "MAIL", Decimal("10.00")),
+    3: ("N", "O", "AIR", Decimal("10.00")),
+    6: ("R", "O", "MAIL", Decimal("10.00")),
+    7: ("A", "O", "MAIL", Decimal("10.00")),
+    8: ("N", "O", "MAIL", Decimal("20.00")),
+}
 
 
 def _fixture_con(schedule):
@@ -71,6 +89,7 @@ def _fixture_con(schedule):
     for s in S.STREAMS:
         con.execute(S.ddl(S.cur_table(s, "orders"), S.cur_cols(s, "orders")))
     con.execute(S.ddl(S.LASTCLEAN, S.lastclean_cols()))
+    con.execute(S.ddl(S.REPLAY, S.COLS["lineitem"]))
     con.execute(
         "CREATE TABLE suspect_events (table_name VARCHAR, _lsn BIGINT, "
         "column_name VARCHAR, incident_id VARCHAR)"
@@ -87,10 +106,11 @@ def _apply_schedule(con, schedule, batches, lsn, check):
     empty_orders = to_arrow([], S.log_cols("orders"))
     for b in batches:
         rows, sus = [], []
-        for i, (k, eb, op, flag, s, ship) in enumerate(schedule):
+        for i, (k, eb, op, flag, s, ship, *extra) in enumerate(schedule):
             if eb != b:
                 continue
-            rows.append({**_row(k, flag, ship), "_batch_id": b, "_lsn": lsn[i], "_op": op})
+            more = extra[0] if extra else {}
+            rows.append({**_row(k, flag, ship), **more, "_batch_id": b, "_lsn": lsn[i], "_op": op})
             if s:
                 sus.append(
                     {
@@ -130,7 +150,7 @@ def _rows(con, sql: str):
 
 @pytest.mark.parametrize("one_batch", [False, True])
 def test_fixture_tham_chieu_khop_tang_dan(one_batch):
-    schedule = [(k, 0 if one_batch else b, op, f, s, sh) for (k, b, op, f, s, sh) in SPREAD]
+    schedule = [(k, 0 if one_batch else b, op, *rest) for (k, b, op, *rest) in SPREAD]
     con, batches, lsn = _fixture_con(schedule)
 
     def check(b):
@@ -139,12 +159,22 @@ def test_fixture_tham_chieu_khop_tang_dan(one_batch):
         assert _rows(con, R.current_sql("dirty", "lineitem", b)) == _rows(
             con, "SELECT * FROM v_full.lineitem"
         )
+        assert R.revert_event_rows(con, b) == sorted(
+            con.execute("SELECT * FROM v_revert_event.lineitem").fetchall()
+        )
 
     _apply_schedule(con, schedule, batches, lsn, check)
     rev = {r[0]: (r[8], r[14]) for r in _rows(con, "SELECT * FROM v_revert.lineitem")}
     drop = {r[0]: r[8] for r in _rows(con, "SELECT * FROM v_drop.lineitem")}
+    ev = {
+        r[0]: (r[8], r[9], r[14], r[5]) for r in _rows(con, "SELECT * FROM v_revert_event.lineitem")
+    }
     assert rev == EXPECT_REVERT
     assert drop == EXPECT_DROP
+    assert ev == EXPECT_REVERT_EVENT
+    # k8: hoàn tác theo cột cho (N, F, giá mới), một tổ hợp không có trong dữ liệu sạch.
+    k8 = next(r for r in _rows(con, "SELECT * FROM v_revert.lineitem") if r[0] == 8)
+    assert (k8[8], k8[9], k8[5]) == ("N", "F", Decimal("20.00"))
 
 
 def _same(con, a: str, b: str) -> bool:
@@ -220,3 +250,73 @@ def test_chi_loi_tu_insert_thi_revert_bang_drop():
         ).fetchone()[0]
         > 0
     )
+
+
+def _event_rows(con):
+    return sorted(con.execute("SELECT * FROM v_revert_event.lineitem").fetchall())
+
+
+@pytest.mark.parametrize(
+    "drift,update_frac",
+    [
+        (
+            DriftSpec(
+                type="new_value",
+                column="l_returnflag",
+                start_batch=3,
+                duration=5,
+                rate=1.0,
+                params={"new_value": "X", "true_value": "R"},
+            ),
+            0.7,
+        ),
+        (
+            DriftSpec(
+                type="unit",
+                column="l_extendedprice",
+                start_batch=3,
+                duration=5,
+                rate=1.0,
+                params={"factor": 1000},
+            ),
+            0.3,
+        ),
+    ],
+    ids=["new_value_uf07", "unit"],
+)
+def test_revert_event_tang_dan_khop_tham_chieu(drift, update_frac):
+    """C13: cài đặt tăng dần của V_revert_event khớp cài đặt tham chiếu Python, SF 0.01, 30 lô."""
+    cfg = Config(id="t", sf=0.01, n_batches=30, drift=drift)
+    cfg.stream.update_frac = update_frac
+    sim = Simulation(cfg, seed=11, cache_dir=None)
+    for b in range(0, 31):
+        sim.step(b)
+        if b in (5, 9, 15, 30):
+            assert R.revert_event_rows(sim.con, b) == _event_rows(sim.con), b
+
+
+@pytest.mark.parametrize(
+    "drift",
+    [
+        DriftSpec(
+            type="unit",
+            column="l_extendedprice",
+            start_batch=3,
+            duration=5,
+            rate=1.0,
+            params={"factor": 1000},
+        ),
+        DriftSpec(
+            type="null_spike", column="l_discount", start_batch=3, duration=5, rate=0.3, params={}
+        ),
+    ],
+    ids=["unit", "null_spike"],
+)
+def test_revert_event_bang_revert_khi_loi_chi_o_cot_drift(drift):
+    """C13: với unit và null_spike, sự kiện gây lỗi chỉ đổi cột drift nên hai cách hoàn tác trùng nhau."""
+    sim = Simulation(Config(id="t", sf=0.01, n_batches=20, drift=drift), seed=4, cache_dir=None)
+    for b in range(0, 21):
+        sim.step(b)
+        assert _same(
+            sim.con, "SELECT * FROM v_revert.lineitem", "SELECT * FROM v_revert_event.lineitem"
+        ), b

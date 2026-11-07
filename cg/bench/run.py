@@ -129,6 +129,7 @@ def run_one(
                 t = time.perf_counter()
                 run(rep, b, "revert")
                 run(rep, b, "drop")
+                run(rep, b, "revert_event")
                 t_views += time.perf_counter() - t
                 t = time.perf_counter()
                 for var in dict.fromkeys(cand[rep.id]):
@@ -138,12 +139,13 @@ def run_one(
         timing.append({"batch": b, "phase": "run_hyp", "seconds": t_hyp})
 
         for inc in st.incidents:
-            wide, n, res = st.stats.get(inc.incident_id, (False, 0, 0))
+            wide, n, res, res_drop, res_event = st.stats.get(inc.incident_id, (False, 0, 0, 0, 0))
             incidents.append({
                 "batch": b, "incident_id": inc.incident_id, "column": inc.column,
                 "drift_type": inc.drift_type, "start_batch": inc.start_batch, "end_batch": None,
                 "certainty": inc.certainty, "params_json": json.dumps(inc.params, sort_keys=True),
                 "widespread": bool(wide), "n_suspect_cur": int(n), "residual": int(res),
+                "residual_drop": int(res_drop), "residual_event": int(res_event),
             })
         for inc in sim.detector.closed:
             if inc.end_batch == b:
@@ -152,7 +154,7 @@ def run_one(
                     "drift_type": inc.drift_type, "start_batch": inc.start_batch,
                     "end_batch": inc.end_batch, "certainty": inc.certainty,
                     "params_json": json.dumps(inc.params, sort_keys=True), "widespread": False,
-                    "n_suspect_cur": 0, "residual": 0,
+                    "n_suspect_cur": 0, "residual": 0, "residual_drop": 0, "residual_event": 0,
                 })
         if b > 0:
             marking.extend(_marking(con, b, st.suspects))
@@ -161,7 +163,8 @@ def run_one(
                   f"({time.perf_counter() - t0:.1f}s)", flush=True)
 
     inc_cols = ["batch", "incident_id", "column", "drift_type", "start_batch", "end_batch",
-                "certainty", "params_json", "widespread", "n_suspect_cur", "residual"]
+                "certainty", "params_json", "widespread", "n_suspect_cur", "residual",
+                "residual_drop", "residual_event"]
     pd.DataFrame(results, columns=["report_id", "batch", "variant", "result_json"]).to_parquet(
         out / "results.parquet", index=False)
     inc_df = pd.DataFrame(incidents, columns=inc_cols)

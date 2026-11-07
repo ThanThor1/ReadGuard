@@ -10,7 +10,13 @@ import re
 
 from cg import schema as S
 
-VARIANT_SCHEMA = {"truth": "v_truth", "full": "v_full", "revert": "v_revert", "drop": "v_drop"}
+VARIANT_SCHEMA = {
+    "truth": "v_truth",
+    "full": "v_full",
+    "revert": "v_revert",
+    "drop": "v_drop",
+    "revert_event": "v_revert_event",  # v2 (C13): hoàn tác theo sự kiện, §6.4
+}
 
 
 def hyp_schema(name: str) -> str:
@@ -84,6 +90,7 @@ def create_static_views(con) -> None:
     _create(con, "v_full", f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem", dirty_o)
     _create(con, "v_revert", revert_select(), dirty_o)
     _create(con, "v_drop", drop_select(), dirty_o)
+    _create(con, "v_revert_event", f"SELECT {_cols('lineitem')} FROM main.{S.REPLAY}", dirty_o)
 
 
 def hyp_variant(column: str, name: str) -> str:

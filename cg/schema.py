@@ -74,6 +74,8 @@ def cur_table(stream: str, table: str) -> str:
 
 
 LASTCLEAN = "dirty_lastclean_lineitem"
+# v2 (C13, §6.4): dòng phát lại của khung nhìn hoàn tác theo sự kiện (revert_event); đủ cột lineitem.
+REPLAY = "dirty_replay_lineitem"
 
 
 def ddl(name: str, cols: list[tuple[str, str]]) -> str:

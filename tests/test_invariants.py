@@ -44,7 +44,14 @@ def unit(tmp_path_factory):
 def test_khong_so_sai_khong_nhan(which, refresh, request):
     m, _, _ = request.getfixturevalue(which)
     m = m[refresh]
-    for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"):
+    for s in (
+        "cb_single",
+        "cb_branch",
+        "pin_only",
+        "gate_drop",
+        "gate_revert",
+        "gate_revert_event",
+    ):
         assert m.loc["wrong_unlabeled_all", s] == 0, s
     assert m.loc["wrong_unlabeled_all", "nothing"] > 0
 
@@ -53,7 +60,8 @@ def test_khong_so_sai_khong_nhan(which, refresh, request):
 @pytest.mark.parametrize("which", ["nv", "unit"])
 def test_gate_revert_khong_tha_nham(which, refresh, request):
     m, _, _ = request.getfixturevalue(which)
-    assert m[refresh].loc["wrong_releases_all", "gate_revert"] == 0
+    for s in ("gate_revert", "gate_revert_event"):
+        assert m[refresh].loc["wrong_releases_all", s] == 0, s
 
 
 @pytest.mark.parametrize("which", ["nv", "unit"])
@@ -68,15 +76,14 @@ def test_pass_khop_dap_an(which, request):
 def test_gate_giu_oan_khong_hon_cb_branch(which, refresh, request):
     m, _, _ = request.getfixturevalue(which)
     m = m[refresh]
-    assert (
-        m.loc["unnecessary_holds_all", "gate_revert"] <= m.loc["unnecessary_holds_all", "cb_branch"]
-    )
+    for s in ("gate_revert", "gate_revert_event"):
+        assert m.loc["unnecessary_holds_all", s] <= m.loc["unnecessary_holds_all", "cb_branch"], s
 
 
 def test_line_count_orders_total_khong_bi_giu_khi_new_value(nv):
     _, trace, _ = nv
     t = trace[
-        trace.strategy.isin(["cb_branch", "gate_revert"])
+        trace.strategy.isin(["cb_branch", "gate_revert", "gate_revert_event"])
         & trace.report_id.isin(["line_count", "orders_total"])
     ]
     assert set(t["mode"]) == {"full"}

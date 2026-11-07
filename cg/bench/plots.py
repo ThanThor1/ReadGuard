@@ -18,7 +18,8 @@ DEFAULT = {"tau": 0.0, "refresh_every": 1, "batch_fp": 0.0, "batch_fn": 0.0, "hy
            "max_hold": -1}
 COLORS = {"nothing": "#9e9e9e", "alert_only": "#bdbdbd", "cb_single": "#8d6e63",
           "cb_branch": "#e65100", "pin_only": "#6a1b9a", "gate_drop": "#1565c0",
-          "gate_revert": "#2e7d32"}
+          "gate_revert": "#81c784", "gate_revert_event": "#1b5e20"}
+MAIN = "gate_revert_event"
 DRIFTS = [("base_new_value", "new_value"), ("base_unit", "unit"),
           ("new_value__type_null_spike", "null_spike")]
 
@@ -73,7 +74,7 @@ def plot_ch1(runs: Path, out: Path) -> list[Path]:
     taus = [0.0, 0.01, 0.05]
     for ax, (cid, name) in zip(axes, DRIFTS, strict=True):
         df = load_summary(runs, cid)
-        for s in ("cb_branch", "gate_revert"):
+        for s in ("cb_branch", "gate_revert", MAIN):
             v = [pick(df, "unnecessary_holds", s, tau=t) for t in taus]
             _errbar(ax, taus, [a for a, _ in v], [b for _, b in v], s)
         ax.set_title(f"CH1 · {name}")
@@ -88,7 +89,7 @@ def plot_ch2a(runs: Path, out: Path) -> list[Path]:
     durs = [1, 5, 20]
     for ax, base in zip(axes, ("new_value", "unit"), strict=True):
         ids = {1: f"{base}__duration_1", 5: f"base_{base}", 20: f"{base}__duration_20"}
-        for s in ("cb_branch", "pin_only", "gate_drop", "gate_revert"):
+        for s in ("cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN):
             v = [pick(load_summary(runs, ids[d]), "err_mean", s) for d in durs]
             _errbar(ax, durs, [a for a, _ in v], [b for _, b in v], s)
         ax.set_title(f"CH2a · {base}")
@@ -105,7 +106,7 @@ def plot_ch2a_fix(runs: Path, out: Path) -> list[Path]:
     for ax, base in zip(axes, ("new_value", "unit"), strict=True):
         ids = {x: (f"{base}__{n}" if n else f"base_{base}") for x, n in levels}
         xs = [x for x, _ in levels]
-        for s in ("cb_branch", "pin_only", "gate_drop", "gate_revert"):
+        for s in ("cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN):
             v = [pick(load_summary(runs, ids[x]), "err_mean", s) for x in xs]
             _errbar(ax, xs, [a for a, _ in v], [b for _, b in v], s)
         ax.set_xticks(xs, ["2", "5", "20", "không sửa"])
@@ -129,7 +130,7 @@ def plot_ch2b(runs: Path, out: Path) -> list[Path]:
         for ax, rid in zip(axes, ("rev_total", "return_rate"), strict=True):
             if len(opened):
                 ax.axvspan(opened.min(), opened.max(), color="#fff3e0", label="sự cố mở")
-            for s in ("nothing", "cb_branch", "pin_only", "gate_drop", "gate_revert"):
+            for s in ("nothing", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN):
                 t = tr[(tr.strategy == s) & (tr.report_id == rid)].sort_values("batch")
                 ax.plot(t.batch, t.err, color=COLORS[s], label=s, lw=1.2)
             ax.set_title(f"CH2b · {base} · {rid} (seed 0)")
@@ -149,13 +150,14 @@ def plot_ch2c(runs: Path, out: Path) -> list[Path]:
         if base == "unit":
             ids = {0.0: "unit__update_frac_0", **ids}
         ufs = sorted(ids)
-        ys = []
-        for u in ufs:
-            df = load_summary(runs, ids[u])
-            ys.append(pick(df, "err_mean", "gate_drop")[0] - pick(df, "err_mean", "gate_revert")[0])
-        ax.plot(ufs, ys, marker="o", color=col, label=base)
+        for strat, ls in (("gate_revert", "--"), (MAIN, "-")):
+            ys = []
+            for u in ufs:
+                df = load_summary(runs, ids[u])
+                ys.append(pick(df, "err_mean", "gate_drop")[0] - pick(df, "err_mean", strat)[0])
+            ax.plot(ufs, ys, ls, marker="o", color=col, label=f"{base}: drop − {strat}")
     ax.axhline(0, color="#999", lw=0.8)
-    ax.set_title("CH2c · err_mean(gate_drop) − err_mean(gate_revert)")
+    ax.set_title("CH2c · err_mean(gate_drop) − err_mean(hoàn tác)")
     ax.set_xlabel("stream.update_frac")
     ax.legend(fontsize=8)
     return _save(fig, out, "ch2c_drop_tru_revert_theo_update_frac")
@@ -169,16 +171,16 @@ def plot_ch3(runs: Path, out: Path) -> list[Path]:
             ids = {lv: (f"base_{base}" if lv == 1.0 else f"{base}__{axis}_{lv:g}") for lv in levels}
             for row, metric in enumerate(("err_mean", "wrong_releases")):
                 ax = axes[row][col]
-                for s in ("cb_branch", "gate_revert"):
+                for s in ("cb_branch", MAIN):
                     v = [pick(load_summary(runs, ids[lv]), metric, s) for lv in levels]
                     ls = "-" if axis == "precision" else "--"
                     ax.plot(levels, [a for a, _ in v], ls, marker="o", color=COLORS[s],
                             label=f"{s} · theo {axis}")
                 if metric == "wrong_releases" and axis == "precision":
-                    v = [pick(load_summary(runs, ids[lv]), metric, "gate_revert", hyp_set="no_truth")
+                    v = [pick(load_summary(runs, ids[lv]), metric, MAIN, hyp_set="no_truth")
                          for lv in levels]
                     ax.plot(levels, [a for a, _ in v], ":", marker="s", color="#c62828",
-                            label="gate_revert · no_truth")
+                            label=f"{MAIN} · no_truth")
                 ax.set_title(f"CH3 · {base} · {metric}")
                 ax.set_xlabel("event_precision (—) / event_recall (--)")
                 ax.invert_xaxis()

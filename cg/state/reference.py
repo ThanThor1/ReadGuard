@@ -12,6 +12,59 @@ from cg import schema as S
 _ARGMAX = {"duckdb": "arg_max_null", "trino": "max_by"}
 
 
+def _same(a, b) -> bool:
+    return (a is None and b is None) or (a is not None and b is not None and a == b)
+
+
+def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: set[str]):
+    """Một bước của khung nhìn hoàn tác theo sự kiện (§6.4, C13). Trả (R mới, ảnh bẩn mới).
+
+    `R` là dòng phát lại của khóa (None = không có), `prev` là ảnh bẩn ngay trước sự kiện, `sus` là tập cột mà sự
+    kiện bị nghi lỗi. D = tập cột sự kiện đổi so với `prev` ('c' thì mọi cột).
+    - 'd': xóa R.
+    - không nghi lỗi ở cột nào: R = nguyên ảnh sau (sự kiện không nghi lỗi được tin cả dòng);
+    - gây lỗi (có cột nghi lỗi thuộc D): bỏ qua, R giữ nguyên;
+    - mang lỗi theo (mọi cột nghi lỗi ngoài D): có R thì áp các cột trong D vào R.
+    """
+    if op == "d":
+        return None, None
+    cols = S.names("lineitem")
+    if op == "c" or prev is None:
+        D = set(cols)
+    else:
+        D = {c for c in cols if not _same(after[c], prev[c])}
+    if not sus:
+        R = dict(after)
+    elif sus & D:
+        pass
+    elif R is not None:
+        R = {**R, **{c: after[c] for c in D}}
+    return R, dict(after)
+
+
+def revert_event_rows(con, batch: int, prefix: str = "") -> list[tuple]:
+    """Cài đặt tham chiếu của V_revert_event(B) bằng Python trên toàn bộ log bẩn ≤ B (chỉ dùng cho test).
+    Trả các dòng (đúng thứ tự cột lineitem), sắp theo khóa."""
+    cols = S.names("lineitem")
+    sus: dict[int, set[str]] = {}
+    for lsn, col in con.execute(
+        f"SELECT _lsn, column_name FROM {prefix}suspect_events WHERE table_name = 'lineitem'"
+    ).fetchall():
+        sus.setdefault(int(lsn), set()).add(col)
+    R: dict[tuple, dict | None] = {}
+    prev: dict[tuple, dict | None] = {}
+    for r in con.execute(
+        f"SELECT {', '.join(cols)}, _lsn, _op FROM {prefix}{S.log_table('dirty', 'lineitem')} "
+        f"WHERE _batch_id <= {int(batch)} ORDER BY _lsn"
+    ).fetchall():
+        after = dict(zip(cols, r[: len(cols)], strict=True))
+        key = (after["l_orderkey"], after["l_linenumber"])
+        R[key], prev[key] = replay_event(
+            R.get(key), prev.get(key), r[-1], after, sus.get(int(r[-2]), set())
+        )
+    return sorted(tuple(v[c] for c in cols) for v in R.values() if v is not None)
+
+
 def _cols(table: str, alias: str = "") -> str:
     p = f"{alias}." if alias else ""
     return ", ".join(f"{p}{c}" for c in S.names(table))

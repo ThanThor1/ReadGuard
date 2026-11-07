@@ -19,7 +19,9 @@ import pandas as pd
 from cg.bench.configs import base_new_value, variants
 from cg.bench.plots import DEFAULT, load_summary
 
-STRATS = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"]
+STRATS = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert",
+          "gate_revert_event"]
+MAIN = "gate_revert_event"  # chiến lược chính của đề tài (C13); gate_revert và gate_drop là đối chứng
 STRAT_VI = {
     "nothing": "Không làm gì",
     "alert_only": "Chỉ cảnh báo",
@@ -27,7 +29,8 @@ STRAT_VI = {
     "cb_branch": "Circuit breaker từng nhánh",
     "pin_only": "Chỉ ghim snapshot",
     "gate_drop": "Cổng + loại dòng (drop)",
-    "gate_revert": "Cổng + hoàn tác (đề tài)",
+    "gate_revert": "Cổng + hoàn tác theo cột",
+    "gate_revert_event": "Cổng + hoàn tác theo sự kiện (đề tài)",
 }
 DRIFTS = [("base_new_value", "new_value (`l_returnflag` = 'X')"),
           ("base_unit", "unit (`l_extendedprice` × 1000)"),
@@ -208,7 +211,7 @@ def sec_info(d: Data, ids: list[str]) -> str:
     if info:
         why = (f"n* = {info['n_star']} (n* thô lớn nhất = {info['n_star_raw']}, kẹp trong [5, 20]): số seed để "
                "nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds "
-               "(gate_revert, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed "
+               "(gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed "
                "(`python -m cg seeds-needed`, `runs/seeds_needed.json`)")
     else:
         why = "— (chưa chạy `python -m cg seeds-needed`)"
@@ -262,7 +265,9 @@ def sec_setup(d: Data) -> str:
         ("cb_branch", "báo cáo đọc cột của sự cố → giữ kết quả lần trước"),
         ("pin_only", "báo cáo đọc cột của sự cố → `full` ở lô start_batch − 1"),
         ("gate_drop", "cổng §8.4, chế độ `clean` dùng biến thể `drop`"),
-        ("gate_revert", "cổng §8.4 đầy đủ (khung nhìn sạch hoàn tác)"),
+        ("gate_revert", "cổng §8.4, chế độ `clean` dùng hoàn tác theo cột (V_revert, §6); đối chứng"),
+        ("gate_revert_event", "cổng §8.4, chế độ `clean` dùng hoàn tác theo sự kiện (V_revert_event, §6.4); "
+                              "chiến lược chính"),
     ]]
     metr = [[f"`{m}`", t] for m, t in [
         ("err_mean / err_max", "trung bình / lớn nhất của deviation(hiển thị, đáp án) trên các báo cáo "
@@ -308,7 +313,7 @@ def sec_main(d: Data) -> str:
 
 
 MODES = ["full", "pass", "clean", "pin", "hold", "warn"]
-MODE_STRATS = ["cb_branch", "pin_only", "gate_drop", "gate_revert"]
+MODE_STRATS = ["cb_branch", "pin_only", "gate_drop", "gate_revert", "gate_revert_event"]
 
 
 def _affected_pairs(d: Data, cid: str) -> pd.DataFrame | None:
@@ -361,7 +366,8 @@ def sec_quick(d: Data) -> str:
     """Đọc nhanh: câu theo mẫu, chỉ điền số và chiều so sánh (không diễn giải)."""
     lines = ["## 3. Đọc nhanh (câu theo mẫu, số lấy từ mục 2)"]
     for cid, name in DRIFTS:
-        g = {m: d.get(cid, m, "gate_revert")[0] for m in MAIN_METRICS}
+        g = {m: d.get(cid, m, MAIN)[0] for m in MAIN_METRICS}
+        gc = {m: d.get(cid, m, "gate_revert")[0] for m in MAIN_METRICS}
         c = {m: d.get(cid, m, "cb_branch")[0] for m in MAIN_METRICS}
         p = {m: d.get(cid, m, "pin_only")[0] for m in MAIN_METRICS}
 
@@ -369,7 +375,8 @@ def sec_quick(d: Data) -> str:
             return fmt(x, math.nan, m)
 
         lines.append(
-            f"- **{name}:** gate_revert có err_mean {f(g['err_mean'], 'err_mean')}, "
+            f"- **{name}:** gate_revert_event có err_mean {f(g['err_mean'], 'err_mean')} (hoàn tác theo cột: "
+            f"{f(gc['err_mean'], 'err_mean')}), "
             f"{_cmp(g['err_mean'], c['err_mean'])} cb_branch ({f(c['err_mean'], 'err_mean')}) và "
             f"{_cmp(g['err_mean'], p['err_mean'])} pin_only ({f(p['err_mean'], 'err_mean')}); err_mean_scalar "
             f"{f(g['err_mean_scalar'], 'err_mean_scalar')} so với {f(c['err_mean_scalar'], 'err_mean_scalar')} "
@@ -387,7 +394,7 @@ def sec_quick(d: Data) -> str:
 def sec_ch1(d: Data) -> str:
     parts = ["## 4. CH1: giữ không cần thiết theo ngưỡng tau"]
     taus = [0.0, 0.01, 0.05]
-    strats = ["cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"]
+    strats = ["cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN]
     for i, (cid, name) in enumerate(DRIFTS, 1):
         rows = [[STRAT_VI[s]] + [d.cell(cid, "unnecessary_holds", s, tau=t) for t in taus]
                 + [d.cell(cid, "wrong_releases", s, tau=t) for t in taus] for s in strats]
@@ -409,7 +416,7 @@ def _sweep(d: Data, title: str, ids: list[tuple[str, str]], strats: list[str],
 
 def sec_ch2(d: Data) -> str:
     parts = ["## 5. CH2: sai số và độ cũ theo thời gian lỗi tồn tại"]
-    st = ["cb_branch", "pin_only", "gate_drop", "gate_revert"]
+    st = ["cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN]
     m = ["err_mean", "err_mean_scalar", "err_max", "staleness_mean", "unnecessary_holds",
          "pin_fallback_rate"]
     k = 1
@@ -433,34 +440,39 @@ def sec_ch2(d: Data) -> str:
         for label, cid in levels:
             a = d.get(cid, "err_mean", "gate_drop")
             b = d.get(cid, "err_mean", "gate_revert")
-            diff = a[0] - b[0] if a[0] == a[0] and b[0] == b[0] else math.nan
+            e = d.get(cid, "err_mean", MAIN)
+
+            def df(x, y):
+                return x[0] - y[0] if x[0] == x[0] and y[0] == y[0] else math.nan
+
             rows.append([base, label, str(d.seeds_done(cid)), fmt(*a, "err_mean"), fmt(*b, "err_mean"),
-                         fmt(diff, math.nan, "err_mean")])
-    parts.append(f"### 5.{k} Loại dòng (drop) so với hoàn tác (revert) theo update_frac (CH2c)\n\n"
-                 + _table(["Drift", "update_frac", "Seed", "err_mean gate_drop",
-                           "err_mean gate_revert", "Hiệu drop − revert"], rows))
+                         fmt(*e, "err_mean"), fmt(df(a, b), math.nan, "err_mean"),
+                         fmt(df(a, e), math.nan, "err_mean")])
+    parts.append(f"### 5.{k} Ba cách làm sạch theo update_frac (CH2c): loại dòng, hoàn tác theo cột, theo sự kiện"
+                 "\n\n" + _table(["Drift", "update_frac", "Seed", "err_mean gate_drop", "err_mean gate_revert",
+                                  "err_mean gate_revert_event", "drop − theo cột", "drop − theo sự kiện"], rows))
     k += 1
     m2 = ["err_mean", "err_mean_scalar", "unnecessary_holds", "wrong_releases", "pin_fallback_rate"]
     parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · new_value", [
         ("rate = 0.1", "new_value__rate_0.1"), ("rate = 0.5", "new_value__rate_0.5"),
         ("rate = 1.0 (gốc)", "base_new_value")],
-        ["cb_branch", "gate_revert"], m2))
+        ["cb_branch", "gate_revert", MAIN], m2))
     k += 1
     parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · unit", [
         ("rate = 0.1", "unit__rate_0.1"), ("rate = 0.5", "unit__rate_0.5"),
-        ("rate = 1.0 (gốc)", "base_unit")], ["cb_branch", "gate_revert"], m2))
+        ("rate = 1.0 (gốc)", "base_unit")], ["cb_branch", "gate_revert", MAIN], m2))
     k += 1
     parts.append(_sweep(d, f"### 5.{k} Theo hệ số đổi đơn vị · unit", [
         ("factor = 1.1", "unit__factor_1.1"), ("factor = 2", "unit__factor_2"),
         ("factor = 10", "unit__factor_10"), ("factor = 1000 (gốc)", "base_unit")],
-        ["cb_branch", "pin_only", "gate_revert"],
+        ["cb_branch", "pin_only", "gate_revert", MAIN],
         ["err_mean", "err_mean_scalar", "staleness_mean", "unnecessary_holds", "wrong_releases",
          "pin_fallback_rate"]))
     k += 1
     rows = []
     for cid, name in DRIFTS[:2]:
         for r in (1, 3, 6):
-            for s in ("nothing", "cb_branch", "gate_revert"):
+            for s in ("nothing", "cb_branch", MAIN):
                 rows.append([name.split(" ")[0], str(r), STRAT_VI[s]]
                             + [d.cell(cid, mm, s, refresh_every=r)
                                for mm in ("err_mean", "staleness_mean", "wrong_unlabeled",
@@ -473,7 +485,7 @@ def sec_ch2(d: Data) -> str:
     for cid, name in DRIFTS + [("new_value__fix_after_null", "new_value, không sửa (fix_after = null)"),
                                ("unit__fix_after_null", "unit, không sửa (fix_after = null)")]:
         for mh, label in ((-1, "None"), (3, "3"), (8, "8")):
-            for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"):
+            for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN):
                 rows.append([name.split(" (")[0], label, STRAT_VI[s]]
                             + [d.cell(cid, mm, s, max_hold=mh)
                                for mm in ("err_mean", "err_mean_scalar", "staleness_mean",
@@ -494,12 +506,12 @@ def sec_ch3(d: Data) -> str:
             ids = [(f"{axis} = 1.0 (gốc)", f"base_{base}")] + [
                 (f"{axis} = {lv:g}", f"{base}__{axis}_{lv:g}") for lv in (0.9, 0.7, 0.5)]
             parts.append(_sweep(d, f"### 6.{k} Theo event_{axis} · {base}", ids,
-                                ["cb_branch", "gate_revert"], m))
+                                ["cb_branch", "gate_revert", MAIN], m))
             k += 1
     rows = []
     for cid, name in DRIFTS[:2]:
         for fp, fn in ((0.0, 0.0), (0.05, 0.0), (0.0, 0.05), (0.05, 0.05)):
-            for s in ("alert_only", "cb_single", "cb_branch", "gate_revert"):
+            for s in ("alert_only", "cb_single", "cb_branch", MAIN):
                 rows.append([name.split(" ")[0], f"{fp:g}", f"{fn:g}", STRAT_VI[s]]
                             + [d.cell(cid, mm, s, batch_fp=fp, batch_fn=fn)
                                for mm in ("unnecessary_holds", "wrong_unlabeled", "err_mean")])
@@ -511,10 +523,10 @@ def sec_ch3(d: Data) -> str:
     for cid, name in DRIFTS:
         for hs in ("default", "no_truth"):
             rows.append([name.split(" ")[0], hs]
-                        + [d.cell(cid, mm, "gate_revert", hyp_set=hs)
+                        + [d.cell(cid, mm, MAIN, hyp_set=hs)
                            for mm in ("wrong_releases", "err_mean", "unnecessary_holds",
                                       "range_coverage")])
-    parts.append(f"### 6.{k} Tập giả thuyết thiếu cách hiểu đúng (hyp_set = no_truth) · gate_revert\n\n"
+    parts.append(f"### 6.{k} Tập giả thuyết thiếu cách hiểu đúng (hyp_set = no_truth) · gate_revert_event\n\n"
                  + _table(["Drift", "hyp_set", "wrong_releases", "err_mean", "unnecessary_holds",
                            "range_coverage"], rows))
     k += 1
@@ -523,12 +535,12 @@ def sec_ch3(d: Data) -> str:
         for label, cid in (("oracle", f"base_{base}"), ("rules", f"{base}__detector_rules")):
             rows.append([base, label, str(d.seeds_done(cid)),
                          d.cell(cid, "mark_precision", "_run"), d.cell(cid, "mark_recall", "_run"),
-                         d.cell(cid, "err_mean", "gate_revert"),
-                         d.cell(cid, "wrong_unlabeled", "gate_revert"),
-                         d.cell(cid, "pin_fallback_rate", "gate_revert")])
+                         d.cell(cid, "err_mean", MAIN),
+                         d.cell(cid, "wrong_unlabeled", MAIN),
+                         d.cell(cid, "pin_fallback_rate", MAIN)])
     parts.append(f"### 6.{k} RulesDetector so với oracle (CH4: đánh dấu dòng)\n\n" + _table(
-        ["Drift", "Bộ phát hiện", "Seed", "mark_precision", "mark_recall", "err_mean gate_revert",
-         "wrong_unlabeled gate_revert", "pin_fallback_rate gate_revert"], rows))
+        ["Drift", "Bộ phát hiện", "Seed", "mark_precision", "mark_recall", "err_mean gate_revert_event",
+         "wrong_unlabeled gate_revert_event", "pin_fallback_rate gate_revert_event"], rows))
     return "\n\n".join(parts)
 
 
@@ -551,12 +563,11 @@ def sec_cost(d: Data) -> str:
 
 
 def sec_all(d: Data, ids: list[str]) -> str:
-    cols = [("err_mean", "gate_revert"), ("err_mean", "cb_branch"), ("err_mean_scalar", "gate_revert"),
-            ("err_mean_scalar", "cb_branch"), ("staleness_mean", "gate_revert"),
-            ("staleness_mean", "cb_branch"), ("unnecessary_holds", "gate_revert"),
-            ("unnecessary_holds", "cb_branch"), ("wrong_releases", "gate_revert"),
-            ("wrong_unlabeled", "gate_revert"), ("hold_recall", "gate_revert"),
-            ("pin_fallback_rate", "gate_revert")]
+    cols = [("err_mean", MAIN), ("err_mean", "gate_revert"), ("err_mean", "gate_drop"),
+            ("err_mean", "cb_branch"), ("err_mean_scalar", MAIN), ("err_mean_scalar", "cb_branch"),
+            ("staleness_mean", MAIN), ("staleness_mean", "cb_branch"), ("unnecessary_holds", MAIN),
+            ("unnecessary_holds", "cb_branch"), ("wrong_releases", MAIN), ("wrong_unlabeled", MAIN),
+            ("hold_recall", MAIN), ("pin_fallback_rate", MAIN)]
     rows = []
     for cid in ids:
         rows.append([f"`{cid}`", str(d.seeds_done(cid))]
@@ -596,10 +607,11 @@ def invariant_checks(runs: Path, cfg_ids: list[str] | None = None) -> dict:
                 v = {(x.strategy, x.metric): x.value for x in g.itertuples()}
                 tag = f"{c.id}/seed={seed}/refresh={r}"
                 ok = all(v.get((s, "wrong_unlabeled_all"), 1) == 0
-                         for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"))
+                         for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN))
                 _tally(checks["wu"], ok, tag)
-                _tally(checks["wr"], v.get(("gate_revert", "wrong_releases_all"), 1) == 0, tag)
-                _tally(checks["uh"], v.get(("gate_revert", "unnecessary_holds_all"), 1)
+                _tally(checks["wr"], all(v.get((s, "wrong_releases_all"), 1) == 0
+                                         for s in ("gate_revert", MAIN)), tag)
+                _tally(checks["uh"], v.get((MAIN, "unnecessary_holds_all"), 1)
                        <= v.get(("cb_branch", "unnecessary_holds_all"), 0), tag)
         for sd in sorted((d.runs / c.id).glob("seed=*")):
             p = sd / "trace.parquet"
@@ -608,18 +620,20 @@ def invariant_checks(runs: Path, cfg_ids: list[str] | None = None) -> dict:
             tr = pd.read_parquet(p)
             _tally(checks["pass"], bool((tr[tr["mode"] == "pass"].err <= 1e-9).all()), f"{c.id}/{sd.name}")
             if c.drift.type == "new_value":
-                t = tr[tr.strategy.isin(["cb_branch", "gate_revert"])
+                t = tr[tr.strategy.isin(["cb_branch", "gate_revert", MAIN])
                        & tr.report_id.isin(["line_count", "orders_total"])]
                 _tally(checks["lc"], set(t["mode"]) <= {"full"}, f"{c.id}/{sd.name}")
     return checks
 
 
 INV_NAMES = {
-    "wu": "wrong_unlabeled = 0 với cb_single, cb_branch, pin_only, gate_drop, gate_revert (refresh 1 và 3)",
-    "wr": "wrong_releases = 0 với gate_revert (refresh 1 và 3)",
+    "wu": "wrong_unlabeled = 0 với cb_single, cb_branch, pin_only, gate_drop, gate_revert, gate_revert_event "
+          "(refresh 1 và 3)",
+    "wr": "wrong_releases = 0 với gate_revert và gate_revert_event (refresh 1 và 3)",
     "pass": "mọi cặp ở chế độ pass có deviation(hiển thị, đáp án) ≤ 1e-9 (refresh 1)",
-    "uh": "unnecessary_holds(gate_revert) ≤ unnecessary_holds(cb_branch) (refresh 1 và 3)",
-    "lc": "line_count, orders_total không bao giờ bị giữ (cb_branch, gate_revert; drift new_value)",
+    "uh": "unnecessary_holds(gate_revert_event) ≤ unnecessary_holds(cb_branch) (refresh 1 và 3)",
+    "lc": "line_count, orders_total không bao giờ bị giữ (cb_branch, gate_revert, gate_revert_event; "
+          "drift new_value)",
 }
 
 
@@ -671,6 +685,10 @@ def sec_limits() -> str:
         "Khung nhìn sạch (`clean`) làm số **thiếu** chứ không làm số **đúng**: dòng chưa từng có giá trị "
         "sạch bị loại, dòng bị đổi nghĩa quay về giá trị sạch trước đó. err_mean của gate_revert ở chế độ "
         "clean vì thế khác 0.",
+        "Hoàn tác theo cột (gate_revert) chỉ đúng khi sự kiện gây lỗi chỉ đổi cột drift. Với new_value, sự kiện "
+        "trả hàng đổi cả `l_returnflag` và `l_linestatus`: hoàn tác theo cột cho tổ hợp (N, F) không có trong dữ "
+        "liệu sạch. Hoàn tác theo sự kiện (gate_revert_event, §6.4) bỏ qua cả sự kiện gây lỗi; nó đúng dưới các "
+        "giả định của §6.4 (sự kiện không nghi lỗi được tin cả dòng).",
         "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần "
         "hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.",
         "Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không "

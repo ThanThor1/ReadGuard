@@ -43,6 +43,8 @@ SUS_SCHEMA = pa.schema(
 TRUTH_SCHEMA = pa.schema(
     [("table_name", pa.string()), ("_lsn", pa.int64()), ("column_name", pa.string())]
 )
+# Khung nhìn sạch của ba chiến lược cổng (revert, drop, revert_event); phần dư tính trên từng khung nhìn (C13).
+RESIDUAL_VIEWS = ["v_revert", "v_drop", "v_revert_event"]
 # Mã nguồn quyết định nội dung luồng và kết quả truth/full: đổi mã thì khóa cache đổi theo, không dùng nhầm cache cũ.
 _KEY_SOURCES = ["cg/schema.py", "cg/config.py", "cg/gen/*.py", "cg/state/views.py", "reports/*.yaml"]
 
@@ -170,7 +172,8 @@ class BatchState:
     batch: int
     incidents: list[Incident]
     suspects: pa.Table
-    stats: dict[str, tuple[bool, int, int]]  # incident_id -> (widespread, n_suspect_cur, residual)
+    # incident_id -> (widespread, n_suspect_cur, residual revert, residual drop, residual revert_event)
+    stats: dict[str, tuple[bool, int, int, int, int]]
     timing: dict[str, float] = field(default_factory=dict)
 
 
@@ -235,7 +238,7 @@ class Simulation:
         timing["detect"] += time.perf_counter() - t
         return BatchState(b, incidents, sus, stats, timing)
 
-    def incident_stats(self, incidents: list[Incident]) -> dict[str, tuple[bool, int, int]]:
+    def incident_stats(self, incidents: list[Incident]) -> dict[str, tuple]:
         out = {}
         if not incidents:
             return out
@@ -245,5 +248,9 @@ class Simulation:
                 f"SELECT COUNT(*) FROM dirty_cur_lineitem WHERE {S.sus_col(inc.column)}"
             ).fetchone()[0]
             # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
-            out[inc.incident_id] = (total > 0 and n / total > 0.5, int(n), residual(self.con, inc))
+            out[inc.incident_id] = (
+                total > 0 and n / total > 0.5,
+                int(n),
+                *(residual(self.con, inc, f"{v}.lineitem") for v in RESIDUAL_VIEWS),
+            )
         return out

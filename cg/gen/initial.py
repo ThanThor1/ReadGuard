@@ -89,6 +89,11 @@ def load_initial(con, sf: float, cache_dir=_AUTO) -> InitialInfo:
             con.execute(f"INSERT INTO {cur} SELECT {cols}{extra} FROM main.{table}")
 
     con.execute(S.ddl(S.LASTCLEAN, S.lastclean_cols()))
+    # §6.4: ở lô 0 mọi sự kiện là 'c' không nghi lỗi, nên dòng phát lại = dòng hiện tại.
+    con.execute(S.ddl(S.REPLAY, S.COLS["lineitem"]))
+    con.execute(
+        f"INSERT INTO {S.REPLAY} SELECT {', '.join(S.names('lineitem'))} FROM main.lineitem"
+    )
     keys = ", ".join(S.KEYS["lineitem"])
     mon = ", ".join(S.MONITORED)
     trues = ", ".join("true" for _ in S.MONITORED)

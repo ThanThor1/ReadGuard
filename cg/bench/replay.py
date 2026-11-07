@@ -27,7 +27,10 @@ from cg.gate.lineage import columns_read
 from cg.reports.registry import load_reports
 
 STRATEGIES = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop",
-              "gate_revert"]
+              "gate_revert", "gate_revert_event"]
+# Chiến lược cổng → biến thể của chế độ clean và vị trí phần dư của khung nhìn đó trong stats (C13).
+GATE_VARIANT = {"gate_drop": ("drop", 3), "gate_revert": ("revert", 2),
+                "gate_revert_event": ("revert_event", 4)}
 TAUS = [0.0, 0.01, 0.05]
 REFRESH = [1, 3, 6]
 BATCH_FP = [0.0, 0.05]
@@ -70,16 +73,18 @@ class RunLog:
         inc = pd.read_parquet(seed_dir / "incidents.parquet")
         self.inc_df = inc
         self.open: dict[int, list[Incident]] = {}
-        self.stats: dict[int, dict[str, tuple[bool, int, int]]] = {}
-        has_res = "residual" in inc.columns
+        self.stats: dict[int, dict[str, tuple]] = {}
+        has = {c: c in inc.columns for c in ("residual", "residual_drop", "residual_event")}
         for r in inc.itertuples(index=False):
             if not pd.isna(r.end_batch):
                 continue
             i = Incident(r.incident_id, S.MONITORED_TABLE, r.column, r.drift_type,
                          int(r.start_batch), None, r.certainty, json.loads(r.params_json))
             self.open.setdefault(int(r.batch), []).append(i)
+            res = [int(getattr(r, c)) if has[c] else 0
+                   for c in ("residual", "residual_drop", "residual_event")]
             self.stats.setdefault(int(r.batch), {})[r.incident_id] = (
-                bool(r.widespread), int(r.n_suspect_cur), int(r.residual) if has_res else 0)
+                bool(r.widespread), int(r.n_suspect_cur), *res)
         self.marking = pd.read_parquet(seed_dir / "marking.parquet")
         self.timing = pd.read_parquet(seed_dir / "timing.parquet")
         self.storage = json.loads((seed_dir / "storage.json").read_text(encoding="utf-8"))
@@ -165,11 +170,14 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
         if b > 0 and u_fp[b] < fp:
             fake = Incident(f"fake@{b}", S.MONITORED_TABLE, "l_returnflag", "new_value", b, None,
                             "exact", {"known_values": known})
-            return "fake", [fake], {fake.incident_id: (False, 0, 0)}
+            return "fake", [fake], {fake.incident_id: (False, 0, 0, 0, 0)}
         return "none", [], {}
 
-    def gate(rep, b, kind, incs, stats, hyp_set, tau):
-        key = (rep.id, b, kind, hyp_set, tau)
+    def gate(rep, b, kind, incs, stats, hyp_set, tau, strat):
+        # Phần dư của chính khung nhìn mà chiến lược dùng ở chế độ clean (C13).
+        ridx = GATE_VARIANT[strat][1]
+        key = (rep.id, b, kind, hyp_set, tau, ridx)
+        stats = {k: (v[0], v[1], v[ridx]) for k, v in stats.items()}
         d = memo.get(key)
         if d is not None:
             return d
@@ -250,13 +258,13 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
                             else:
                                 s = f
                         else:
-                            mode, rb, env, _ = gate(rep, b, kind, incs, stats, hyp_set, tau)
+                            mode, rb, env, _ = gate(rep, b, kind, incs, stats, hyp_set, tau, strat)
                             if mode == "full":
                                 s = f
                             elif mode in ("pass", "warn"):
                                 s = Shown(f.rid, mode, True, b, env)
                             elif mode == "clean":
-                                var = "drop" if strat == "gate_drop" else "revert"
+                                var = GATE_VARIANT[strat][0]
                                 s = Shown(log.res[(rep.id, b, var)], "clean", True, b, env)
                             else:
                                 s = Shown(full[(rep.id, rb)], "pin", True, rb)
@@ -270,7 +278,7 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
                         else:
                             held_cnt[rep.id] = 0
                         new[rep.id] = s
-                    if cfg.group_consistency and strat in ("gate_drop", "gate_revert"):
+                    if cfg.group_consistency and strat in GATE_VARIANT:
                         _group_pin(log, reps, new, full)
                     shown = new
                 for rep in reps:
