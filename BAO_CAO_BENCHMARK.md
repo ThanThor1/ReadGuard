@@ -18,8 +18,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 
 | Mục | Giá trị |
 |---|---|
-| Thời điểm sinh báo cáo | 2026-11-07 20:24 |
-| Commit git | b7dd452 (có thay đổi chưa commit trong cg/, reports/, configs/) |
+| Thời điểm sinh báo cáo | 2026-11-07 20:55 |
+| Commit git | 72d6ab4 |
 | Phần mềm | Python 3.11.15 · DuckDB 2.0.0 · sqlglot 30.30.0 · pandas 3.1.1 · numpy 2.4.6 |
 | Máy | AMD Ryzen 5 6600H with Radeon Graphics × 12 luồng, RAM 14.3 GB |
 | Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 480994, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m cg seeds-needed`, `runs/seeds_needed.json`) |
@@ -67,6 +67,7 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 |---|---|
 | `err_mean / err_max` | trung bình / lớn nhất của deviation(hiển thị, đáp án) trên các báo cáo bị ảnh hưởng thật ít nhất một lần trong cửa sổ |
 | `err_mean_scalar / err_max_scalar` | như trên, chỉ báo cáo `kind = scalar` (grouped/topk bị phạt 1.0 khi lệch nhóm) |
+| `err_mean_fixed / err_mean_scalar_fixed` | như err_mean / err_mean_scalar nhưng trên tập báo cáo cố định: bị ảnh hưởng thật ít nhất một lần ở tau = 0 (không đổi theo tau; dùng cho đường cong theo tau, mục 4b) |
 | `staleness_mean` | trung bình B − lô dữ liệu đang hiển thị |
 | `unnecessary_holds` | số cặp (báo cáo, lô) bị giữ (clean, pin, giữ của CB) mà không bị ảnh hưởng thật |
 | `wrong_releases` | số cặp (r, B) mà ¬held ∧ mode ≠ warn ∧ affected_true(r, read_batch): số đang hiện không giữ, không cảnh báo, và sai ở chính lô dữ liệu của nó. **Khác v1:** v1 xét affected_true(r, B) ở lô hiện tại, nên khi làm mới thưa số cũ nhưng đúng ở lô của nó cũng bị tính. Ở refresh_every = 1 hai định nghĩa trùng nhau |
@@ -561,24 +562,24 @@ Tham số replay khác ở mặc định. Ô dạng `trung bình ± nửa KTC 95
 
 ## 4b. Đường Pareto theo tau (gate_revert_event; cb_branch làm mốc)
 
-Các mức tau 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1 chỉ được replay ở tổ hợp có mọi tham số khác ở mặc định. Lưu ý: nhãn "bị ảnh hưởng thật" phụ thuộc tau (§11.3), nên khi tau tăng, tập báo cáo tính err_mean và định nghĩa unnecessary_holds cũng đổi theo; cb_branch vì thế cũng đổi theo tau dù quyết định của nó không dùng tau. Hình: `runs/figures/pareto_tau.png` (cb_branch vẽ một điểm ở tau = 0).
+Các mức tau 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1 chỉ được replay ở tổ hợp có mọi tham số khác ở mặc định. Trục sai số dùng `err_mean_fixed` / `err_mean_scalar_fixed`: cùng định nghĩa với err_mean / err_mean_scalar nhưng trên **tập báo cáo cố định** (bị ảnh hưởng thật ít nhất một lần ở tau = 0, cùng seed, cùng cấu hình), nên so được giữa các mức tau; ở tau = 0 hai chỉ số trùng nhau. Trục unnecessary_holds đếm lần giữ báo cáo không lệch đáp án quá tau, tức là "không cần giữ" theo đúng dung sai tau mà chủ báo cáo chọn. cb_branch không dùng tau nên trên hình là một điểm (tau = 0); bảng ghi sai số của nó (không đổi theo tau) và số lần giữ của nó tính theo dung sai tau. Hình: `runs/figures/pareto_tau.png`.
 
 ### 4b.1 new_value (`l_returnflag` = 'X')
 
-| tau | unnecessary_holds (gate_revert_event) | err_mean (gate_revert_event) | err_mean_scalar (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean (cb_branch) | err_mean_scalar (cb_branch) |
+| tau | unnecessary_holds (gate_revert_event) | err_mean_fixed (gate_revert_event) | err_mean_scalar_fixed (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean_fixed (cb_branch) | err_mean_scalar_fixed (cb_branch) |
 |---|---|---|---|---|---|---|---|
 | 0 | 10.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
-| 0.001 | 0.1 ± 0.1 | 0.0010 ± 0.0000 | 0.0013 ± 0.0000 | 0.0 ± 0.0 | 22.4 ± 0.4 | 0.0023 ± 0.0001 | 0.0016 ± 0.0001 |
-| 0.002 | 0.0 ± 0.0 | 0.0010 ± 0.0000 | 0.0013 ± 0.0000 | 0.0 ± 0.0 | 26.1 ± 0.2 | 0.0023 ± 0.0001 | 0.0016 ± 0.0001 |
-| 0.005 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
-| 0.01 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
-| 0.02 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
-| 0.05 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
-| 0.1 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
+| 0.001 | 0.1 ± 0.1 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 22.4 ± 0.4 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.002 | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 26.1 ± 0.2 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.005 | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.01 | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.02 | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.05 | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.1 | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
 
 ### 4b.2 unit (`l_extendedprice` × 1000)
 
-| tau | unnecessary_holds (gate_revert_event) | err_mean (gate_revert_event) | err_mean_scalar (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean (cb_branch) | err_mean_scalar (cb_branch) |
+| tau | unnecessary_holds (gate_revert_event) | err_mean_fixed (gate_revert_event) | err_mean_scalar_fixed (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean_fixed (cb_branch) | err_mean_scalar_fixed (cb_branch) |
 |---|---|---|---|---|---|---|---|
 | 0 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
 | 0.001 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
@@ -591,16 +592,16 @@ Các mức tau 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1 chỉ được repl
 
 ### 4b.3 null_spike (`l_discount` = NULL)
 
-| tau | unnecessary_holds (gate_revert_event) | err_mean (gate_revert_event) | err_mean_scalar (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean (cb_branch) | err_mean_scalar (cb_branch) |
+| tau | unnecessary_holds (gate_revert_event) | err_mean_fixed (gate_revert_event) | err_mean_scalar_fixed (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean_fixed (cb_branch) | err_mean_scalar_fixed (cb_branch) |
 |---|---|---|---|---|---|---|---|
 | 0 | 0.1 ± 0.1 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.0 ± 0.0 | 10.1 ± 0.1 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
-| 0.001 | 1.3 ± 1.1 | 0.0048 ± 0.0005 | — | 0.0 ± 0.0 | 37.5 ± 1.4 | 0.0057 ± 0.0006 | — |
-| 0.002 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
-| 0.005 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
-| 0.01 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
-| 0.02 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
-| 0.05 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
-| 0.1 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
+| 0.001 | 1.3 ± 1.1 | 0.0012 ± 0.0003 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 37.5 ± 1.4 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.002 | 0.0 ± 0.0 | 0.0003 ± 0.0000 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.005 | 0.0 ± 0.0 | 0.0003 ± 0.0000 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.01 | 0.0 ± 0.0 | 0.0003 ± 0.0000 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.02 | 0.0 ± 0.0 | 0.0003 ± 0.0000 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.05 | 0.0 ± 0.0 | 0.0003 ± 0.0000 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.1 | 0.0 ± 0.0 | 0.0003 ± 0.0000 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
 
 ## 5. CH2: sai số và độ cũ theo thời gian lỗi tồn tại
 
@@ -1211,7 +1212,7 @@ Thời gian đo khi nhiều lần chạy song song trên cùng máy (4 tiến tr
 | CH2b: sai số từng lô, unit, seed 0 | [runs/figures/ch2b_sai_so_theo_lo_base_unit.png](runs/figures/ch2b_sai_so_theo_lo_base_unit.png) |
 | CH2c: drop − revert theo update_frac | [runs/figures/ch2c_drop_tru_revert_theo_update_frac.png](runs/figures/ch2c_drop_tru_revert_theo_update_frac.png) |
 | CH3: theo precision / recall | [runs/figures/ch3_theo_precision_recall.png](runs/figures/ch3_theo_precision_recall.png) |
-| Pareto theo tau: unnecessary_holds / err_mean, err_mean_scalar | [runs/figures/pareto_tau.png](runs/figures/pareto_tau.png) |
+| Pareto theo tau: unnecessary_holds / err_mean_fixed, err_mean_scalar_fixed | [runs/figures/pareto_tau.png](runs/figures/pareto_tau.png) |
 | Chi phí và lưu trữ | [runs/figures/chi_phi_va_luu_tru.png](runs/figures/chi_phi_va_luu_tru.png) |
 
 ## 11. Giới hạn của kết quả
