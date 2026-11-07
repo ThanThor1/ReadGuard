@@ -479,3 +479,84 @@ Ghi lại khác (không dừng; cùng loại đã ghi ở bậc 3):
 
 **Cổng bậc 4: KHÔNG ĐẠT** theo luật "vi phạm điều kiện 1 thì dừng". Dữ liệu 20 seed đã đủ và qua mọi kiểm tra lỗi
 code. Chưa làm Phần E; chưa quyết định.
+
+### Quyết định sau bậc 4 (2026-11-07)
+
+Đây là đánh đổi, không phải lỗi: không sửa định nghĩa, không chạy lại, làm Phần E. Báo cáo bổ sung: cơ chế "giữ giá
+cũ" trong mục giới hạn (ví dụ seed 11 lô 22; 15 cặp vi phạm vế (b) đều thuộc `unit__duration_20` / `top10_parts`), mục
+2d đối đầu từng cặp, mục "Kết quả chính" có KTC 95%. Ghi ở DECISIONS.md ("quyết định sau bậc 4"). **Bậc 4 coi như
+xong** với dữ liệu đã chạy.
+
+## Phần E (2026-11-07)
+
+- `python -m cg plot` (8 hình ở `runs/figures/`), `python -m cg report` → `BAO_CAO_BENCHMARK.md` (mẫu cố định, 37 cấu
+  hình × 20 seed, n* = 20 kèm lý do ở mục 0).
+- Báo cáo thêm: mục "Kết quả chính" (7 ý, hiệu theo cặp seed và KTC 95%), mục 2d (đối đầu từng cặp), các ý giới hạn
+  mới (giữ giá cũ, thả nhầm khi recall thấp, NaN khi tập báo cáo bị ảnh hưởng rỗng). Test mới `tests/test_bao_cao.py`;
+  `pytest`: 71 qua.
+- Ghi lại (không dừng): err_mean NaN ở các tổ hợp replay **không mặc định** khi không báo cáo nào lệch quá tau
+  (null_spike với tau ≥ 0.01; `err_mean_scalar` khi không báo cáo scalar nào bị ảnh hưởng). Đây là trung bình trên tập
+  rỗng, đã có từ v1 (null_spike, tau 0.05). `unit__recall_0.5`: wrong_releases của gate_revert_event 0.40 ± 0.38, của
+  cb_branch 0: khi bộ phát hiện bỏ sót, phép thử giả thuyết không thấy lỗi chưa đánh dấu.
+
+## So sánh v1 và v2
+
+Tham số mặc định, 20 seed, số dạng trung bình ± nửa KTC 95%. v1 lấy từ `BAO_CAO_BENCHMARK_v1.md` (ở v1, "gate_revert"
+là "Cổng + hoàn tác (đề tài)"; v1 chưa có gate_revert_event).
+
+| Cấu hình | Chiến lược | err_mean v1 | err_mean v2 | staleness_mean v1 | staleness_mean v2 | unnecessary_holds v1 | unnecessary_holds v2 |
+|---|---|---|---|---|---|---|---|
+| base_new_value | cb_branch | 0.1329 ± 0.0004 | 0.0019 ± 0.0001 | 15.38 | 1.29 | 81.0 | 10.0 |
+| base_new_value | gate_revert (theo cột) | 0.1650 ± 0.0001 | 0.0116 ± 0.0002 | 0.00 | 0.00 | 48.0 | 10.0 |
+| base_new_value | gate_revert_event | — | 0.0009 ± 0.0000 | — | 0.00 | — | 10.0 |
+| base_unit | cb_branch | 0.1676 ± 0.0042 | 0.0122 ± 0.0028 | 15.38 | 1.29 | 0.2 ± 0.2 | 0.2 ± 0.2 |
+| base_unit | gate_revert (theo cột) | 0.4094 ± 0.0074 | 0.0062 ± 0.0025 | 0.00 | 0.00 | 0.0 | 0.0 |
+| base_unit | gate_revert_event | — | 0.0062 ± 0.0025 | — | 0.00 | — | 0.0 |
+
+Giải thích:
+
+1. Ở v1, cổng thua cb_branch về err_mean (0.165 so với 0.133 ở new_value, 0.409 so với 0.168 ở unit). Nguyên nhân là
+   kịch bản, không phải cơ chế cổng: sự cố không bao giờ đóng (không có đội nguồn sửa), và `N_MAX_HOLD = 48` chỉ áp cho
+   cổng. Sau 48 lô cổng bị buộc chuyển sang `warn` và hiện số bẩn (hold_recall v1 = 0.593), còn cb_branch giữ mãi. Lợi
+   thế unnecessary_holds của cổng ở v1 (48 so với 81) cũng đến từ chính mốc này: 48/81 = 0.593, đúng bằng hold_recall.
+2. Ở v2 (C1, C2, C9), nguồn sửa sau 5 lô và hạn giữ áp đều, nên sai số của mọi chiến lược giảm một tới hai bậc độ lớn
+   và cổng thấp hơn cb_branch: 0.0009 so với 0.0019 (new_value), 0.0062 so với 0.0122 (unit). Số v1 và v2 không so
+   trực tiếp được vì kịch bản khác (100 lô so với 30, new_value rate 0.1 so với 1.0, C3, C4). Chênh lệch tuyệt
+   đối nhỏ (0.001 và 0.006 đơn vị sai số), vì khi sự cố ngắn thì cb_branch chỉ cũ khoảng 1.3 lô.
+3. Lợi thế của cổng nhỏ đi ở hai chỗ. Ở new_value với tau = 0, unnecessary_holds bằng nhau (10.0 cả hai); cổng chỉ bớt
+   giữ khi tau ≥ 0.01 (0 so với 40). Độ cũ (staleness) giảm từ 15.4 xuống 1.3 lô cho cb_branch, nên khoảng cách độ cũ
+   còn lại cũng nhỏ đi. Lợi thế lớn trở lại khi nguồn không sửa (`fix_after = null`: unit 0.0132 so với 0.0454) hoặc
+   drift kéo dài (độ cũ 3.9 lô ở `duration = 20`).
+4. Hoàn tác theo cột (đề tài ở v1) tệ hơn cb_branch ở new_value v2 (0.0116 so với 0.0019), vì tạo tổ hợp (N, F). Kết
+   quả này dẫn tới C13. Hoàn tác theo sự kiện sửa được điều đó, nhưng ở new_value vẫn nhỉnh hơn loại dòng một chút
+   (0.0009 so với 0.0008; loại dòng thắng ở 10 939 cặp, thua ở 1 656 cặp, đều do `nonreturned_lines`, `return_rate`,
+   `rev_total`, mỗi cặp chênh dưới 0.001). Ở unit, hoàn tác thắng loại dòng ở 19 168 cặp và thua ở 17 cặp.
+
+### Ba cách làm sạch: loại dòng, hoàn tác theo cột, hoàn tác theo sự kiện
+
+Ví dụ `q1` (gộp theo `l_returnflag`, `l_linestatus`), `base_new_value`, seed 0, lô 14 (drift new_value lô 10–14). Bộ
+sinh trả hàng 395 dòng trong cửa sổ drift; luồng sạch ghi (R, F), luồng bẩn ghi (X, F). Sự kiện trả hàng đổi **hai**
+cột: `l_returnflag` N → R/X và `l_linestatus` O → F.
+
+| Nhóm (flag, status) | Đáp án | Không làm sạch (`full`) | Loại dòng | Hoàn tác theo cột | Hoàn tác theo sự kiện |
+|---|---|---|---|---|---|
+| (A, F) | 146 861 | 146 861 | 146 861 | 146 861 | 146 861 |
+| (N, F) | 3 670 | 3 670 | 3 670 | **4 065** | 3 678 |
+| (N, O) | 302 774 | 302 774 | 302 774 | 302 774 | 303 161 |
+| (R, F) | 147 338 | 146 943 | 146 943 | 146 943 | 146 943 |
+| (X, F) | — | **395** | — | — | — |
+| Sai số (trace) | 0 | 1.000 | 0.0027 | **0.1076** | 0.0027 |
+
+(Số là `count_order`.)
+- **Loại dòng** bỏ 395 dòng bị đánh dấu: (R, F) thiếu 395, sai số 395 / 147 338 = 0.0027.
+- **Hoàn tác theo cột** chỉ đưa cột drift về giá trị sạch trước đó (X → N) mà giữ `l_linestatus = F` của chính sự kiện
+  lỗi. Kết quả là 395 dòng (N, F), tổ hợp không có trong dữ liệu sạch, làm nhóm (N, F) lệch 10.8%.
+- **Hoàn tác theo sự kiện** bỏ qua cả sự kiện trả hàng nên dòng quay về trạng thái trước đó: 387 dòng (N, O) và 8 dòng
+  (N, F) (đã giao trước khi trả hàng). Mọi tổ hợp đều có thể có; số liệu chỉ "cũ" (chưa phản ánh lần trả hàng), nên
+  sai số bằng loại dòng (vẫn thiếu đúng 395 dòng ở (R, F)).
+
+Với drift unit, sự kiện gây lỗi chỉ đổi một cột, nên hai cách hoàn tác trùng nhau từng dòng. Khác với loại dòng, hoàn
+tác giữ lại dòng có sự kiện gây lỗi với giá trị trước đó (giá cũ nếu sự kiện là một lần đổi giá thật), còn loại dòng bỏ
+hẳn dòng. Với báo cáo tổng (q1, q6, rev_*), giá trước gần đáp án hơn là bỏ cả dòng, nên gộp mọi cấu hình unit hoàn tác
+thắng loại dòng ở 19 168 cặp. Với `top10_parts`, giá cũ đôi khi đổi thứ hạng ở biên top 10, nên hoàn tác thua ở 17 cặp
+(đều ở `unit__duration_20`, là 15 cặp vi phạm vế (b) cộng 2 cặp có sai số ≤ 0.1; mục giới hạn của báo cáo).

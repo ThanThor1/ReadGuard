@@ -1,0 +1,871 @@
+# Báo cáo benchmark ContractGate (v2): cách ly theo từng báo cáo ở tầng đọc
+
+> Sinh tự động bằng `python -m cg report` từ `runs/`. **Mẫu cố định:** mọi mục, bảng, hàng, cột luôn có mặt theo cùng thứ tự qua mọi lần đo; ô chưa có dữ liệu ghi `—`. Số dạng `trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: `SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: `BAO_CAO_BENCHMARK_v1.md`.
+
+## Kết quả chính
+
+Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứng; hiệu, KTC 95%`, KTC tính theo cặp seed (20 seed, cùng seed thì cùng luồng dữ liệu). "Ngang" nghĩa là KTC của hiệu chứa 0. Chữ nhận xét cố định theo mẫu; chiều so sánh và độ lớn tính từ số.
+
+1. **Sai số, tham số mặc định.** err_mean của gate_revert_event thấp hơn ở new_value (0.0009 so với 0.0019; hiệu -0.0010, KTC 95% [-0.0011, -0.0009]); thấp hơn ở unit (0.0062 so với 0.0122; hiệu -0.0060, KTC 95% [-0.0083, -0.0037]); ngang ở null_spike (0.0021 so với 0.0021; hiệu +0.0000, KTC 95% [+0.0000, +0.0000]) so với cb_branch; chênh lệch tuyệt đối nhỏ (|hiệu| ≤ 0.0060, dưới 0.01) vì khi nguồn sửa sau 5 lô, cb_branch cũng chỉ giữ số cũ trong thời gian ngắn.
+2. **Độ cũ.** staleness_mean (số lô cũ trung bình của số hiển thị) của gate_revert_event so với cb_branch, new_value: 0.00 so với 1.29; hiệu -1.29, KTC 95% [-1.29, -1.29]; unit: 0.00 so với 1.29; hiệu -1.29, KTC 95% [-1.29, -1.29]; null_spike: 0.64 so với 0.86; hiệu -0.21, KTC 95% [-0.21, -0.21]; unit, drift 20 lô: 0.00 so với 3.93; hiệu -3.93, KTC 95% [-3.93, -3.93]; đây là chỗ cổng hơn rõ nhất, và khoảng cách tăng theo thời gian sự cố mở.
+3. **Giữ không cần thiết (CH1).** unnecessary_holds (số lần mỗi lần chạy) của gate_revert_event so với cb_branch ở tau = 0: new_value ngang (10.00 so với 10.00; hiệu +0.00, KTC 95% [+0.00, +0.00]), unit thấp hơn (0.00 so với 0.25; hiệu -0.25, KTC 95% [-0.46, -0.04]), null_spike thấp hơn (0.05 so với 10.05; hiệu -10.00, KTC 95% [-10.00, -10.00]); ở tau = 0.01: new_value thấp hơn (0.00 so với 40.00; hiệu -40.00, KTC 95% [-40.00, -40.00]), unit thấp hơn (0.00 so với 0.25; hiệu -0.25, KTC 95% [-0.46, -0.04]), null_spike thấp hơn (0.00 so với 40.00; hiệu -40.00, KTC 95% [-40.00, -40.00]); ở tau = 0, new_value không bớt được lần giữ nào, nên phần lợi thế này đến từ ngưỡng tau.
+4. **Ba cách làm sạch.** So với loại dòng, err_mean của gate_revert_event new_value cao hơn gate_drop (0.0009 so với 0.0008; hiệu +0.0002, KTC 95% [+0.0002, +0.0002]); unit thấp hơn gate_drop (0.0062 so với 0.0071; hiệu -0.0009, KTC 95% [-0.0017, -0.0001]). Đối đầu từng cặp (mục 2d) — new_value: tốt hơn 1656, kém hơn 10939, bằng 8891 trên 21486 cặp cả hai clean, hiệu trung bình +0.0004, loại dòng hơn ở nhiều cặp hơn, ở `nonreturned_lines`, `return_rate`, `rev_total` (hiệu trung bình mỗi báo cáo ≤ 0.0009); unit: tốt hơn 19168, kém hơn 17, bằng 4443 trên 23628 cặp cả hai clean, hiệu trung bình -0.0022, hoàn tác theo sự kiện hơn ở nhiều cặp hơn. So với hoàn tác theo cột, hoàn tác theo sự kiện tránh được tổ hợp (N, F) ở q1 của new_value (err_max 0.0028 so với 0.1103; hiệu -0.1075, KTC 95% [-0.1097, -0.1054]) và trùng hoàn toàn ở unit.
+5. **Bộ phát hiện không hoàn hảo.** Với oracle hoàn hảo, wrong_releases và wrong_unlabeled của gate_revert_event bằng 0 ở 23/23 cấu hình; ở unit, khi event_precision = 0.5 err_mean thấp hơn cb_branch (0.0059 so với 0.0136; hiệu -0.0077, KTC 95% [-0.0101, -0.0054]), nhưng khi event_recall = 0.5 err_mean ngang cb_branch (0.0126 so với 0.0122; hiệu +0.0004, KTC 95% [-0.0000, +0.0008]) và cổng thả nhầm một số lần (wrong_releases 0.40 so với 0.00; hiệu +0.40, KTC 95% [+0.02, +0.78]), vì sự kiện lỗi không được đánh dấu thì không giả thuyết nào thấy.
+6. **Khi nguồn không bao giờ sửa (`fix_after = null`).** err_mean của gate_revert_event so với cb_branch new_value thấp hơn (0.0017 so với 0.0100; hiệu -0.0083, KTC 95% [-0.0085, -0.0081]); unit thấp hơn (0.0132 so với 0.0454; hiệu -0.0322, KTC 95% [-0.0389, -0.0254]); chênh lệch đáng kể (|hiệu| tới 0.0322), lớn hơn so với ở tham số mặc định vì cb_branch giữ số cũ tới hết lần chạy.
+7. **Chi phí (unit, SF 0.1, chạy song song).** Chạy lại các báo cáo bị ảnh hưởng trên ba khung nhìn sạch tốn 185.5 ± 7.1 ms/lô và trên các view giả thuyết 44.0 ± 1.5 ms/lô, so với 226.0 ± 6.2 ms/lô chạy mọi báo cáo trên dữ liệu đầy đủ (phần đọc thêm gấp 1.02 lần phần chạy thường); log CDC chiếm 1.217 ± 0.000 lần dung lượng bảng hiện tại (byte).
+
+## 0. Thông tin lần đo
+
+| Mục | Giá trị |
+|---|---|
+| Thời điểm sinh báo cáo | 2026-11-07 18:05 |
+| Commit git | dcb6a75 |
+| Phần mềm | Python 3.11.15 · DuckDB 2.0.0 · sqlglot 30.30.0 · pandas 3.1.1 · numpy 2.4.6 |
+| Máy | AMD Ryzen 5 6600H with Radeon Graphics × 12 luồng, RAM 14.3 GB |
+| Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 480994, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m cg seeds-needed`, `runs/seeds_needed.json`) |
+| Cấu hình đã chạy đủ seed / dự kiến | 37 / 37 |
+| Lần chạy (cấu hình × seed) đã xong / dự kiến | 740 / 740 |
+| Tổng thời gian chạy, cộng mọi lần chạy (giây) | 22,242 |
+| Một lần chạy SF 0.1: trung bình / lớn nhất (giây) | 30.1 / 77.2 |
+| Chạy song song | 4 tiến trình × 3 luồng DuckDB |
+| Lệnh tái lập | `python -m cg gen-configs && python -m cg run-all --configs configs --jobs 4 --seeds 20 && python -m cg plot && python -m cg report` |
+
+## 1. Thiết lập thí nghiệm
+
+| Mục | Giá trị |
+|---|---|
+| Dữ liệu | TPC-H SF 0.1 (DuckDB `dbgen`), 30 lô thay đổi sau lô 0 ở cấu hình gốc (`n_batches = start_batch + duration + (fix_after hoặc 20) + 10`); mỗi lô xóa và chèn 0.001·N0 đơn, cập nhật theo `update_frac` = 0.3; dòng chèn luôn N/O, giá chèn có nhiễu ε ~ N(0, 0.08), đổi bảng giá với xác suất 0.02 mỗi lô |
+| Seed | 20 seed đầu của 0–19, hai luồng sạch/bẩn cùng seed |
+| Drift gốc new_value | `l_returnflag`: 'R' → 'X' khi trả hàng, lô 10–14, rate 1; đội nguồn sửa ở lô F = 20 |
+| Drift gốc unit | `l_extendedprice` × 1000, lô 10–14, rate 1; F = 20 |
+| Drift phụ null_spike | `l_discount` = NULL, lô 10–14, rate 0.1; F = 20 |
+| Bộ phát hiện mặc định | Oracle, event_precision = event_recall = 1.0; `clean` chỉ khi phần dư = 0 |
+| Báo cáo | 16 báo cáo (`reports/*.yaml`), 3 dashboard: sales, finance, ops |
+| Tham số replay mặc định | tau = 0, refresh_every = 1, batch_fp = 0, batch_fn = 0, hyp_set = default, max_hold = None (vô hạn) |
+| Cửa sổ đánh giá | từ start_batch tới max(lô đóng của sự cố cuối, F) + 5, cắt ở lô cuối; còn sự cố mở ở lô cuối thì tới lô cuối. Hậu tố `_all`: mọi lô 1–n_batches |
+| Hạn giữ | max_hold ∈ {None, 3, 8} lần làm mới, áp như nhau cho mọi chiến lược có giữ (mục 5.6) |
+| Khoảng tin cậy | trung bình ± nửa độ rộng KTC 95% t-Student qua các seed |
+
+**Chiến lược so sánh (§11.2)**
+
+| Mã | Tên | Ở mỗi lô làm mới |
+|---|---|---|
+| `nothing` | Không làm gì | luôn `full`, không nhãn |
+| `alert_only` | Chỉ cảnh báo | `full`; có nhãn nếu báo cáo đọc cột của sự cố đang mở |
+| `cb_single` | Circuit breaker một điểm | có sự cố mở → mọi báo cáo giữ kết quả lần trước |
+| `cb_branch` | Circuit breaker từng nhánh | báo cáo đọc cột của sự cố → giữ kết quả lần trước |
+| `pin_only` | Chỉ ghim snapshot | báo cáo đọc cột của sự cố → `full` ở lô start_batch − 1 |
+| `gate_drop` | Cổng + loại dòng (drop) | cổng §8.4, chế độ `clean` dùng biến thể `drop` |
+| `gate_revert` | Cổng + hoàn tác theo cột | cổng §8.4, chế độ `clean` dùng hoàn tác theo cột (V_revert, §6); đối chứng |
+| `gate_revert_event` | Cổng + hoàn tác theo sự kiện (đề tài) | cổng §8.4, chế độ `clean` dùng hoàn tác theo sự kiện (V_revert_event, §6.4); chiến lược chính |
+
+**Chỉ số (§11.4)**
+
+| Chỉ số | Định nghĩa |
+|---|---|
+| `err_mean / err_max` | trung bình / lớn nhất của deviation(hiển thị, đáp án) trên các báo cáo bị ảnh hưởng thật ít nhất một lần trong cửa sổ |
+| `err_mean_scalar / err_max_scalar` | như trên, chỉ báo cáo `kind = scalar` (grouped/topk bị phạt 1.0 khi lệch nhóm) |
+| `staleness_mean` | trung bình B − lô dữ liệu đang hiển thị |
+| `unnecessary_holds` | số cặp (báo cáo, lô) bị giữ (clean, pin, giữ của CB) mà không bị ảnh hưởng thật |
+| `wrong_releases` | số cặp (r, B) mà ¬held ∧ mode ≠ warn ∧ affected_true(r, read_batch): số đang hiện không giữ, không cảnh báo, và sai ở chính lô dữ liệu của nó. **Khác v1:** v1 xét affected_true(r, B) ở lô hiện tại, nên khi làm mới thưa số cũ nhưng đúng ở lô của nó cũng bị tính. Ở refresh_every = 1 hai định nghĩa trùng nhau |
+| `wrong_unlabeled` | số cặp mà deviation(hiển thị, truth[read_batch]) > tau ∧ ¬labeled (lỗi do drift). **Khác v1:** v1 so với truth[B] của lô hiện tại, lẫn cả lỗi do độ cũ |
+| `stale_unlabeled` | số cặp mà deviation(hiển thị, truth[B]) > tau ∧ ¬labeled và không bị tính trong wrong_unlabeled (lỗi do độ cũ khi làm mới thưa). **Mới ở v2**, v1 không có |
+| `hold_precision / recall / f1` | của quyết định giữ so với nhãn bị ảnh hưởng thật |
+| `range_coverage` | tỉ lệ cặp pass/clean mà đáp án nằm trong [min, max] (scalar, grouped) |
+| `pin_fallback_rate` | tỉ lệ cặp bị giữ mà chế độ là pin |
+| `mark_precision / recall` | đánh dấu sự kiện nghi lỗi so với nhãn thật |
+| `cost_ms_per_batch` | ms mỗi lô theo phase |
+| `storage_ratio` | byte parquet của `dirty_lineitem_log` / `dirty_cur_lineitem` |
+
+## 2. Bảng chính: tham số mặc định, cửa sổ đánh giá
+
+### 2.1 new_value (`l_returnflag` = 'X') · cấu hình `base_new_value` · 20 seed
+
+| Chiến lược | err_mean | err_max | err_mean_scalar | err_max_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled | stale_unlabeled | hold_precision | hold_recall | hold_f1 | range_coverage | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Không làm gì | 0.2506 ± 0.0000 | 1.0000 ± 0.0000 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 50.0 ± 0.0 | 50.0 ± 0.0 | 0.0 ± 0.0 | — | 0.000 ± 0.000 | 0.000 ± 0.000 | — | — |
+| Chỉ cảnh báo | 0.2506 ± 0.0000 | 1.0000 ± 0.0000 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | — | 0.000 ± 0.000 | 0.000 ± 0.000 | — | — |
+| Circuit breaker một điểm | 0.0019 ± 0.0001 | 0.0162 ± 0.0011 | 0.0012 ± 0.0001 | 0.0047 ± 0.0002 | 3.44 ± 0.00 | 110.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.312 ± 0.000 | 1.000 ± 0.000 | 0.476 ± 0.000 | — | 0.000 ± 0.000 |
+| Circuit breaker từng nhánh | 0.0019 ± 0.0001 | 0.0162 ± 0.0011 | 0.0012 ± 0.0001 | 0.0047 ± 0.0002 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | — | 0.000 ± 0.000 |
+| Chỉ ghim snapshot | 0.0019 ± 0.0001 | 0.0162 ± 0.0011 | 0.0012 ± 0.0001 | 0.0047 ± 0.0002 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | — | 1.000 ± 0.000 |
+| Cổng + loại dòng (drop) | 0.0008 ± 0.0000 | 0.0027 ± 0.0000 | 0.0008 ± 0.0000 | 0.0027 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+| Cổng + hoàn tác theo cột | 0.0116 ± 0.0002 | 0.1103 ± 0.0022 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0009 ± 0.0000 | 0.0028 ± 0.0001 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+
+### 2.2 unit (`l_extendedprice` × 1000) · cấu hình `base_unit` · 20 seed
+
+| Chiến lược | err_mean | err_max | err_mean_scalar | err_max_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled | stale_unlabeled | hold_precision | hold_recall | hold_f1 | range_coverage | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Không làm gì | 0.5770 ± 0.0104 | 1.0000 ± 0.0000 | 0.4826 ± 0.0319 | 1.0000 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 59.8 ± 0.2 | 59.8 ± 0.2 | 0.0 ± 0.0 | — | 0.000 ± 0.000 | 0.000 ± 0.000 | — | — |
+| Chỉ cảnh báo | 0.5770 ± 0.0104 | 1.0000 ± 0.0000 | 0.4826 ± 0.0319 | 1.0000 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | — | 0.000 ± 0.000 | 0.000 ± 0.000 | — | — |
+| Circuit breaker một điểm | 0.0122 ± 0.0028 | 0.1800 ± 0.0359 | 0.0019 ± 0.0001 | 0.0100 ± 0.0006 | 3.44 ± 0.00 | 100.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.373 ± 0.001 | 1.000 ± 0.000 | 0.544 ± 0.001 | — | 0.000 ± 0.000 |
+| Circuit breaker từng nhánh | 0.0122 ± 0.0028 | 0.1800 ± 0.0359 | 0.0019 ± 0.0001 | 0.0100 ± 0.0006 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.996 ± 0.003 | 1.000 ± 0.000 | 0.998 ± 0.002 | — | 0.000 ± 0.000 |
+| Chỉ ghim snapshot | 0.0122 ± 0.0028 | 0.1800 ± 0.0359 | 0.0019 ± 0.0001 | 0.0100 ± 0.0006 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.996 ± 0.003 | 1.000 ± 0.000 | 0.998 ± 0.002 | — | 1.000 ± 0.000 |
+| Cổng + loại dòng (drop) | 0.0071 ± 0.0027 | 0.0848 ± 0.0368 | 0.0020 ± 0.0001 | 0.0074 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+| Cổng + hoàn tác theo cột | 0.0062 ± 0.0025 | 0.0750 ± 0.0354 | 0.0016 ± 0.0000 | 0.0066 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0062 ± 0.0025 | 0.0750 ± 0.0354 | 0.0016 ± 0.0000 | 0.0066 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+
+### 2.3 null_spike (`l_discount` = NULL) · cấu hình `new_value__type_null_spike` · 20 seed
+
+| Chiến lược | err_mean | err_max | err_mean_scalar | err_max_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled | stale_unlabeled | hold_precision | hold_recall | hold_f1 | range_coverage | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Không làm gì | 0.0003 ± 0.0000 | 0.0010 ± 0.0000 | 0.0002 ± 0.0000 | 0.0007 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 29.9 ± 0.1 | 29.9 ± 0.1 | 0.0 ± 0.0 | — | 0.000 ± 0.000 | 0.000 ± 0.000 | — | — |
+| Chỉ cảnh báo | 0.0003 ± 0.0000 | 0.0010 ± 0.0000 | 0.0002 ± 0.0000 | 0.0007 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | — | 0.000 ± 0.000 | 0.000 ± 0.000 | — | — |
+| Circuit breaker một điểm | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 3.44 ± 0.00 | 130.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.187 ± 0.001 | 1.000 ± 0.000 | 0.315 ± 0.001 | — | 0.000 ± 0.000 |
+| Circuit breaker từng nhánh | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.86 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.749 ± 0.003 | 1.000 ± 0.000 | 0.856 ± 0.002 | — | 0.000 ± 0.000 |
+| Chỉ ghim snapshot | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.86 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.749 ± 0.003 | 1.000 ± 0.000 | 0.856 ± 0.002 | — | 1.000 ± 0.000 |
+| Cổng + loại dòng (drop) | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
+| Cổng + hoàn tác theo cột | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
+
+### 2.4 new_value (`l_returnflag` = 'X') · toàn bộ lô 1–30
+
+| Chiến lược | err_mean_all | err_mean_scalar_all | staleness_mean_all | unnecessary_holds_all | wrong_releases_all | wrong_unlabeled_all | stale_unlabeled_all |
+|---|---|---|---|---|---|---|---|
+| Không làm gì | 0.1337 ± 0.0000 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 50.0 ± 0.0 | 50.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ cảnh báo | 0.1337 ± 0.0000 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker một điểm | 0.0010 ± 0.0000 | 0.0007 ± 0.0000 | 1.83 ± 0.00 | 110.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker từng nhánh | 0.0010 ± 0.0000 | 0.0007 ± 0.0000 | 0.69 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ ghim snapshot | 0.0010 ± 0.0000 | 0.0007 ± 0.0000 | 0.69 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + loại dòng (drop) | 0.0004 ± 0.0000 | 0.0004 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo cột | 0.0062 ± 0.0001 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0005 ± 0.0000 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+### 2.5 unit (`l_extendedprice` × 1000) · toàn bộ lô 1–30
+
+| Chiến lược | err_mean_all | err_mean_scalar_all | staleness_mean_all | unnecessary_holds_all | wrong_releases_all | wrong_unlabeled_all | stale_unlabeled_all |
+|---|---|---|---|---|---|---|---|
+| Không làm gì | 0.3077 ± 0.0055 | 0.2574 ± 0.0170 | 0.00 ± 0.00 | 0.0 ± 0.0 | 59.8 ± 0.2 | 59.8 ± 0.2 | 0.0 ± 0.0 |
+| Chỉ cảnh báo | 0.3077 ± 0.0055 | 0.2574 ± 0.0170 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker một điểm | 0.0065 ± 0.0015 | 0.0010 ± 0.0001 | 1.83 ± 0.00 | 100.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker từng nhánh | 0.0065 ± 0.0015 | 0.0010 ± 0.0001 | 0.69 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ ghim snapshot | 0.0065 ± 0.0015 | 0.0010 ± 0.0001 | 0.69 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + loại dòng (drop) | 0.0038 ± 0.0014 | 0.0011 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo cột | 0.0033 ± 0.0013 | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0033 ± 0.0013 | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+### 2.6 null_spike (`l_discount` = NULL) · toàn bộ lô 1–30
+
+| Chiến lược | err_mean_all | err_mean_scalar_all | staleness_mean_all | unnecessary_holds_all | wrong_releases_all | wrong_unlabeled_all | stale_unlabeled_all |
+|---|---|---|---|---|---|---|---|
+| Không làm gì | 0.0001 ± 0.0000 | 0.0001 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 29.9 ± 0.1 | 29.9 ± 0.1 | 0.0 ± 0.0 |
+| Chỉ cảnh báo | 0.0001 ± 0.0000 | 0.0001 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker một điểm | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 1.83 ± 0.00 | 130.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker từng nhánh | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.46 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ ghim snapshot | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.46 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + loại dòng (drop) | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo cột | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+## 2b. Sai số theo chế độ hiển thị (vết từng lô, tham số mặc định)
+
+Chỉ tính các cặp (báo cáo, lô) trong cửa sổ đánh giá của các báo cáo bị ảnh hưởng thật ít nhất một lần (cùng tập với err_mean). Ô dạng `số cặp trung bình mỗi seed · err trung bình`.
+
+### 2b.1 Theo chế độ · new_value (`l_returnflag` = 'X')
+
+| Chiến lược | full | pass | clean | pin | hold | warn |
+|---|---|---|---|---|---|---|
+| Circuit breaker từng nhánh | 30.0 · 0.0000 | — | — | — | 50.0 · 0.0030 | — |
+| Chỉ ghim snapshot | 30.0 · 0.0000 | — | — | 50.0 · 0.0030 | — | — |
+| Cổng + loại dòng (drop) | 30.0 · 0.0000 | — | 50.0 · 0.0012 | — | — | — |
+| Cổng + hoàn tác theo cột | 30.0 · 0.0000 | — | 50.0 · 0.0186 | — | — | — |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 30.0 · 0.0000 | — | 50.0 · 0.0015 | — | — | — |
+
+### 2b.2 Theo chế độ · unit (`l_extendedprice` × 1000)
+
+| Chiến lược | full | pass | clean | pin | hold | warn |
+|---|---|---|---|---|---|---|
+| Circuit breaker từng nhánh | 36.0 · 0.0000 | — | — | — | 60.0 · 0.0196 | — |
+| Chỉ ghim snapshot | 36.0 · 0.0000 | — | — | 60.0 · 0.0196 | — | — |
+| Cổng + loại dòng (drop) | 36.0 · 0.0000 | 0.2 · 0.0000 | 59.8 · 0.0115 | — | — | — |
+| Cổng + hoàn tác theo cột | 36.0 · 0.0000 | 0.2 · 0.0000 | 59.8 · 0.0100 | — | — | — |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 36.0 · 0.0000 | 0.2 · 0.0000 | 59.8 · 0.0100 | — | — | — |
+
+### 2b.3 Theo chế độ · null_spike (`l_discount` = NULL)
+
+| Chiến lược | full | pass | clean | pin | hold | warn |
+|---|---|---|---|---|---|---|
+| Circuit breaker từng nhánh | 18.0 · 0.0000 | — | — | — | 30.0 · 0.0033 | — |
+| Chỉ ghim snapshot | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
+| Cổng + loại dòng (drop) | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
+| Cổng + hoàn tác theo cột | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
+
+## 2c. Cặp ở chế độ clean đáng ghi lại: sai hơn "không làm gì", hoặc sai số > 0.1
+
+Vết tham số mặc định, mọi lô, mọi seed. Loại "sai hơn nothing": sai số của chiến lược ở chế độ clean lớn hơn sai số của `nothing` trên cùng cặp (báo cáo, lô). Loại "> 0.1": sai số tuyệt đối > 0.1. Ba cột sai số là giá trị lớn nhất trên các cặp được đếm. Đây là đánh đổi của việc làm sạch, không phải lỗi; xem mục 11.
+
+| Phạm vi | Loại | Chiến lược | Số cặp clean | Số cặp được đếm | Sai số lớn nhất | Sai số nothing cùng cặp | Sai số gate_drop cùng cặp | Báo cáo |
+|---|---|---|---|---|---|---|---|---|
+| new_value | sai hơn nothing | Cổng + loại dòng (drop) | 1200 | 0 | — | — | — | — |
+| new_value | sai hơn nothing | Cổng + hoàn tác theo cột | 1200 | 200 | 0.0009 | 0.0000 | 0.0000 | `nonreturned_lines` |
+| new_value | sai hơn nothing | Cổng + hoàn tác theo sự kiện (đề tài) | 1200 | 200 | 0.0009 | 0.0000 | 0.0000 | `nonreturned_lines` |
+| new_value | > 0.1 | Cổng + loại dòng (drop) | 1200 | 0 | — | — | — | — |
+| new_value | > 0.1 | Cổng + hoàn tác theo cột | 1200 | 120 | 0.1194 | 1.0000 | 0.0029 | `q1` |
+| new_value | > 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 1200 | 0 | — | — | — | — |
+| unit | sai hơn nothing | Cổng + loại dòng (drop) | 1195 | 0 | — | — | — | — |
+| unit | sai hơn nothing | Cổng + hoàn tác theo cột | 1195 | 0 | — | — | — | — |
+| unit | sai hơn nothing | Cổng + hoàn tác theo sự kiện (đề tài) | 1195 | 0 | — | — | — | — |
+| unit | > 0.1 | Cổng + loại dòng (drop) | 1195 | 20 | 0.2000 | 1.0000 | 0.2000 | `top10_parts` |
+| unit | > 0.1 | Cổng + hoàn tác theo cột | 1195 | 15 | 0.2000 | 1.0000 | 0.2000 | `top10_parts` |
+| unit | > 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 1195 | 15 | 0.2000 | 1.0000 | 0.2000 | `top10_parts` |
+| null_spike | sai hơn nothing | Cổng + loại dòng (drop) | 0 | 0 | — | — | — | — |
+| null_spike | sai hơn nothing | Cổng + hoàn tác theo cột | 0 | 0 | — | — | — | — |
+| null_spike | sai hơn nothing | Cổng + hoàn tác theo sự kiện (đề tài) | 0 | 0 | — | — | — | — |
+| null_spike | > 0.1 | Cổng + loại dòng (drop) | 0 | 0 | — | — | — | — |
+| null_spike | > 0.1 | Cổng + hoàn tác theo cột | 0 | 0 | — | — | — | — |
+| null_spike | > 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 0 | 0 | — | — | — | — |
+| mọi cấu hình | sai hơn nothing | Cổng + loại dòng (drop) | 45114 | 1279 | 0.1000 | 0.0029 | 0.1000 | `avg_qty_by_flag`, `nonreturned_lines`, `q1`, `q6`, `return_rate`, `returned_qty`, `rev_by_priority`, `rev_by_shipmode`, `rev_total`, `top10_parts` |
+| mọi cấu hình | sai hơn nothing | Cổng + hoàn tác theo cột | 45114 | 3716 | 0.0136 | 0.0029 | 0.0030 | `avg_qty_by_flag`, `nonreturned_lines`, `q1`, `q6`, `return_rate`, `returned_qty`, `rev_by_priority`, `rev_by_shipmode`, `rev_total` |
+| mọi cấu hình | sai hơn nothing | Cổng + hoàn tác theo sự kiện (đề tài) | 45114 | 3716 | 0.0050 | 0.0029 | 0.0030 | `avg_qty_by_flag`, `nonreturned_lines`, `q1`, `q6`, `return_rate`, `returned_qty`, `rev_by_priority`, `rev_by_shipmode`, `rev_total` |
+| mọi cấu hình | > 0.1 | Cổng + loại dòng (drop) | 45114 | 531 | 0.5000 | 1.0000 | 0.5000 | `top10_parts` |
+| mọi cấu hình | > 0.1 | Cổng + hoàn tác theo cột | 45114 | 2775 | 0.6530 | 1.0000 | 0.5000 | `q1`, `top10_parts` |
+| mọi cấu hình | > 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 45114 | 430 | 0.5000 | 1.0000 | 0.5000 | `top10_parts` |
+
+## 2d. Đối đầu từng cặp: hoàn tác theo sự kiện so với loại dòng và hoàn tác theo cột
+
+Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, lô) mà **cả** gate_revert_event và chiến lược đối chứng đều ở chế độ clean; gộp mọi cấu hình cùng kiểu drift, tham số replay mặc định, mọi lô. "Tốt hơn" là sai số của gate_revert_event nhỏ hơn đối chứng; bằng nhau theo dung sai §0.7 (`abs(a−b) ≤ 1e-9·max(1, abs(b))`). Hiệu trung bình = sai số gate_revert_event − sai số đối chứng (âm là hoàn tác theo sự kiện tốt hơn). Số cấu hình mỗi kiểu drift: new_value 16, unit 20, null_spike 1.
+
+### 2d.1 gate_revert_event so với loại dòng (gate_drop)
+
+| Kiểu drift | Báo cáo | Số cặp cả hai clean | Sự kiện tốt hơn | Sự kiện kém hơn | Bằng nhau | Hiệu sai số trung bình |
+|---|---|---|---|---|---|---|
+| new_value | `avg_discount` | 0 | 0 | 0 | 0 | — |
+| new_value | `avg_qty_by_flag` | 3581 | 292 | 235 | 3054 | -0.0000 |
+| new_value | `late_ship_rate` | 0 | 0 | 0 | 0 | — |
+| new_value | `line_count` | 0 | 0 | 0 | 0 | — |
+| new_value | `nonreturned_lines` | 3581 | 201 | 3380 | 0 | +0.0009 |
+| new_value | `open_lines` | 0 | 0 | 0 | 0 | — |
+| new_value | `order_status_mix` | 0 | 0 | 0 | 0 | — |
+| new_value | `orders_total` | 0 | 0 | 0 | 0 | — |
+| new_value | `q1` | 3581 | 458 | 364 | 2759 | +0.0000 |
+| new_value | `q6` | 0 | 0 | 0 | 0 | — |
+| new_value | `return_rate` | 3581 | 1 | 3580 | 0 | +0.0008 |
+| new_value | `returned_qty` | 3581 | 503 | 0 | 3078 | -0.0000 |
+| new_value | `rev_by_priority` | 0 | 0 | 0 | 0 | — |
+| new_value | `rev_by_shipmode` | 0 | 0 | 0 | 0 | — |
+| new_value | `rev_total` | 3581 | 201 | 3380 | 0 | +0.0009 |
+| new_value | `top10_parts` | 0 | 0 | 0 | 0 | — |
+| **new_value** | **tổng** | **21486** | **1656** | **10939** | **8891** | **+0.0004** |
+| unit | `avg_discount` | 0 | 0 | 0 | 0 | — |
+| unit | `avg_qty_by_flag` | 0 | 0 | 0 | 0 | — |
+| unit | `late_ship_rate` | 0 | 0 | 0 | 0 | — |
+| unit | `line_count` | 0 | 0 | 0 | 0 | — |
+| unit | `nonreturned_lines` | 0 | 0 | 0 | 0 | — |
+| unit | `open_lines` | 0 | 0 | 0 | 0 | — |
+| unit | `order_status_mix` | 0 | 0 | 0 | 0 | — |
+| unit | `orders_total` | 0 | 0 | 0 | 0 | — |
+| unit | `q1` | 4012 | 3812 | 0 | 200 | -0.0009 |
+| unit | `q6` | 3591 | 3591 | 0 | 0 | -0.0010 |
+| unit | `return_rate` | 0 | 0 | 0 | 0 | — |
+| unit | `returned_qty` | 0 | 0 | 0 | 0 | — |
+| unit | `rev_by_priority` | 4012 | 3807 | 0 | 205 | -0.0011 |
+| unit | `rev_by_shipmode` | 4012 | 3806 | 0 | 206 | -0.0011 |
+| unit | `rev_total` | 4012 | 3812 | 0 | 200 | -0.0010 |
+| unit | `top10_parts` | 3989 | 340 | 17 | 3632 | -0.0082 |
+| **unit** | **tổng** | **23628** | **19168** | **17** | **4443** | **-0.0022** |
+| null_spike | `avg_discount` | 0 | 0 | 0 | 0 | — |
+| null_spike | `avg_qty_by_flag` | 0 | 0 | 0 | 0 | — |
+| null_spike | `late_ship_rate` | 0 | 0 | 0 | 0 | — |
+| null_spike | `line_count` | 0 | 0 | 0 | 0 | — |
+| null_spike | `nonreturned_lines` | 0 | 0 | 0 | 0 | — |
+| null_spike | `open_lines` | 0 | 0 | 0 | 0 | — |
+| null_spike | `order_status_mix` | 0 | 0 | 0 | 0 | — |
+| null_spike | `orders_total` | 0 | 0 | 0 | 0 | — |
+| null_spike | `q1` | 0 | 0 | 0 | 0 | — |
+| null_spike | `q6` | 0 | 0 | 0 | 0 | — |
+| null_spike | `return_rate` | 0 | 0 | 0 | 0 | — |
+| null_spike | `returned_qty` | 0 | 0 | 0 | 0 | — |
+| null_spike | `rev_by_priority` | 0 | 0 | 0 | 0 | — |
+| null_spike | `rev_by_shipmode` | 0 | 0 | 0 | 0 | — |
+| null_spike | `rev_total` | 0 | 0 | 0 | 0 | — |
+| null_spike | `top10_parts` | 0 | 0 | 0 | 0 | — |
+| **null_spike** | **tổng** | **0** | **0** | **0** | **0** | **—** |
+
+### 2d.2 gate_revert_event so với hoàn tác theo cột (gate_revert)
+
+| Kiểu drift | Báo cáo | Số cặp cả hai clean | Sự kiện tốt hơn | Sự kiện kém hơn | Bằng nhau | Hiệu sai số trung bình |
+|---|---|---|---|---|---|---|
+| new_value | `avg_discount` | 0 | 0 | 0 | 0 | — |
+| new_value | `avg_qty_by_flag` | 3581 | 0 | 0 | 3581 | +0.0000 |
+| new_value | `late_ship_rate` | 0 | 0 | 0 | 0 | — |
+| new_value | `line_count` | 0 | 0 | 0 | 0 | — |
+| new_value | `nonreturned_lines` | 3581 | 0 | 0 | 3581 | +0.0000 |
+| new_value | `open_lines` | 0 | 0 | 0 | 0 | — |
+| new_value | `order_status_mix` | 0 | 0 | 0 | 0 | — |
+| new_value | `orders_total` | 0 | 0 | 0 | 0 | — |
+| new_value | `q1` | 3581 | 3581 | 0 | 0 | -0.1303 |
+| new_value | `q6` | 0 | 0 | 0 | 0 | — |
+| new_value | `return_rate` | 3581 | 0 | 0 | 3581 | +0.0000 |
+| new_value | `returned_qty` | 3581 | 0 | 0 | 3581 | +0.0000 |
+| new_value | `rev_by_priority` | 0 | 0 | 0 | 0 | — |
+| new_value | `rev_by_shipmode` | 0 | 0 | 0 | 0 | — |
+| new_value | `rev_total` | 3581 | 0 | 0 | 3581 | +0.0000 |
+| new_value | `top10_parts` | 0 | 0 | 0 | 0 | — |
+| **new_value** | **tổng** | **21486** | **3581** | **0** | **17905** | **-0.0217** |
+| unit | `avg_discount` | 0 | 0 | 0 | 0 | — |
+| unit | `avg_qty_by_flag` | 0 | 0 | 0 | 0 | — |
+| unit | `late_ship_rate` | 0 | 0 | 0 | 0 | — |
+| unit | `line_count` | 0 | 0 | 0 | 0 | — |
+| unit | `nonreturned_lines` | 0 | 0 | 0 | 0 | — |
+| unit | `open_lines` | 0 | 0 | 0 | 0 | — |
+| unit | `order_status_mix` | 0 | 0 | 0 | 0 | — |
+| unit | `orders_total` | 0 | 0 | 0 | 0 | — |
+| unit | `q1` | 4012 | 0 | 0 | 4012 | +0.0000 |
+| unit | `q6` | 3591 | 0 | 0 | 3591 | +0.0000 |
+| unit | `return_rate` | 0 | 0 | 0 | 0 | — |
+| unit | `returned_qty` | 0 | 0 | 0 | 0 | — |
+| unit | `rev_by_priority` | 4012 | 0 | 0 | 4012 | +0.0000 |
+| unit | `rev_by_shipmode` | 4012 | 0 | 0 | 4012 | +0.0000 |
+| unit | `rev_total` | 4012 | 0 | 0 | 4012 | +0.0000 |
+| unit | `top10_parts` | 3989 | 0 | 0 | 3989 | +0.0000 |
+| **unit** | **tổng** | **23628** | **0** | **0** | **23628** | **+0.0000** |
+| null_spike | `avg_discount` | 0 | 0 | 0 | 0 | — |
+| null_spike | `avg_qty_by_flag` | 0 | 0 | 0 | 0 | — |
+| null_spike | `late_ship_rate` | 0 | 0 | 0 | 0 | — |
+| null_spike | `line_count` | 0 | 0 | 0 | 0 | — |
+| null_spike | `nonreturned_lines` | 0 | 0 | 0 | 0 | — |
+| null_spike | `open_lines` | 0 | 0 | 0 | 0 | — |
+| null_spike | `order_status_mix` | 0 | 0 | 0 | 0 | — |
+| null_spike | `orders_total` | 0 | 0 | 0 | 0 | — |
+| null_spike | `q1` | 0 | 0 | 0 | 0 | — |
+| null_spike | `q6` | 0 | 0 | 0 | 0 | — |
+| null_spike | `return_rate` | 0 | 0 | 0 | 0 | — |
+| null_spike | `returned_qty` | 0 | 0 | 0 | 0 | — |
+| null_spike | `rev_by_priority` | 0 | 0 | 0 | 0 | — |
+| null_spike | `rev_by_shipmode` | 0 | 0 | 0 | 0 | — |
+| null_spike | `rev_total` | 0 | 0 | 0 | 0 | — |
+| null_spike | `top10_parts` | 0 | 0 | 0 | 0 | — |
+| **null_spike** | **tổng** | **0** | **0** | **0** | **0** | **—** |
+
+## 3. Đọc nhanh (câu theo mẫu, số lấy từ mục 2)
+- **new_value (`l_returnflag` = 'X'):** gate_revert_event có err_mean 0.0009 (hoàn tác theo cột: 0.0116), thấp hơn cb_branch (0.0019) và thấp hơn pin_only (0.0019); err_mean_scalar 0.0010 so với 0.0012 của cb_branch (thấp hơn); staleness_mean 0.00 so với 1.29 của cb_branch; unnecessary_holds 10.0 so với 10.0 của cb_branch; wrong_releases 0.0; wrong_unlabeled 0.0; hold_recall 1.000; pin_fallback_rate 0.000.
+- **unit (`l_extendedprice` × 1000):** gate_revert_event có err_mean 0.0062 (hoàn tác theo cột: 0.0062), thấp hơn cb_branch (0.0122) và thấp hơn pin_only (0.0122); err_mean_scalar 0.0016 so với 0.0019 của cb_branch (thấp hơn); staleness_mean 0.00 so với 1.29 của cb_branch; unnecessary_holds 0.0 so với 0.2 của cb_branch; wrong_releases 0.0; wrong_unlabeled 0.0; hold_recall 1.000; pin_fallback_rate 0.000.
+- **null_spike (`l_discount` = NULL):** gate_revert_event có err_mean 0.0021 (hoàn tác theo cột: 0.0021), bằng cb_branch (0.0021) và bằng pin_only (0.0021); err_mean_scalar 0.0003 so với 0.0003 của cb_branch (bằng); staleness_mean 0.64 so với 0.86 của cb_branch; unnecessary_holds 0.1 so với 10.1 của cb_branch; wrong_releases 0.0; wrong_unlabeled 0.0; hold_recall 1.000; pin_fallback_rate 1.000.
+
+## 4. CH1: giữ không cần thiết theo ngưỡng tau
+
+### 4.1 new_value (`l_returnflag` = 'X')
+
+| Chiến lược | unnecessary_holds, tau=0 | unnecessary_holds, tau=0.01 | unnecessary_holds, tau=0.05 | wrong_releases, tau=0 | wrong_releases, tau=0.01 | wrong_releases, tau=0.05 |
+|---|---|---|---|---|---|---|
+| Circuit breaker một điểm | 110.0 ± 0.0 | 140.0 ± 0.0 | 140.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker từng nhánh | 10.0 ± 0.0 | 40.0 ± 0.0 | 40.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ ghim snapshot | 10.0 ± 0.0 | 40.0 ± 0.0 | 40.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + loại dòng (drop) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo cột | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+### 4.2 unit (`l_extendedprice` × 1000)
+
+| Chiến lược | unnecessary_holds, tau=0 | unnecessary_holds, tau=0.01 | unnecessary_holds, tau=0.05 | wrong_releases, tau=0 | wrong_releases, tau=0.01 | wrong_releases, tau=0.05 |
+|---|---|---|---|---|---|---|
+| Circuit breaker một điểm | 100.2 ± 0.2 | 100.2 ± 0.2 | 100.3 ± 0.3 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker từng nhánh | 0.2 ± 0.2 | 0.2 ± 0.2 | 0.3 ± 0.3 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ ghim snapshot | 0.2 ± 0.2 | 0.2 ± 0.2 | 0.3 ± 0.3 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + loại dòng (drop) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo cột | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+### 4.3 null_spike (`l_discount` = NULL)
+
+| Chiến lược | unnecessary_holds, tau=0 | unnecessary_holds, tau=0.01 | unnecessary_holds, tau=0.05 | wrong_releases, tau=0 | wrong_releases, tau=0.01 | wrong_releases, tau=0.05 |
+|---|---|---|---|---|---|---|
+| Circuit breaker một điểm | 130.1 ± 0.1 | 160.0 ± 0.0 | 160.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Circuit breaker từng nhánh | 10.1 ± 0.1 | 40.0 ± 0.0 | 40.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Chỉ ghim snapshot | 10.1 ± 0.1 | 40.0 ± 0.0 | 40.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + loại dòng (drop) | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo cột | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Cổng + hoàn tác theo sự kiện (đề tài) | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+## 5. CH2: sai số và độ cũ theo thời gian lỗi tồn tại
+
+### 5.1 Theo drift.duration · new_value
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | err_max | staleness_mean | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| duration = 1 | Circuit breaker từng nhánh | 20 | 0.0010 ± 0.0001 | 0.0006 ± 0.0000 | 0.0098 ± 0.0009 | 0.66 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Chỉ ghim snapshot | 20 | 0.0010 ± 0.0001 | 0.0006 ± 0.0000 | 0.0098 ± 0.0009 | 0.66 ± 0.00 | 6.0 ± 0.0 | 1.000 ± 0.000 |
+| duration = 1 | Cổng + loại dòng (drop) | 20 | 0.0002 ± 0.0000 | 0.0002 ± 0.0000 | 0.0005 ± 0.0000 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Cổng + hoàn tác theo cột | 20 | 0.0023 ± 0.0001 | 0.0002 ± 0.0000 | 0.0220 ± 0.0012 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0002 ± 0.0000 | 0.0002 ± 0.0000 | 0.0007 ± 0.0002 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| duration = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.1103 ± 0.0022 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Circuit breaker từng nhánh | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Chỉ ghim snapshot | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 1.000 ± 0.000 |
+| duration = 20 | Cổng + loại dòng (drop) | 20 | 0.0030 ± 0.0000 | 0.0032 ± 0.0000 | 0.0109 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Cổng + hoàn tác theo cột | 20 | 0.0470 ± 0.0005 | 0.0042 ± 0.0000 | 0.4477 ± 0.0055 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0036 ± 0.0000 | 0.0042 ± 0.0000 | 0.0109 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.2 Theo drift.duration · unit
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | err_max | staleness_mean | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| duration = 1 | Circuit breaker từng nhánh | 20 | 0.0066 ± 0.0022 | 0.0008 ± 0.0002 | 0.1165 ± 0.0370 | 0.66 ± 0.00 | 1.5 ± 1.2 | 0.000 ± 0.000 |
+| duration = 1 | Chỉ ghim snapshot | 20 | 0.0066 ± 0.0022 | 0.0008 ± 0.0002 | 0.1165 ± 0.0370 | 0.66 ± 0.00 | 1.5 ± 1.2 | 1.000 ± 0.000 |
+| duration = 1 | Cổng + loại dòng (drop) | 20 | 0.0014 ± 0.0011 | 0.0005 ± 0.0001 | 0.0168 ± 0.0168 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Cổng + hoàn tác theo cột | 20 | 0.0013 ± 0.0011 | 0.0004 ± 0.0001 | 0.0167 ± 0.0168 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0013 ± 0.0011 | 0.0004 ± 0.0001 | 0.0167 ± 0.0168 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| duration = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0071 ± 0.0027 | 0.0020 ± 0.0001 | 0.0848 ± 0.0368 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Circuit breaker từng nhánh | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| duration = 20 | Chỉ ghim snapshot | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| duration = 20 | Cổng + loại dòng (drop) | 20 | 0.0273 ± 0.0035 | 0.0081 ± 0.0001 | 0.2600 ± 0.0513 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Cổng + hoàn tác theo cột | 20 | 0.0251 ± 0.0041 | 0.0065 ± 0.0000 | 0.2550 ± 0.0536 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0251 ± 0.0041 | 0.0065 ± 0.0000 | 0.2550 ± 0.0536 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.3 Theo drift.fix_after (đội nguồn sửa sau bao nhiêu lô) · new_value
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | err_max | staleness_mean | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| fix_after = 2 | Circuit breaker từng nhánh | 20 | 0.0012 ± 0.0001 | 0.0008 ± 0.0000 | 0.0117 ± 0.0009 | 0.81 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Chỉ ghim snapshot | 20 | 0.0012 ± 0.0001 | 0.0008 ± 0.0000 | 0.0117 ± 0.0009 | 0.81 ± 0.00 | 7.0 ± 0.0 | 1.000 ± 0.000 |
+| fix_after = 2 | Cổng + loại dòng (drop) | 20 | 0.0006 ± 0.0000 | 0.0006 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Cổng + hoàn tác theo cột | 20 | 0.0089 ± 0.0002 | 0.0008 ± 0.0000 | 0.1101 ± 0.0022 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0007 ± 0.0000 | 0.0008 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| fix_after = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.1103 ± 0.0022 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Circuit breaker từng nhánh | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Chỉ ghim snapshot | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 1.000 ± 0.000 |
+| fix_after = 20 | Cổng + loại dòng (drop) | 20 | 0.0011 ± 0.0000 | 0.0012 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Cổng + hoàn tác theo cột | 20 | 0.0173 ± 0.0003 | 0.0015 ± 0.0000 | 0.1112 ± 0.0023 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0013 ± 0.0000 | 0.0015 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Circuit breaker từng nhánh | 20 | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 0.0588 ± 0.0024 | 6.94 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Chỉ ghim snapshot | 20 | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 0.0588 ± 0.0024 | 6.94 ± 0.00 | 36.0 ± 0.0 | 1.000 ± 0.000 |
+| fix_after = null (không sửa) | Cổng + loại dòng (drop) | 20 | 0.0014 ± 0.0000 | 0.0015 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Cổng + hoàn tác theo cột | 20 | 0.0221 ± 0.0004 | 0.0020 ± 0.0000 | 0.1119 ± 0.0023 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0017 ± 0.0000 | 0.0020 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.4 Theo drift.fix_after (đội nguồn sửa sau bao nhiêu lô) · unit
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | err_max | staleness_mean | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| fix_after = 2 | Circuit breaker từng nhánh | 20 | 0.0078 ± 0.0024 | 0.0012 ± 0.0001 | 0.1361 ± 0.0371 | 0.81 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = 2 | Chỉ ghim snapshot | 20 | 0.0078 ± 0.0024 | 0.0012 ± 0.0001 | 0.1361 ± 0.0371 | 0.81 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| fix_after = 2 | Cổng + loại dòng (drop) | 20 | 0.0057 ± 0.0021 | 0.0016 ± 0.0000 | 0.0754 ± 0.0352 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Cổng + hoàn tác theo cột | 20 | 0.0050 ± 0.0020 | 0.0013 ± 0.0000 | 0.0655 ± 0.0332 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0050 ± 0.0020 | 0.0013 ± 0.0000 | 0.0655 ± 0.0332 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| fix_after = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0071 ± 0.0027 | 0.0020 ± 0.0001 | 0.0848 ± 0.0368 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Circuit breaker từng nhánh | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = 20 | Chỉ ghim snapshot | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| fix_after = 20 | Cổng + loại dòng (drop) | 20 | 0.0118 ± 0.0030 | 0.0030 ± 0.0001 | 0.1266 ± 0.0321 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Cổng + hoàn tác theo cột | 20 | 0.0104 ± 0.0031 | 0.0024 ± 0.0000 | 0.1170 ± 0.0334 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0104 ± 0.0031 | 0.0024 ± 0.0000 | 0.1170 ± 0.0334 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Circuit breaker từng nhánh | 20 | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 0.3700 ± 0.0550 | 6.94 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Chỉ ghim snapshot | 20 | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 0.3700 ± 0.0550 | 6.94 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| fix_after = null (không sửa) | Cổng + loại dòng (drop) | 20 | 0.0149 ± 0.0034 | 0.0037 ± 0.0001 | 0.1555 ± 0.0315 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Cổng + hoàn tác theo cột | 20 | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.1410 ± 0.0344 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.1410 ± 0.0344 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.5 Ba cách làm sạch theo update_frac (CH2c): loại dòng, hoàn tác theo cột, theo sự kiện
+
+| Drift | update_frac | Seed | err_mean gate_drop | err_mean gate_revert | err_mean gate_revert_event | drop − theo cột | drop − theo sự kiện |
+|---|---|---|---|---|---|---|---|
+| new_value | 0.3 (gốc) | 20 | 0.0008 ± 0.0000 | 0.0116 ± 0.0002 | 0.0009 ± 0.0000 | -0.0109 | -0.0002 |
+| new_value | 0.7 | 20 | 0.0039 ± 0.0000 | 0.0655 ± 0.0006 | 0.0048 ± 0.0000 | -0.0615 | -0.0008 |
+| unit | 0.0 | 20 | 0.0108 ± 0.0036 | 0.0108 ± 0.0036 | 0.0108 ± 0.0036 | 0.0000 | 0.0000 |
+| unit | 0.3 (gốc) | 20 | 0.0071 ± 0.0027 | 0.0062 ± 0.0025 | 0.0062 ± 0.0025 | 0.0009 | 0.0009 |
+| unit | 0.7 | 20 | 0.0125 ± 0.0025 | 0.0080 ± 0.0019 | 0.0080 ± 0.0019 | 0.0045 | 0.0045 |
+
+### 5.6 Theo drift.rate · new_value
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | unnecessary_holds | wrong_releases | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|
+| rate = 0.1 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Cổng + hoàn tác theo cột | 20 | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0001 ± 0.0000 | 0.0001 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0059 ± 0.0002 | 0.0005 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0005 ± 0.0000 | 0.0005 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.7 Theo drift.rate · unit
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | unnecessary_holds | wrong_releases | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|
+| rate = 0.1 | Circuit breaker từng nhánh | 20 | 0.0129 ± 0.0029 | 0.0014 ± 0.0004 | 4.8 ± 2.1 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Cổng + hoàn tác theo cột | 20 | 0.0014 ± 0.0011 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0014 ± 0.0011 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.7 ± 0.3 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0041 ± 0.0022 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0041 ± 0.0022 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.8 Theo hệ số đổi đơn vị · unit
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| factor = 1.1 | Circuit breaker từng nhánh | 20 | 0.0058 ± 0.0029 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 8.9 ± 1.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 1.1 | Chỉ ghim snapshot | 20 | 0.0058 ± 0.0029 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 8.9 ± 1.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 1.1 | Cổng + hoàn tác theo cột | 20 | 0.0040 ± 0.0017 | 0.0019 ± 0.0001 | 1.11 ± 0.03 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 1.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0040 ± 0.0017 | 0.0019 ± 0.0001 | 1.11 ± 0.03 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 2 | Circuit breaker từng nhánh | 20 | 0.0117 ± 0.0031 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 3.4 ± 1.7 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 2 | Chỉ ghim snapshot | 20 | 0.0117 ± 0.0031 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 3.4 ± 1.7 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 2 | Cổng + hoàn tác theo cột | 20 | 0.0101 ± 0.0029 | 0.0019 ± 0.0001 | 1.23 ± 0.04 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 2 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0101 ± 0.0029 | 0.0019 ± 0.0001 | 1.23 ± 0.04 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 10 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 10 | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 10 | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 10 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 1000 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 1000 (gốc) | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 1000 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 1000 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+
+### 5.9 Theo refresh_every (replay)
+
+| Drift | refresh_every | Chiến lược | err_mean | staleness_mean | wrong_unlabeled | stale_unlabeled |
+|---|---|---|---|---|---|---|
+| new_value | 1 | Không làm gì | 0.2506 ± 0.0000 | 0.00 ± 0.00 | 50.0 ± 0.0 | 0.0 ± 0.0 |
+| new_value | 1 | Circuit breaker từng nhánh | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| new_value | 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| new_value | 3 | Không làm gì | 0.2257 ± 0.0000 | 1.00 ± 0.00 | 45.0 ± 0.0 | 139.8 ± 1.1 |
+| new_value | 3 | Circuit breaker từng nhánh | 0.0024 ± 0.0001 | 2.27 ± 0.00 | 0.0 ± 0.0 | 133.8 ± 1.1 |
+| new_value | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0011 ± 0.0000 | 1.00 ± 0.00 | 0.0 ± 0.0 | 133.8 ± 1.1 |
+| new_value | 6 | Không làm gì | 0.3008 ± 0.0000 | 2.50 ± 0.00 | 60.0 ± 0.0 | 152.8 ± 1.3 |
+| new_value | 6 | Circuit breaker từng nhánh | 0.0049 ± 0.0002 | 5.03 ± 0.00 | 0.0 ± 0.0 | 142.8 ± 1.3 |
+| new_value | 6 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0016 ± 0.0001 | 2.50 ± 0.00 | 0.0 ± 0.0 | 142.8 ± 1.3 |
+| unit | 1 | Không làm gì | 0.5770 ± 0.0104 | 0.00 ± 0.00 | 59.8 ± 0.2 | 0.0 ± 0.0 |
+| unit | 1 | Circuit breaker từng nhánh | 0.0122 ± 0.0028 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| unit | 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0062 ± 0.0025 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| unit | 3 | Không làm gì | 0.5270 ± 0.0105 | 1.00 ± 0.00 | 54.0 ± 0.0 | 137.1 ± 0.7 |
+| unit | 3 | Circuit breaker từng nhánh | 0.0165 ± 0.0031 | 2.27 ± 0.00 | 0.0 ± 0.0 | 137.1 ± 0.7 |
+| unit | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0112 ± 0.0026 | 1.00 ± 0.00 | 0.0 ± 0.0 | 137.1 ± 0.7 |
+| unit | 6 | Không làm gì | 0.6981 ± 0.0140 | 2.50 ± 0.00 | 72.0 ± 0.0 | 146.9 ± 0.4 |
+| unit | 6 | Circuit breaker từng nhánh | 0.0284 ± 0.0044 | 5.03 ± 0.00 | 0.0 ± 0.0 | 146.9 ± 0.4 |
+| unit | 6 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0166 ± 0.0035 | 2.50 ± 0.00 | 0.0 ± 0.0 | 146.9 ± 0.4 |
+
+### 5.10 Theo hạn giữ max_hold (replay, áp như nhau cho mọi chiến lược có giữ)
+
+| Drift | max_hold | Chiến lược | err_mean | err_mean_scalar | staleness_mean | wrong_releases | wrong_unlabeled | hold_recall |
+|---|---|---|---|---|---|---|---|---|
+| new_value | None | Circuit breaker một điểm | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 3.44 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Circuit breaker từng nhánh | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Chỉ ghim snapshot | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Cổng + loại dòng (drop) | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Cổng + hoàn tác theo cột | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | 3 | Circuit breaker một điểm | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Circuit breaker từng nhánh | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Chỉ ghim snapshot | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Cổng + loại dòng (drop) | 0.1756 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Cổng + hoàn tác theo cột | 0.1773 ± 0.0001 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.1757 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 8 | Circuit breaker một điểm | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 2.25 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Circuit breaker từng nhánh | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Chỉ ghim snapshot | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Cổng + loại dòng (drop) | 0.0507 ± 0.0000 | 0.0008 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Cổng + hoàn tác theo cột | 0.0589 ± 0.0002 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0508 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| unit | None | Circuit breaker một điểm | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 3.44 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Circuit breaker từng nhánh | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Chỉ ghim snapshot | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Cổng + loại dòng (drop) | 0.0071 ± 0.0027 | 0.0020 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Cổng + hoàn tác theo cột | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | 3 | Circuit breaker một điểm | 0.4128 ± 0.0085 | 0.3602 ± 0.0255 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
+| unit | 3 | Circuit breaker từng nhánh | 0.4128 ± 0.0085 | 0.3602 ± 0.0255 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
+| unit | 3 | Chỉ ghim snapshot | 0.4128 ± 0.0085 | 0.3602 ± 0.0255 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
+| unit | 3 | Cổng + loại dòng (drop) | 0.4108 ± 0.0082 | 0.3560 ± 0.0250 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
+| unit | 3 | Cổng + hoàn tác theo cột | 0.4107 ± 0.0082 | 0.3559 ± 0.0250 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
+| unit | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.4107 ± 0.0082 | 0.3559 ± 0.0250 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
+| unit | 8 | Circuit breaker một điểm | 0.1260 ± 0.0037 | 0.1050 ± 0.0072 | 2.25 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
+| unit | 8 | Circuit breaker từng nhánh | 0.1260 ± 0.0037 | 0.1050 ± 0.0072 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
+| unit | 8 | Chỉ ghim snapshot | 0.1260 ± 0.0037 | 0.1050 ± 0.0072 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
+| unit | 8 | Cổng + loại dòng (drop) | 0.1215 ± 0.0037 | 0.1001 ± 0.0080 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
+| unit | 8 | Cổng + hoàn tác theo cột | 0.1209 ± 0.0037 | 0.0998 ± 0.0079 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
+| unit | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.1209 ± 0.0037 | 0.0998 ± 0.0079 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
+| null_spike | None | Circuit breaker một điểm | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 3.44 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Circuit breaker từng nhánh | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Chỉ ghim snapshot | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Cổng + loại dòng (drop) | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Cổng + hoàn tác theo cột | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | 3 | Circuit breaker một điểm | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Circuit breaker từng nhánh | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.09 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Chỉ ghim snapshot | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.09 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Cổng + loại dòng (drop) | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Cổng + hoàn tác theo cột | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 8 | Circuit breaker một điểm | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 2.25 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Circuit breaker từng nhánh | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.56 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Chỉ ghim snapshot | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.56 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Cổng + loại dòng (drop) | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Cổng + hoàn tác theo cột | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| new_value, không sửa | None | Circuit breaker một điểm | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 18.50 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Circuit breaker từng nhánh | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Chỉ ghim snapshot | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Cổng + loại dòng (drop) | 0.0014 ± 0.0000 | 0.0015 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Cổng + hoàn tác theo cột | 0.0221 ± 0.0004 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0017 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | 3 | Circuit breaker một điểm | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.17 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Circuit breaker từng nhánh | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Chỉ ghim snapshot | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Cổng + loại dòng (drop) | 0.3678 ± 0.0000 | 0.0019 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Cổng + hoàn tác theo cột | 0.3686 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.3679 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 8 | Circuit breaker một điểm | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 1.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Circuit breaker từng nhánh | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Chỉ ghim snapshot | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Cổng + loại dòng (drop) | 0.3123 ± 0.0000 | 0.0019 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Cổng + hoàn tác theo cột | 0.3159 ± 0.0001 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.3124 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| unit, không sửa | None | Circuit breaker một điểm | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 18.50 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Circuit breaker từng nhánh | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Chỉ ghim snapshot | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Cổng + loại dòng (drop) | 0.0149 ± 0.0034 | 0.0037 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Cổng + hoàn tác theo cột | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | 3 | Circuit breaker một điểm | 0.8645 ± 0.0173 | 0.7612 ± 0.0525 | 0.17 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
+| unit, không sửa | 3 | Circuit breaker từng nhánh | 0.8645 ± 0.0173 | 0.7612 ± 0.0525 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
+| unit, không sửa | 3 | Chỉ ghim snapshot | 0.8645 ± 0.0173 | 0.7612 ± 0.0525 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
+| unit, không sửa | 3 | Cổng + loại dòng (drop) | 0.8636 ± 0.0171 | 0.7593 ± 0.0522 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| unit, không sửa | 3 | Cổng + hoàn tác theo cột | 0.8636 ± 0.0171 | 0.7593 ± 0.0522 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| unit, không sửa | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.8636 ± 0.0171 | 0.7593 ± 0.0522 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| unit, không sửa | 8 | Circuit breaker một điểm | 0.7370 ± 0.0149 | 0.6477 ± 0.0444 | 1.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
+| unit, không sửa | 8 | Circuit breaker từng nhánh | 0.7370 ± 0.0149 | 0.6477 ± 0.0444 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
+| unit, không sửa | 8 | Chỉ ghim snapshot | 0.7370 ± 0.0149 | 0.6477 ± 0.0444 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
+| unit, không sửa | 8 | Cổng + loại dòng (drop) | 0.7350 ± 0.0147 | 0.6456 ± 0.0441 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| unit, không sửa | 8 | Cổng + hoàn tác theo cột | 0.7347 ± 0.0147 | 0.6454 ± 0.0441 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| unit, không sửa | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.7347 ± 0.0147 | 0.6454 ± 0.0441 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+
+## 6. CH3: bộ phát hiện không hoàn hảo
+
+### 6.1 Theo event_precision · new_value
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | wrong_releases | wrong_unlabeled | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| precision = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.9 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0117 ± 0.0002 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0120 ± 0.0003 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.5 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
+| precision = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0126 ± 0.0003 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
+| precision = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
+
+### 6.2 Theo event_recall · new_value
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | wrong_releases | wrong_unlabeled | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| recall = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 0.9 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+
+### 6.3 Theo event_precision · unit
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | wrong_releases | wrong_unlabeled | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| precision = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.9 | Circuit breaker từng nhánh | 20 | 0.0123 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.6 ± 0.6 | 0.000 ± 0.000 |
+| precision = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.4 | 0.000 ± 0.000 |
+| precision = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.4 | 0.000 ± 0.000 |
+| precision = 0.7 | Circuit breaker từng nhánh | 20 | 0.0132 ± 0.0030 | 0.0021 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 3.9 ± 1.4 | 0.000 ± 0.000 |
+| precision = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0060 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 2.5 ± 1.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0060 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 2.5 ± 1.0 | 0.000 ± 0.000 |
+| precision = 0.5 | Circuit breaker từng nhánh | 20 | 0.0136 ± 0.0029 | 0.0022 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 6.0 ± 0.7 | 0.000 ± 0.000 |
+| precision = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0059 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 4.2 ± 0.5 | 0.000 ± 0.000 |
+| precision = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0059 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 4.2 ± 0.5 | 0.000 ± 0.000 |
+
+### 6.4 Theo event_recall · unit
+
+| Mức | Chiến lược | Seed | err_mean | err_mean_scalar | wrong_releases | wrong_unlabeled | unnecessary_holds | pin_fallback_rate |
+|---|---|---|---|---|---|---|---|---|
+| recall = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 0.9 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| recall = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| recall = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0123 ± 0.0028 | 0.0022 ± 0.0003 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0123 ± 0.0028 | 0.0022 ± 0.0003 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| recall = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0126 ± 0.0028 | 0.0031 ± 0.0013 | 0.4 ± 0.4 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0126 ± 0.0028 | 0.0031 ± 0.0013 | 0.4 ± 0.4 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+
+### 6.5 Báo nhầm / bỏ sót cả lô (batch_fp, batch_fn; replay)
+
+| Drift | batch_fp | batch_fn | Chiến lược | unnecessary_holds | wrong_unlabeled | err_mean |
+|---|---|---|---|---|---|---|
+| new_value | 0 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2506 ± 0.0000 |
+| new_value | 0 | 0 | Circuit breaker một điểm | 110.0 ± 0.0 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
+| new_value | 0 | 0 | Circuit breaker từng nhánh | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
+| new_value | 0 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0009 ± 0.0000 |
+| new_value | 0.05 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2506 ± 0.0000 |
+| new_value | 0.05 | 0 | Circuit breaker một điểm | 117.2 ± 4.5 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
+| new_value | 0.05 | 0 | Circuit breaker từng nhánh | 12.7 ± 1.7 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
+| new_value | 0.05 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0009 ± 0.0000 |
+| new_value | 0 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.2 ± 1.4 | 0.2506 ± 0.0000 |
+| new_value | 0 | 0.05 | Circuit breaker một điểm | 105.0 ± 3.1 | 2.2 ± 1.4 | 0.0391 ± 0.0280 |
+| new_value | 0 | 0.05 | Circuit breaker từng nhánh | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0391 ± 0.0280 |
+| new_value | 0 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0121 ± 0.0071 |
+| new_value | 0.05 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.2 ± 1.4 | 0.2506 ± 0.0000 |
+| new_value | 0.05 | 0.05 | Circuit breaker một điểm | 112.2 ± 5.9 | 2.2 ± 1.4 | 0.0404 ± 0.0285 |
+| new_value | 0.05 | 0.05 | Circuit breaker từng nhánh | 12.2 ± 1.8 | 2.2 ± 1.4 | 0.0404 ± 0.0285 |
+| new_value | 0.05 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0121 ± 0.0071 |
+| unit | 0 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.5770 ± 0.0104 |
+| unit | 0 | 0 | Circuit breaker một điểm | 100.2 ± 0.2 | 0.0 ± 0.0 | 0.0122 ± 0.0028 |
+| unit | 0 | 0 | Circuit breaker từng nhánh | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0122 ± 0.0028 |
+| unit | 0 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0062 ± 0.0025 |
+| unit | 0.05 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.5770 ± 0.0104 |
+| unit | 0.05 | 0 | Circuit breaker một điểm | 107.5 ± 4.5 | 0.0 ± 0.0 | 0.0127 ± 0.0031 |
+| unit | 0.05 | 0 | Circuit breaker từng nhánh | 3.0 ± 1.7 | 0.0 ± 0.0 | 0.0123 ± 0.0028 |
+| unit | 0.05 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0062 ± 0.0025 |
+| unit | 0 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.5770 ± 0.0104 |
+| unit | 0 | 0.05 | Circuit breaker một điểm | 95.8 ± 2.7 | 2.7 ± 1.7 | 0.0972 ± 0.0629 |
+| unit | 0 | 0.05 | Circuit breaker từng nhánh | 0.2 ± 0.2 | 2.7 ± 1.7 | 0.0972 ± 0.0629 |
+| unit | 0 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.0323 ± 0.0166 |
+| unit | 0.05 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.5770 ± 0.0104 |
+| unit | 0.05 | 0.05 | Circuit breaker một điểm | 103.0 ± 5.6 | 2.7 ± 1.7 | 0.1006 ± 0.0644 |
+| unit | 0.05 | 0.05 | Circuit breaker từng nhánh | 3.0 ± 1.7 | 2.7 ± 1.7 | 0.0983 ± 0.0634 |
+| unit | 0.05 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.0323 ± 0.0166 |
+
+### 6.6 Tập giả thuyết thiếu cách hiểu đúng (hyp_set = no_truth) · gate_revert_event
+
+| Drift | hyp_set | wrong_releases | err_mean | unnecessary_holds | range_coverage |
+|---|---|---|---|---|---|
+| new_value | default | 0.0 ± 0.0 | 0.0009 ± 0.0000 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | no_truth | 10.0 ± 0.0 | 0.0009 ± 0.0000 | 10.0 ± 0.0 | 0.333 ± 0.000 |
+| unit | default | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | no_truth | 59.8 ± 0.2 | 0.5770 ± 0.0104 | 0.0 ± 0.0 | 0.005 ± 0.004 |
+| null_spike | default | 0.0 ± 0.0 | 0.0021 ± 0.0001 | 0.1 ± 0.1 | 1.000 ± 0.000 |
+| null_spike | no_truth | 0.0 ± 0.0 | 0.0021 ± 0.0001 | 0.1 ± 0.1 | 1.000 ± 0.000 |
+
+### 6.7 RulesDetector so với oracle (CH4: đánh dấu dòng)
+
+| Drift | Bộ phát hiện | Seed | mark_precision | mark_recall | err_mean gate_revert_event | wrong_unlabeled gate_revert_event | pin_fallback_rate gate_revert_event |
+|---|---|---|---|---|---|---|---|
+| new_value | oracle | 20 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.0009 ± 0.0000 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| new_value | rules | 20 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.0009 ± 0.0000 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| unit | oracle | 20 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.0062 ± 0.0025 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| unit | rules | 20 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.0062 ± 0.0025 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+
+## 7. Chi phí và lưu trữ (SF 0.1, DuckDB)
+
+| Drift | ms/lô gen | ms/lô apply | ms/lô detect | ms/lô run_full | ms/lô run_views | ms/lô run_hyp | ms/lô tổng | giây/lần chạy | storage_ratio (byte) | storage_ratio (dòng) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| new_value | 230.4 ± 5.6 | 256.8 ± 9.9 | 28.7 ± 0.7 | 223.2 ± 4.4 | 165.8 ± 4.4 | 72.1 ± 1.4 | 976.9 ± 22.8 | 30.9 ± 0.8 | 1.212 ± 0.000 | 1.073 ± 0.000 |
+| unit | 238.9 ± 9.3 | 258.1 ± 8.5 | 49.2 ± 2.7 | 226.0 ± 6.2 | 185.5 ± 7.1 | 44.0 ± 1.5 | 1001.7 ± 30.2 | 31.7 ± 1.0 | 1.217 ± 0.000 | 1.078 ± 0.000 |
+| null_spike | 226.0 ± 5.8 | 247.6 ± 8.0 | 4.3 ± 0.2 | 218.2 ± 4.3 | 90.4 ± 2.9 | 28.5 ± 0.7 | 815.0 ± 18.9 | 26.0 ± 0.6 | 1.211 ± 0.000 | 1.073 ± 0.000 |
+
+Thời gian đo khi nhiều lần chạy song song trên cùng máy (4 tiến trình × 3 luồng DuckDB); không phải số đo khi chạy một mình. Ba cấu hình trên không dùng cache luồng; các cấu hình chỉ khác bộ phát hiện nạp log và kết quả truth/full từ cache nên có phase gen, apply, run_full thấp hơn (§10.4).
+
+## 8. Toàn bộ cấu hình (tham số mặc định, trung bình qua seed, không ghi KTC)
+
+| Cấu hình | Seed | err_mean (gate_revert_event) | err_mean (gate_revert) | err_mean (gate_drop) | err_mean (cb_branch) | err_mean_scalar (gate_revert_event) | err_mean_scalar (cb_branch) | staleness_mean (gate_revert_event) | staleness_mean (cb_branch) | unnecessary_holds (gate_revert_event) | unnecessary_holds (cb_branch) | wrong_releases (gate_revert_event) | wrong_unlabeled (gate_revert_event) | hold_recall (gate_revert_event) | pin_fallback_rate (gate_revert_event) | mark_precision | mark_recall |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `base_new_value` | 20 | 0.0009 | 0.0116 | 0.0008 | 0.0019 | 0.0010 | 0.0012 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__rate_0.1` | 20 | 0.0001 | 0.0011 | 0.0001 | 0.0019 | 0.0001 | 0.0012 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__rate_0.5` | 20 | 0.0005 | 0.0059 | 0.0004 | 0.0019 | 0.0005 | 0.0012 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__update_frac_0.7` | 20 | 0.0048 | 0.0655 | 0.0039 | 0.0059 | 0.0055 | 0.0050 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__duration_1` | 20 | 0.0002 | 0.0023 | 0.0002 | 0.0010 | 0.0002 | 0.0006 | 0.00 | 0.66 | 6.0 | 6.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__duration_20` | 20 | 0.0036 | 0.0470 | 0.0030 | 0.0057 | 0.0042 | 0.0037 | 0.00 | 3.93 | 25.0 | 25.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__fix_after_2` | 20 | 0.0007 | 0.0089 | 0.0006 | 0.0012 | 0.0008 | 0.0008 | 0.00 | 0.81 | 7.0 | 7.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__fix_after_20` | 20 | 0.0013 | 0.0173 | 0.0011 | 0.0057 | 0.0015 | 0.0037 | 0.00 | 3.93 | 25.0 | 25.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__fix_after_null` | 20 | 0.0017 | 0.0221 | 0.0014 | 0.0100 | 0.0020 | 0.0065 | 0.00 | 6.94 | 36.0 | 36.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__precision_0.9` | 20 | 0.0009 | 0.0117 | 0.0008 | 0.0019 | 0.0010 | 0.0012 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 0.900 | 1.000 |
+| `new_value__precision_0.7` | 20 | 0.0009 | 0.0120 | 0.0008 | 0.0019 | 0.0010 | 0.0012 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 0.700 | 1.000 |
+| `new_value__precision_0.5` | 20 | 0.0008 | 0.0126 | 0.0008 | 0.0019 | 0.0008 | 0.0012 | 0.00 | 1.30 | 10.3 | 10.3 | 0.0 | 0.0 | 1.000 | 0.000 | 0.500 | 1.000 |
+| `new_value__recall_0.9` | 20 | 0.0019 | 0.0019 | 0.0019 | 0.0019 | 0.0012 | 0.0012 | 1.29 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 0.898 |
+| `new_value__recall_0.7` | 20 | 0.0019 | 0.0019 | 0.0019 | 0.0019 | 0.0012 | 0.0012 | 1.29 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 0.703 |
+| `new_value__recall_0.5` | 20 | 0.0019 | 0.0019 | 0.0019 | 0.0019 | 0.0012 | 0.0012 | 1.29 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 0.510 |
+| `new_value__detector_rules` | 20 | 0.0009 | 0.0116 | 0.0008 | 0.0019 | 0.0010 | 0.0012 | 0.00 | 1.29 | 10.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `new_value__type_null_spike` | 20 | 0.0021 | 0.0021 | 0.0021 | 0.0021 | 0.0003 | 0.0003 | 0.64 | 0.86 | 0.1 | 10.1 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `base_unit` | 20 | 0.0062 | 0.0062 | 0.0071 | 0.0122 | 0.0016 | 0.0019 | 0.00 | 1.29 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__rate_0.1` | 20 | 0.0014 | 0.0014 | 0.0014 | 0.0129 | 0.0002 | 0.0014 | 0.00 | 1.29 | 0.0 | 4.8 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__rate_0.5` | 20 | 0.0041 | 0.0041 | 0.0043 | 0.0122 | 0.0008 | 0.0019 | 0.00 | 1.29 | 0.0 | 0.7 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__update_frac_0` | 20 | 0.0108 | 0.0108 | 0.0108 | 0.0156 | 0.0033 | 0.0011 | 0.00 | 1.29 | 0.0 | 10.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__update_frac_0.7` | 20 | 0.0080 | 0.0080 | 0.0125 | 0.0168 | 0.0017 | 0.0028 | 0.00 | 1.29 | 0.0 | 0.0 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__duration_1` | 20 | 0.0013 | 0.0013 | 0.0014 | 0.0066 | 0.0004 | 0.0008 | 0.00 | 0.66 | 0.0 | 1.5 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__duration_20` | 20 | 0.0251 | 0.0251 | 0.0273 | 0.0286 | 0.0065 | 0.0060 | 0.00 | 3.93 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__fix_after_2` | 20 | 0.0050 | 0.0050 | 0.0057 | 0.0078 | 0.0013 | 0.0012 | 0.00 | 0.81 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__fix_after_20` | 20 | 0.0104 | 0.0104 | 0.0118 | 0.0286 | 0.0024 | 0.0060 | 0.00 | 3.93 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__fix_after_null` | 20 | 0.0132 | 0.0132 | 0.0149 | 0.0454 | 0.0030 | 0.0106 | 0.00 | 6.94 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__factor_1.1` | 20 | 0.0040 | 0.0040 | 0.0040 | 0.0058 | 0.0019 | 0.0019 | 1.11 | 1.29 | 0.0 | 8.9 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `unit__factor_2` | 20 | 0.0101 | 0.0101 | 0.0101 | 0.0117 | 0.0019 | 0.0019 | 1.23 | 1.29 | 0.0 | 3.4 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 1.000 |
+| `unit__factor_10` | 20 | 0.0062 | 0.0062 | 0.0071 | 0.0122 | 0.0016 | 0.0019 | 0.00 | 1.29 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+| `unit__precision_0.9` | 20 | 0.0062 | 0.0062 | 0.0080 | 0.0123 | 0.0016 | 0.0019 | 0.00 | 1.30 | 0.2 | 0.6 | 0.0 | 0.0 | 1.000 | 0.000 | 0.900 | 1.000 |
+| `unit__precision_0.7` | 20 | 0.0060 | 0.0060 | 0.0090 | 0.0132 | 0.0016 | 0.0021 | 0.00 | 1.39 | 2.5 | 3.9 | 0.0 | 0.0 | 1.000 | 0.000 | 0.814 | 1.000 |
+| `unit__precision_0.5` | 20 | 0.0059 | 0.0059 | 0.0090 | 0.0136 | 0.0016 | 0.0022 | 0.00 | 1.45 | 4.2 | 6.0 | 0.0 | 0.0 | 1.000 | 0.000 | 0.813 | 1.000 |
+| `unit__recall_0.9` | 20 | 0.0122 | 0.0122 | 0.0122 | 0.0122 | 0.0019 | 0.0019 | 1.29 | 1.29 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 1.000 | 1.000 | 0.900 |
+| `unit__recall_0.7` | 20 | 0.0123 | 0.0123 | 0.0123 | 0.0122 | 0.0022 | 0.0019 | 1.29 | 1.29 | 0.0 | 0.2 | 0.1 | 0.0 | 0.998 | 1.000 | 1.000 | 0.698 |
+| `unit__recall_0.5` | 20 | 0.0126 | 0.0126 | 0.0126 | 0.0122 | 0.0031 | 0.0019 | 1.29 | 1.29 | 0.0 | 0.2 | 0.4 | 0.0 | 0.993 | 1.000 | 1.000 | 0.500 |
+| `unit__detector_rules` | 20 | 0.0062 | 0.0062 | 0.0071 | 0.0122 | 0.0016 | 0.0019 | 0.00 | 1.29 | 0.0 | 0.2 | 0.0 | 0.0 | 1.000 | 0.000 | 1.000 | 1.000 |
+
+## 9. Kiểm tra bất biến §11.5 trên dữ liệu benchmark
+
+Áp cho mọi cấu hình có oracle hoàn hảo, tham số replay mặc định (tau = 0, batch_fp = batch_fn = 0, hyp_set = default, max_hold = None), refresh_every 1 và 3, tính trên mọi lô 1–n_batches. Một dòng kiểm = một (cấu hình, seed, refresh_every).
+
+| Bất biến | Số lần kiểm | Số lần vi phạm | Kết quả | Ví dụ vi phạm (tối đa 5) |
+|---|---|---|---|---|
+| wrong_unlabeled = 0 với cb_single, cb_branch, pin_only, gate_drop, gate_revert, gate_revert_event (refresh 1 và 3) | 920 | 0 | ĐẠT | — |
+| wrong_releases = 0 với gate_revert và gate_revert_event (refresh 1 và 3) | 920 | 0 | ĐẠT | — |
+| mọi cặp ở chế độ pass có deviation(hiển thị, đáp án) ≤ 1e-9 (refresh 1) | 460 | 0 | ĐẠT | — |
+| unnecessary_holds(gate_revert_event) ≤ unnecessary_holds(cb_branch) (refresh 1 và 3) | 920 | 0 | ĐẠT | — |
+| line_count, orders_total không bao giờ bị giữ (cb_branch, gate_revert, gate_revert_event; drift new_value) | 180 | 0 | ĐẠT | — |
+
+## 10. Biểu đồ
+
+| Biểu đồ | File |
+|---|---|
+| CH1: unnecessary_holds theo tau | [runs/figures/ch1_unnecessary_holds_theo_tau.png](runs/figures/ch1_unnecessary_holds_theo_tau.png) |
+| CH2a: err_mean theo duration | [runs/figures/ch2a_err_mean_theo_duration.png](runs/figures/ch2a_err_mean_theo_duration.png) |
+| CH2a': err_mean theo fix_after | [runs/figures/ch2a_err_mean_theo_fix_after.png](runs/figures/ch2a_err_mean_theo_fix_after.png) |
+| CH2b: sai số từng lô, new_value, seed 0 | [runs/figures/ch2b_sai_so_theo_lo_base_new_value.png](runs/figures/ch2b_sai_so_theo_lo_base_new_value.png) |
+| CH2b: sai số từng lô, unit, seed 0 | [runs/figures/ch2b_sai_so_theo_lo_base_unit.png](runs/figures/ch2b_sai_so_theo_lo_base_unit.png) |
+| CH2c: drop − revert theo update_frac | [runs/figures/ch2c_drop_tru_revert_theo_update_frac.png](runs/figures/ch2c_drop_tru_revert_theo_update_frac.png) |
+| CH3: theo precision / recall | [runs/figures/ch3_theo_precision_recall.png](runs/figures/ch3_theo_precision_recall.png) |
+| Chi phí và lưu trữ | [runs/figures/chi_phi_va_luu_tru.png](runs/figures/chi_phi_va_luu_tru.png) |
+
+## 11. Giới hạn của kết quả
+
+- Kết quả mặc định dùng bộ phát hiện oracle hoàn hảo nên là **cận trên**; mục 6 cho thấy kết quả khi bộ phát hiện báo nhầm, bỏ sót, hoặc dùng luật thống kê.
+- Khung nhìn sạch (`clean`) làm số **thiếu** chứ không làm số **đúng**: dòng chưa từng có giá trị sạch bị loại, dòng bị đổi nghĩa quay về giá trị sạch trước đó. err_mean của các cổng ở chế độ clean vì thế khác 0.
+- Hoàn tác theo cột (gate_revert) chỉ đúng khi sự kiện gây lỗi chỉ đổi cột drift. Với new_value, sự kiện trả hàng đổi cả `l_returnflag` và `l_linestatus`: hoàn tác theo cột cho tổ hợp (N, F) không có trong dữ liệu sạch. Hoàn tác theo sự kiện (gate_revert_event, §6.4) bỏ qua cả sự kiện gây lỗi; nó đúng dưới các giả định của §6.4 (sự kiện không nghi lỗi được tin cả dòng).
+- Hoàn tác có thể làm số **tệ hơn** không làm gì. Ví dụ `nonreturned_lines` (`COUNT(*) WHERE l_returnflag IN ('A', 'N')`): giá trị lỗi 'X' và giá trị đúng 'R' đều bị bộ lọc loại, nên báo cáo đúng tuyệt đối trên dữ liệu bẩn; hoàn tác (theo cột hay theo sự kiện) đưa dòng về giá trị trước lỗi 'N' nên đếm thêm, sai số tới 0.0036 (`new_value__duration_20`, 20 seed). Báo cáo này được `pass` khi tau ≥ 0.01. Mục 2c đếm mọi cặp như vậy.
+- Với drift unit, `top10_parts` (top 10 part theo doanh thu) có thể lệch tới 0.5 ở chế độ clean: dòng chèn trong cửa sổ drift không có giá trị sạch nên mọi cách làm sạch đều loại nó, làm đổi thứ hạng ở biên top 10; độ lệch topk rời rạc theo bậc 1/k nên một lần đổi chỗ đã là 0.1. `nothing` lệch 0.9–1.0, cb_branch lệch tới 0.6. Mục 2c liệt kê các cặp này.
+- **Giữ giá cũ** (hoàn tác theo sự kiện và theo cột, không có ở loại dòng). Khi sự kiện gây lỗi là một lần cập nhật thật (đổi giá) bị nhân hệ số, hoàn tác bỏ qua cả phần thay đổi thật bên trong sự kiện đó, nên dòng giữ giá trước lần cập nhật; loại dòng thì bỏ hẳn dòng. Đây là tính chất của định nghĩa (§6.4: khung nhìn "thiếu hoặc cũ" nhưng không chứa giá trị sai), không phải lỗi. Ví dụ `unit__duration_20`, seed 11, lô 22: `v_revert_event` có 1 206 dòng mà `l_extendedprice` lệch đáp án với tỉ lệ 0.91–1.11 (đều bằng một giá trị sạch có trước, không dòng nào mang giá × 1000), thiếu thêm 7 683 dòng chèn trong cửa sổ drift; ở `top10_parts`, hoàn tác trượt 3/10 part còn loại dòng trượt 1/10. Trên mọi cấu hình (tham số mặc định), số cặp clean của gate_revert_event vi phạm vế (a) "> nothing + 0.01" là 0, vế (b) "> 0.1 và > gate_drop + 0.01" là 15: `unit__duration_20`/`top10_parts` (15). Đây là đánh đổi, không phải một bên luôn hơn: ở `unit__duration_20`, `top10_parts`, trên 500 cặp mà cả hai cổng đều clean, hoàn tác thua loại dòng hơn 0.01 ở 17 cặp và hơn loại dòng hơn 0.01 ở 51 cặp; gộp mọi cấu hình unit, xem mục 2d.
+- Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.
+- Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không thấy (ví dụ đổi đơn vị với hệ số nhỏ) không làm phần dư > 0; khi đó cổng dựa vào mức chắc chắn của sự cố (`low` → `pin`).
+- Với batch_fn > 0, một lô bị bỏ sót đưa báo cáo về `full` (không nhãn), nên chuỗi giữ liên tục bị cắt và bộ đếm hạn giữ tính lại từ đầu; circuit breaker ở lô bỏ sót làm mới ra số sai rồi giữ luôn số đó.
+- `wrong_releases` và `wrong_unlabeled` xét tại lô dữ liệu đang hiện (v2): số cũ nhưng đúng ở lô của nó khi làm mới thưa không bị tính là thả nhầm; lỗi do độ cũ nằm ở `stale_unlabeled`.
+- Khi bộ phát hiện bỏ sót sự kiện (event_recall < 1), sự kiện lỗi không được đánh dấu nằm trong khung nhìn sạch và trong mọi view giả thuyết như nhau, nên phép thử giả thuyết có thể `pass` một báo cáo đang sai: wrong_releases của gate_revert_event > 0 ở `unit__recall_0.5` (mục 6), trong khi circuit breaker không thả nhầm vì không dựa vào nhãn từng dòng.
+- err_mean, err_max (và bản `_scalar`) là trung bình trên các báo cáo bị ảnh hưởng thật; khi không báo cáo nào lệch quá tau (null_spike với tau ≥ 0.01, hoặc không có báo cáo scalar nào bị ảnh hưởng ở new_value) tập này rỗng và ô ghi `—` (NaN), không phải lỗi.
+- Circuit breaker được dựng lại từ log theo đúng cơ chế (giữ kết quả lần làm mới trước), không chạy sản phẩm thương mại nào.
+- Phép thử thay giả thuyết chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) đo trường hợp thiếu cách hiểu đúng.
+- Mỗi sự cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17).
+- Dữ liệu là TPC-H có chèn lỗi; tập 16 báo cáo do đặc tả chọn. Thời gian đo trên một máy, chạy song song.

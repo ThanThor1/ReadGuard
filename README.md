@@ -15,7 +15,7 @@ uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e
 .venv-cg/bin/python -m cg run --config configs/base_new_value.yaml --seed 0 [--sf 0.01]  # 1 cấu hình × 1 seed → runs/
 .venv-cg/bin/python -m cg run-all --configs configs --jobs 4 --seeds 5   # N seed đầu của mọi cấu hình, rồi replay + metrics
 .venv-cg/bin/python -m cg seeds-needed                                # KTC 95% hiện tại và số seed n* cần thêm
-.venv-cg/bin/python -m cg replay --config-id base_new_value           # dựng lại 7 chiến lược → metrics.csv
+.venv-cg/bin/python -m cg replay --config-id base_new_value           # dựng lại 8 chiến lược → metrics.csv
 .venv-cg/bin/python -m cg metrics --config-id base_new_value          # trung bình + KTC 95% → metrics_summary.csv
 .venv-cg/bin/python -m cg plot                                        # runs/figures/*.png, *.pdf
 .venv-cg/bin/python -m cg report                                      # BAO_CAO_BENCHMARK.md (mẫu cố định)
@@ -23,6 +23,8 @@ uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e
 
 Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed, SPEC §12.1). `cache/` giữ lô 0 của
 `dbgen` và log hai luồng để dùng lại giữa các cấu hình chỉ khác bộ phát hiện (SPEC §10.4); xóa được bất cứ lúc nào.
+Lần đo v2 hiện tại: 37 cấu hình × 20 seed (SF 0.1). Báo cáo mở đầu bằng mục "Kết quả chính" (KTC 95% theo cặp seed);
+mục 2d đối đầu từng cặp hoàn tác theo sự kiện với loại dòng và với hoàn tác theo cột; so sánh v1–v2 ở cuối `PILOT.md`.
 Giới hạn: mỗi sự cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17).
 
 ---
