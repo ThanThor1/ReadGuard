@@ -359,48 +359,59 @@ def sec_modes(d: Data) -> str:
 GATES = ["gate_drop", "gate_revert", "gate_revert_event"]
 
 
-def clean_vs_nothing(d: Data, cids: list[str]) -> dict[str, dict]:
-    """Với mỗi chiến lược gate_*: số cặp (báo cáo, lô) ở chế độ clean, số cặp có sai số lớn hơn `nothing` cùng cặp,
-    sai số lớn nhất và chênh lớn nhất của các cặp đó, các báo cáo liên quan (vết tham số mặc định, mọi lô, mọi seed)."""
-    out = {g: {"n": 0, "worse": 0, "err": math.nan, "gap": math.nan, "reports": set()} for g in GATES}
+def clean_notable(d: Data, cids: list[str]) -> dict[tuple[str, str], dict]:
+    """Cặp (báo cáo, lô) ở chế độ clean đáng ghi lại, cho mỗi chiến lược gate_*, hai loại:
+    "sai hơn nothing" (sai số > nothing cùng cặp) và "> 0.1" (sai số tuyệt đối > 0.1). Kèm sai số lớn nhất, sai số
+    của `nothing` và `gate_drop` trên cùng các cặp đó (lớn nhất), các báo cáo liên quan. Vết tham số mặc định."""
+    kinds = ("sai hơn nothing", "> 0.1")
+    out = {(g, k): {"n_clean": 0, "n": 0, "err": math.nan, "nothing": math.nan, "drop": math.nan,
+                    "reports": set()} for g in GATES for k in kinds}
+
+    def mx(a, b):
+        return b if a != a else (a if b != b else max(a, b))
+
     for cid in cids:
         tr = d.traces(cid)
         if tr is None:
             continue
         no = tr[tr.strategy == "nothing"].set_index(["seed", "report_id", "batch"]).err
+        dr = tr[tr.strategy == "gate_drop"].set_index(["seed", "report_id", "batch"]).err
         for g in GATES:
             c = tr[(tr.strategy == g) & (tr["mode"] == "clean")]
             if c.empty:
                 continue
-            base = no.reindex(list(zip(c.seed, c.report_id, c.batch))).to_numpy()
-            gap = c.err.to_numpy() - base
-            w = c[gap > 1e-9]
-            o = out[g]
-            o["n"] += len(c)
-            o["worse"] += len(w)
-            if len(w):
-                o["err"] = max(w.err.max(), o["err"]) if o["err"] == o["err"] else float(w.err.max())
-                gm = float(gap[gap > 1e-9].max())
-                o["gap"] = max(gm, o["gap"]) if o["gap"] == o["gap"] else gm
-                o["reports"] |= set(w.report_id)
+            idx = list(zip(c.seed, c.report_id, c.batch))
+            vn, vd, e = no.reindex(idx).to_numpy(), dr.reindex(idx).to_numpy(), c.err.to_numpy()
+            for k, sel in (("sai hơn nothing", e > vn + 1e-9), ("> 0.1", e > 0.1 + 1e-12)):
+                o = out[(g, k)]
+                o["n_clean"] += len(c)
+                if sel.any():
+                    o["n"] += int(sel.sum())
+                    o["err"] = mx(o["err"], float(e[sel].max()))
+                    o["nothing"] = mx(o["nothing"], float(vn[sel].max()))
+                    o["drop"] = mx(o["drop"], float(vd[sel].max()))
+                    o["reports"] |= set(c.report_id[sel])
     return out
 
 
 def sec_clean_vs_nothing(d: Data, ids: list[str]) -> str:
     rows = []
     for scope, cids in [(name.split(" (")[0], [cid]) for cid, name in DRIFTS] + [("mọi cấu hình", ids)]:
-        res = clean_vs_nothing(d, cids)
-        for g in GATES:
-            o = res[g]
-            rows.append([scope, STRAT_VI[g], str(o["n"]), str(o["worse"]), fmt(o["err"], math.nan, "err_mean"),
-                         fmt(o["gap"], math.nan, "err_mean"),
-                         ", ".join(f"`{r}`" for r in sorted(o["reports"])) or "—"])
-    return ("## 2c. Cặp ở chế độ clean sai hơn \"không làm gì\"\n\n"
-            "Vết tham số mặc định, mọi lô, mọi seed. Một cặp (báo cáo, lô) được đếm khi sai số của chiến lược ở chế "
-            "độ clean lớn hơn sai số của `nothing` trên cùng cặp. Đây là đánh đổi của việc làm sạch, không phải lỗi; "
-            "xem mục 11.\n\n"
-            + _table(["Phạm vi", "Chiến lược", "Số cặp clean", "Số cặp sai hơn nothing",
-                      "Sai số lớn nhất của các cặp đó", "Chênh lớn nhất so với nothing", "Báo cáo"], rows))
+        res = clean_notable(d, cids)
+        for k in ("sai hơn nothing", "> 0.1"):
+            for g in GATES:
+                o = res[(g, k)]
+                rows.append([scope, k, STRAT_VI[g], str(o["n_clean"]), str(o["n"]),
+                             fmt(o["err"], math.nan, "err_mean"), fmt(o["nothing"], math.nan, "err_mean"),
+                             fmt(o["drop"], math.nan, "err_mean"),
+                             ", ".join(f"`{r}`" for r in sorted(o["reports"])) or "—"])
+    return ("## 2c. Cặp ở chế độ clean đáng ghi lại: sai hơn \"không làm gì\", hoặc sai số > 0.1\n\n"
+            "Vết tham số mặc định, mọi lô, mọi seed. Loại \"sai hơn nothing\": sai số của chiến lược ở chế độ clean "
+            "lớn hơn sai số của `nothing` trên cùng cặp (báo cáo, lô). Loại \"> 0.1\": sai số tuyệt đối > 0.1. Ba cột "
+            "sai số là giá trị lớn nhất trên các cặp được đếm. Đây là đánh đổi của việc làm sạch, không phải lỗi; xem "
+            "mục 11.\n\n"
+            + _table(["Phạm vi", "Loại", "Chiến lược", "Số cặp clean", "Số cặp được đếm", "Sai số lớn nhất",
+                      "Sai số nothing cùng cặp", "Sai số gate_drop cùng cặp", "Báo cáo"], rows))
 
 
 def _cmp(a, b) -> str:
@@ -740,6 +751,10 @@ def sec_limits() -> str:
         "l_returnflag IN ('A', 'N')`): giá trị lỗi 'X' và giá trị đúng 'R' đều bị bộ lọc loại, nên báo cáo đúng tuyệt "
         "đối trên dữ liệu bẩn; hoàn tác (theo cột hay theo sự kiện) đưa dòng về giá trị trước lỗi 'N' nên đếm thêm, "
         "sai số khoảng 0.0009–0.0035 ở pilot. Báo cáo này được `pass` khi tau ≥ 0.01. Mục 2c đếm mọi cặp như vậy.",
+        "Với drift unit, `top10_parts` (top 10 part theo doanh thu) có thể lệch tới 0.4 ở chế độ clean: dòng chèn "
+        "trong cửa sổ drift không có giá trị sạch nên mọi cách làm sạch đều loại nó, làm đổi thứ hạng ở biên top 10; "
+        "độ lệch topk rời rạc theo bậc 1/k nên một lần đổi chỗ đã là 0.1. gate_drop lệch như nhau, `nothing` lệch "
+        "0.9–1.0, cb_branch lệch tới 0.5. Mục 2c liệt kê các cặp này.",
         "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần "
         "hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.",
         "Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không "

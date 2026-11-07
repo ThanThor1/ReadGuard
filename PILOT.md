@@ -389,3 +389,30 @@ kiện dừng được đặt với tinh thần bắt sai số lớn kiểu (N, 
 3. Đổi ngưỡng tuyệt đối thành 0.2 hoặc 0.5 cho mọi loại báo cáo.
 
 **Cổng bậc 3 (lần 2): KHÔNG ĐẠT. Dừng; chưa chạy bậc 4 và Phần E.**
+
+## Bậc 3 lần 2, kiểm lại với tiêu chí cuối (2026-11-07) — ĐẠT
+
+Quyết định (DECISIONS.md, "quyết định sau bậc 3 lần 2 — tiêu chí cuối"): ở chế độ clean của gate_revert_event, dừng
+khi (a) sai số > `nothing` + 0.01, hoặc (b) sai số > 0.1 **và** > `gate_drop` + 0.01. Không chạy lại; kiểm trên đúng
+dữ liệu bậc 3 lần 2.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Lần chạy lỗi, đủ 5 seed | ĐẠT (0 lỗi, 37/37 cấu hình đủ seed) |
+| Bất biến §11.5 (refresh 1 và 3) | ĐẠT: 230/230, 230/230, 115/115, 230/230, 45/45 |
+| Sự cố có lô sửa mà không đóng | ĐẠT (không có) |
+| Cache = không cache | ĐẠT (`unit__precision_0.7`, `new_value__recall_0.7`, seed 0 giống hệt) |
+| NaN | ĐẠT (không có) |
+| Điều kiện clean của gate_revert_event | ĐẠT (không cặp nào vi phạm (a) hoặc (b)) |
+
+**Ghi lại (không dừng):**
+
+- Cặp clean sai hơn `nothing`: gate_revert và gate_revert_event ở mọi cấu hình new_value, chỉ `nonreturned_lines`, lớn
+  nhất 0.005 (`update_frac = 0.7`); ở unit với precision < 1, 4–16 cặp, lớn nhất 0.0001 (q1, rev_*). gate_drop với
+  unit precision 0.5 có 17 cặp, lớn nhất 0.1 (có `top10_parts`), vì loại cả dòng bị đánh dấu nhầm.
+- Cặp clean sai số > 0.1: gate_revert (theo cột) ở mọi cấu hình new_value, chỉ q1 (tổ hợp (N, F)), lớn nhất 0.653
+  (`update_frac = 0.7`), trong khi gate_drop cùng cặp ≤ 0.015; ba cổng ở unit `duration_20`, `fix_after_20`,
+  `fix_after_null`, `update_frac_0`, chỉ `top10_parts`, lớn nhất 0.4, gate_drop cùng cặp bằng đúng như vậy.
+- Không có sự cố widespread ở new_value.
+
+**Cổng bậc 3: ĐẠT.** n* = 20 (chốt; `seeds-needed` thô 480 994, tiêu chí suy biến khi chênh lệch gần 0).
