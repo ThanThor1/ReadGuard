@@ -342,3 +342,50 @@ lỗi 'X' lẫn giá trị đúng 'R'; hoàn tác đưa dòng về giá trị tr
 0.0027, gate_revert 0.1080, gate_revert_event 0.0027 (q1, lô 17); duration 20: 0.0110 / 0.4507 / 0.0110 (q1, lô 29).
 
 **Cổng bậc 2: ĐẠT.** Cấu hình tạm `unit__factor_2__rules` xóa khỏi `runs/` sau khi ghi kết quả.
+
+## Bậc 3 lần 2: vừa, 5 seed, sau C13 (2026-11-07) — KHÔNG ĐẠT, đã dừng
+
+Lệnh: `python -m cg run-all --configs configs --runs runs --jobs 4 --seeds 5` (37 × 5 = 185 lần chạy; 11 lần của pilot
+được dùng lại), 1371 giây (23 phút) cả replay. `seeds-needed` vẫn chạy và ghi `runs/seeds_needed.json` (n* chốt = 20).
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Không lần chạy nào lỗi, đủ 5 seed | ĐẠT (185/185) |
+| Bất biến §11.5, refresh 1 và 3 (gồm gate_revert_event) | ĐẠT: 230/230, 230/230, 115/115, 230/230, 45/45 |
+| Mọi sự cố của cấu hình có lô sửa đều đóng | ĐẠT |
+| Cache = không cache (`unit__precision_0.7`, `new_value__recall_0.7`, seed 0) | ĐẠT (giống hệt `results`, `incidents`, `marking`) |
+| Không NaN, không widespread ở new_value, không `wrong_releases > 0` ở oracle hoàn hảo, không chỉ số đứng yên theo tham số | ĐẠT |
+| gate_revert_event ở clean: sai số ≤ `nothing` + 0.01 và ≤ 0.1 | **KHÔNG ĐẠT**: vế "sai số > 0.1" ở báo cáo `top10_parts` |
+
+**Các cặp vi phạm** (tất cả là `top10_parts`, kind `topk`; vế "> nothing + 0.01" không bị chạm ở cặp nào):
+
+| Cấu hình | Seed vi phạm (số cặp) | Sai số lớn nhất gate_revert_event | `nothing` cùng lô (nhỏ nhất) | cb_branch (lớn nhất) | gate_drop (lớn nhất) |
+|---|---|---|---|---|---|
+| unit__duration_20 | 0 (6), 1 (11), 2 (12), 3 (4) | 0.4 | 0.9 | 0.5 | 0.4 |
+| unit__update_frac_0 | 3 (4) | 0.2 | 0.9 | 0.3 | 0.2 |
+| unit__fix_after_20 | 2 (1) | 0.2 | 1.0 | 0.5 | 0.2 |
+| unit__fix_after_null | 2 (1) | 0.2 | 1.0 | — | 0.2 |
+
+### Nguyên nhân
+
+`top10_parts` là top 10 part theo `SUM(l_extendedprice)`; độ lệch topk là `1 − |giao| / 10`, nên chỉ nhận các bậc 0.1, 0.2, …
+Với drift unit, dòng **chèn mới** trong cửa sổ drift có giá × 1000 và không có giá trị sạch nào. Theo §6 và §6.4, cả hai
+cách hoàn tác (và drop) đều **loại** các dòng đó, nên tổng của vài part giảm và thứ hạng ở biên top 10 đổi. Ví dụ
+`unit__duration_20`, seed 2, lô 16: đáp án có part 13973 và 19804, khung nhìn hoàn tác có 18947 và 19611 thay vào (tổng
+của part thứ 10 trong đáp án 2 269 338 so với 2 242 343 của part thay vào), độ lệch 0.2. Drift kéo dài 20 lô thì
+nhiều dòng bị loại hơn, nên tới 0.4.
+
+Đây không phải lỗi code: gate_drop và gate_revert (theo cột) lệch y hệt (với unit hai cách hoàn tác trùng nhau, đã có
+test), `nothing` lệch 0.9–1.0 (giá × 1000 chiếm hết top 10), cb_branch lệch tới 0.5. Đây là giới hạn "khung nhìn sạch
+làm số thiếu" (mục 11 của báo cáo) gặp một báo cáo topk có độ lệch rời rạc, nhạy với dòng bị loại. Vế "> 0.1" của điều
+kiện dừng được đặt với tinh thần bắt sai số lớn kiểu (N, F) ở q1 (0.45), nhưng với topk một lần đổi chỗ đã là 0.1.
+
+### Hướng xử lý (chưa làm)
+
+1. Áp vế "> 0.1" chỉ cho báo cáo `scalar` và `grouped`; với `topk` chỉ dùng vế "> `nothing` + 0.01" (độ lệch topk rời rạc
+   theo bậc 0.1, và ở mọi cặp vi phạm gate_revert_event vẫn tốt hơn hoặc bằng cb_branch và drop).
+2. Giữ điều kiện nhưng coi trường hợp này là đánh đổi (dòng chèn trong cửa sổ drift không có giá trị sạch thì phải bị
+   loại), ghi vào báo cáo và đi tiếp.
+3. Đổi ngưỡng tuyệt đối thành 0.2 hoặc 0.5 cho mọi loại báo cáo.
+
+**Cổng bậc 3 (lần 2): KHÔNG ĐẠT. Dừng; chưa chạy bậc 4 và Phần E.**
