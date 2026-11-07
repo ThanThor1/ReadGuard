@@ -240,6 +240,9 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
     reps = log.reports
     truth = {(r.id, b): log.res[(r.id, b, "truth")] for r in reps for b in range(log.n + 1)}
     full = {(r.id, b): log.res[(r.id, b, "full")] for r in reps for b in range(log.n + 1)}
+    # Nhãn bị ảnh hưởng ở tau = 0: tập báo cáo cố định cho err_mean_fixed (đường cong theo tau, DECISIONS.md).
+    aff0 = {(r.id, b): log.dev(full[(r.id, b)], truth[(r.id, b)], r.id) > dv.EPS
+            for r in reps for b in range(log.n + 1)}
     for tau, refresh, fp, fn, hyp_set, max_hold in combos:
         inc_at = [incidents_at(b, fp, fn) for b in range(log.n + 1)]
         aff = {(r.id, b): log.dev(full[(r.id, b)], truth[(r.id, b)], r.id) > tau + dv.EPS
@@ -312,7 +315,7 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
                     s = shown[rep.id]
                     per.append((rep.id, b, s))
             out.extend(_metrics(log, per, truth, aff, tau, (w0, w1), strat,
-                                (tau, refresh, fp, fn, hyp_set, max_hold)))
+                                (tau, refresh, fp, fn, hyp_set, max_hold), aff0))
             if trace_combo is not None and (tau, refresh, fp, fn, hyp_set, max_hold) == trace_combo:
                 for rid, b, s in per:
                     traces.append({"strategy": strat, "report_id": rid, "batch": b, "mode": s.mode,
@@ -349,7 +352,7 @@ def _group_pin(log: RunLog, reps, new: dict[str, Shown], full) -> None:
             new[o.id] = Shown(full[(o.id, s.read_batch)], "pin", True, s.read_batch)
 
 
-def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[dict]:
+def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params, aff0=None) -> list[dict]:
     w0, w1 = window
     rows = []
     for scope, (lo, hi) in (("", (w0, w1)), ("_all", (1, log.n))):
@@ -358,6 +361,11 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
         errs = [log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel if rid in affected_reports]
         errs_sc = [log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel
                    if rid in affected_reports and log._kinds[rid][0] == "scalar"]
+        # Như trên nhưng trên tập báo cáo cố định: bị ảnh hưởng thật ít nhất một lần ở tau = 0, không đổi theo tau.
+        fixed = {rid for rid, b, s in sel if (aff0 or aff)[(rid, b)]}
+        errs_fx = [log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel if rid in fixed]
+        errs_fx_sc = [e for e, (rid, _, _) in zip(errs_fx, [x for x in sel if x[0] in fixed], strict=True)
+                      if log._kinds[rid][0] == "scalar"]
         held = [s.mode in HELD_MODES for _, _, s in sel]
         a = [aff[(rid, b)] for rid, b, _ in sel]
         tp = sum(h and x for h, x in zip(held, a, strict=True))
@@ -387,6 +395,8 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
             "err_max": float(np.max(errs)) if errs else math.nan,
             "err_mean_scalar": float(np.mean(errs_sc)) if errs_sc else math.nan,
             "err_max_scalar": float(np.max(errs_sc)) if errs_sc else math.nan,
+            "err_mean_fixed": float(np.mean(errs_fx)) if errs_fx else math.nan,
+            "err_mean_scalar_fixed": float(np.mean(errs_fx_sc)) if errs_fx_sc else math.nan,
             "staleness_mean": float(np.mean([b - s.read_batch for _, b, s in sel])) if sel
             else math.nan,
             "unnecessary_holds": fp_,

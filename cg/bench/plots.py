@@ -213,15 +213,15 @@ PARETO_STYLE = {"new_value": ("#2a78d6", "o"), "unit": ("#eb6834", "s"), "null_s
 
 
 def pareto_points(runs: Path) -> dict[str, list[tuple[float, float, float, float]]]:
-    """{kiểu drift: [(tau, unnecessary_holds, err_mean, err_mean_scalar)]} của gate_revert_event ở các mức
-    TAUS_PARETO, tham số khác mặc định."""
+    """{kiểu drift: [(tau, unnecessary_holds, err_mean_fixed, err_mean_scalar_fixed)]} của gate_revert_event ở các
+    mức TAUS_PARETO, tham số khác mặc định. Sai số tính trên tập báo cáo cố định (bị ảnh hưởng thật ở tau = 0)."""
     from cg.bench.replay import TAUS_PARETO
 
     out = {}
     for cid, name in DRIFTS:
         df = load_summary(runs, cid)
-        out[name] = [(t, pick(df, "unnecessary_holds", MAIN, tau=t)[0], pick(df, "err_mean", MAIN, tau=t)[0],
-                      pick(df, "err_mean_scalar", MAIN, tau=t)[0]) for t in TAUS_PARETO]
+        out[name] = [(t, pick(df, "unnecessary_holds", MAIN, tau=t)[0], pick(df, "err_mean_fixed", MAIN, tau=t)[0],
+                      pick(df, "err_mean_scalar_fixed", MAIN, tau=t)[0]) for t in TAUS_PARETO]
     return out
 
 
@@ -238,10 +238,11 @@ def _tau_groups(p, k: int) -> list[tuple[float, float, float, float]]:
 
 
 def plot_pareto_tau(runs: Path, out: Path) -> list[Path]:
-    """Đánh đổi giữ không cần thiết / sai số của gate_revert_event khi tăng tau; cb_branch (tau = 0) làm mốc."""
+    """Đánh đổi giữ không cần thiết / sai số (tập báo cáo cố định) của gate_revert_event khi tăng tau. cb_branch
+    không dùng tau nên là một điểm (tau = 0)."""
     pts = pareto_points(runs)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4))
-    for ax, (k, metric) in zip(axes, ((2, "err_mean"), (3, "err_mean_scalar")), strict=True):
+    for ax, (k, metric) in zip(axes, ((2, "err_mean_fixed"), (3, "err_mean_scalar_fixed")), strict=True):
         for cid, name in DRIFTS:
             col, mk = PARETO_STYLE[name]
             p = [x for x in pts[name] if x[1] == x[1] and x[k] == x[k]]
@@ -256,7 +257,7 @@ def plot_pareto_tau(runs: Path, out: Path) -> list[Path]:
             cx, cy = pick(df, "unnecessary_holds", "cb_branch")[0], pick(df, metric, "cb_branch")[0]
             if cx == cx and cy == cy:
                 ax.plot([cx], [cy], marker="X", ms=10, ls="none", color=col, markeredgecolor="#222222",
-                        label=f"cb_branch (τ=0) · {name}")
+                        label=f"cb_branch · {name}")
         ax.set_xlabel("unnecessary_holds (cặp báo cáo-lô mỗi lần chạy)")
         ax.set_ylabel(metric)
         ax.set_yscale("symlog", linthresh=1e-4)

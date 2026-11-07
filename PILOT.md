@@ -586,3 +586,15 @@ Kết quả (mục 2e, 4b của báo cáo; hiệu theo cặp seed, 20 seed):
   đáng kể theo tau (new_value 0.0009 → 0.0007, unit 0.0062 → 0.0066; null_spike 0.0021 → 0.0048 ở tau 0.001, sau đó tập
   tính rỗng). Không có đánh đổi rõ: tập tính err_mean co lại khi tau tăng, nên đây không phải đường Pareto theo nghĩa chặt.
 - wrong_releases = 0 và wrong_unlabeled_all = 0 ở cả hai chiến lược mới, bốn cấu hình ablation, tham số mặc định.
+
+## Sửa đường cong tau: sai số trên tập báo cáo cố định (2026-11-07)
+
+Replay lại 37 cấu hình × 20 seed (922 giây, `runs/replay_fixed.log`) với `err_mean_fixed`, `err_mean_scalar_fixed`.
+Kiểm tra đạt: ở tau = 0 mọi ô của 10 chiến lược giống hệt bản trước (chi tiết trong `DECISIONS.md`).
+
+Đường cong (mục 4b, 20 seed): tăng tau từ 0 lên 0.1, gate_revert_event
+- new_value: unnecessary_holds 10 → 0 (từ tau 0.002), err_mean_fixed **không đổi** (0.0009); không có đánh đổi.
+- null_spike: unnecessary_holds 0.1 → 0, err_mean_fixed **giảm** 0.0021 → 0.0003 (pass hiện số mới thay cho pin cũ).
+- unit: unnecessary_holds ≈ 0 ở mọi tau; err_mean_fixed tăng nhẹ 0.0062 → 0.0063 (tau 0.05) → 0.0066 (tau 0.1),
+  err_mean_scalar_fixed 0.0016 → 0.0027: đánh đổi duy nhất trong ba kiểu drift.
+- cb_branch (một điểm): err_mean_fixed 0.0019 (new_value), 0.0122 (unit), 0.0021 (null_spike).

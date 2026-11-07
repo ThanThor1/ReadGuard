@@ -46,7 +46,8 @@ DECIMALS = {
     "staleness_mean": 2, "unnecessary_holds": 1, "wrong_releases": 1,
     "wrong_unlabeled": 1, "hold_precision": 3, "hold_recall": 3, "hold_f1": 3, "range_coverage": 3,
     "pin_fallback_rate": 3, "n_held": 1, "n_affected": 1, "mark_precision": 3, "mark_recall": 3,
-    "storage_ratio": 3, "storage_ratio_rows": 3, "run_seconds": 1,
+    "storage_ratio": 3, "storage_ratio_rows": 3, "run_seconds": 1, "err_mean_fixed": 4,
+    "err_mean_scalar_fixed": 4,
 }
 
 
@@ -461,6 +462,9 @@ def sec_setup(d: Data) -> str:
                                "bị ảnh hưởng thật ít nhất một lần trong cửa sổ"),
         ("err_mean_scalar / err_max_scalar", "như trên, chỉ báo cáo `kind = scalar` (grouped/topk bị phạt 1.0 "
                                              "khi lệch nhóm)"),
+        ("err_mean_fixed / err_mean_scalar_fixed", "như err_mean / err_mean_scalar nhưng trên tập báo cáo cố "
+                                                   "định: bị ảnh hưởng thật ít nhất một lần ở tau = 0 (không đổi "
+                                                   "theo tau; dùng cho đường cong theo tau, mục 4b)"),
         ("staleness_mean", "trung bình B − lô dữ liệu đang hiển thị"),
         ("unnecessary_holds", "số cặp (báo cáo, lô) bị giữ (clean, pin, giữ của CB) mà không bị ảnh "
                               "hưởng thật"),
@@ -726,12 +730,16 @@ def sec_pareto(d: Data) -> str:
     """Bảng số của runs/figures/pareto_tau.png."""
     from cg.bench.replay import TAUS_PARETO
 
-    ms = ["unnecessary_holds", "err_mean", "err_mean_scalar", "wrong_releases"]
+    ms = ["unnecessary_holds", "err_mean_fixed", "err_mean_scalar_fixed", "wrong_releases"]
     parts = ["## 4b. Đường Pareto theo tau (gate_revert_event; cb_branch làm mốc)",
              "Các mức tau " + ", ".join(f"{t:g}" for t in TAUS_PARETO) + " chỉ được replay ở tổ hợp có mọi tham "
-             "số khác ở mặc định. Lưu ý: nhãn \"bị ảnh hưởng thật\" phụ thuộc tau (§11.3), nên khi tau tăng, tập báo "
-             "cáo tính err_mean và định nghĩa unnecessary_holds cũng đổi theo; cb_branch vì thế cũng đổi theo tau dù "
-             "quyết định của nó không dùng tau. Hình: `runs/figures/pareto_tau.png` (cb_branch vẽ một điểm ở tau = 0)."]
+             "số khác ở mặc định. Trục sai số dùng `err_mean_fixed` / `err_mean_scalar_fixed`: cùng định nghĩa với "
+             "err_mean / err_mean_scalar nhưng trên **tập báo cáo cố định** (bị ảnh hưởng thật ít nhất một lần ở "
+             "tau = 0, cùng seed, cùng cấu hình), nên so được giữa các mức tau; ở tau = 0 hai chỉ số trùng nhau. "
+             "Trục unnecessary_holds đếm lần giữ báo cáo không lệch đáp án quá tau, tức là \"không cần giữ\" theo "
+             "đúng dung sai tau mà chủ báo cáo chọn. cb_branch không dùng tau nên trên hình là một điểm (tau = 0); "
+             "bảng ghi sai số của nó (không đổi theo tau) và số lần giữ của nó tính theo dung sai tau. Hình: "
+             "`runs/figures/pareto_tau.png`."]
     for i, (cid, name) in enumerate(DRIFTS, 1):
         rows = [[f"{t:g}"] + [d.cell(cid, m, MAIN, tau=t) for m in ms]
                 + [d.cell(cid, m, "cb_branch", tau=t) for m in ms[:3]] for t in TAUS_PARETO]
@@ -1053,7 +1061,7 @@ def sec_figures(runs: Path, out: Path) -> str:
             ("CH2b: sai số từng lô, unit, seed 0", "ch2b_sai_so_theo_lo_base_unit"),
             ("CH2c: drop − revert theo update_frac", "ch2c_drop_tru_revert_theo_update_frac"),
             ("CH3: theo precision / recall", "ch3_theo_precision_recall"),
-            ("Pareto theo tau: unnecessary_holds / err_mean, err_mean_scalar", "pareto_tau"),
+            ("Pareto theo tau: unnecessary_holds / err_mean_fixed, err_mean_scalar_fixed", "pareto_tau"),
             ("Chi phí và lưu trữ", "chi_phi_va_luu_tru")]
     rows = []
     for title, name in figs:
