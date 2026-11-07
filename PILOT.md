@@ -21,3 +21,89 @@ Ghi nhận (không phải điều kiện dừng): ở SF 0.01 drift new_value ch
 không có lần trả hàng nào trúng drift). Bất biến §11.5 đạt ở refresh 1 và 3 trên 3 cấu hình.
 
 **Cổng bậc 1: ĐẠT.**
+
+## Bậc 2: pilot (2026-11-07) — KHÔNG ĐẠT, đã dừng
+
+Lệnh: `python -m cg run-all --configs <12 cấu hình pilot> --runs runs --jobs 4 --seeds 1` (SF 0.1, seed 0; cấu hình
+tạm `unit__factor_2__rules` = `unit__factor_2` với `detector.kind = rules`, không đưa vào `configs/`). Không lần chạy
+nào lỗi; tổng 79 giây chạy cộng replay.
+
+| Mã | Kiểm tra | Kết quả | Số đo |
+|---|---|---|---|
+| P1 | Sự cố đóng đúng lô F (oracle hoàn hảo) | ĐẠT | 8/8 cấu hình: mọi sự cố đóng đúng ở F (20; duration 1 → 16; duration 20 → 35; fix_after 2 → 17; fix_after 20 → 35) |
+| P2 | `duration` có tác dụng | ĐẠT | staleness_mean cb_branch: 3.9315 > 1.2891 > 0.6562 |
+| P3 | `fix_after` có tác dụng | ĐẠT | staleness_mean cb_branch: 3.9315 > 1.2891 > 0.8077 |
+| P4 | Không còn nhóm nhân tạo | **KHÔNG ĐẠT** | q1 `truth` không còn (R, O)/(A, O) (đạt); nhưng `err_max` của cb_branch: new_value = 0.0162, unit = 0.3000, null_spike = **0.0162** (new_value và null_spike giống nhau tới 4 chữ số) |
+| P5 | Không hết hạn ở mặc định | ĐẠT | hold_recall gate_revert = 1.0000 |
+| P6 | Bất biến §11.5 ở refresh 1 và 3 | ĐẠT | 16/16, 16/16, 8/8, 16/16, 5/5 lần kiểm đạt |
+| P7 | Bộ phát hiện luật không tầm thường | ĐẠT | factor 2 + rules: không đánh dấu dòng nào (mark_recall = 0, mark_precision không xác định); factor 1000 + rules: mark_precision = mark_recall = 1.0 |
+| P8 | Kiểm tra phần dư hoạt động | ĐẠT | unit__recall_0.7: pin_fallback_rate = 1.0, wrong_unlabeled = 0 |
+| P9 | Thời gian | ghi lại | 23.8 s/lần chạy trung bình (4 song song); không cache luồng 30.5 s cho 30 lô, 49 s cho 45 lô; có cache 8–13 s |
+| P10 | Sự cố đóng khi bộ phát hiện kém | ĐẠT | new_value__precision_0.7 và unit__recall_0.7 đóng ở lô 20 = F |
+| P11 | Đủ dữ liệu lỗi (truth_events ≥ 20) | **KHÔNG ĐẠT** | `new_value__duration_1` = **5**; còn lại: base_new_value 41, fix_after_2/20 41, precision_0.7 41, duration_20 155, null_spike 309, mọi cấu hình unit 3572 |
+
+**Bảng chính rút gọn (seed 0, tham số mặc định)**
+
+base_new_value:
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled |
+|---|---|---|---|---|---|---|
+| Không làm gì | 0.2501 | 0.0001 | 0.00 | 0.0 | 50.0 | 50.0 |
+| Chỉ cảnh báo | 0.2501 | 0.0001 | 0.00 | 0.0 | 0.0 | 0.0 |
+| Circuit breaker một điểm | 0.0021 | 0.0014 | 3.44 | 110.0 | 0.0 | 0.0 |
+| Circuit breaker từng nhánh | 0.0021 | 0.0014 | 1.29 | 10.0 | 0.0 | 0.0 |
+| Chỉ ghim snapshot | 0.0021 | 0.0014 | 1.29 | 10.0 | 0.0 | 0.0 |
+| Cổng + loại dòng (drop) | 0.0001 | 0.0001 | 0.00 | 10.0 | 0.0 | 0.0 |
+| Cổng + hoàn tác (đề tài) | 0.0012 | 0.0001 | 0.00 | 10.0 | 0.0 | 0.0 |
+
+base_unit:
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled |
+|---|---|---|---|---|---|---|
+| Không làm gì | 0.5744 | 0.4732 | 0.00 | 0.0 | 60.0 | 60.0 |
+| Chỉ cảnh báo | 0.5744 | 0.4732 | 0.00 | 0.0 | 0.0 | 0.0 |
+| Circuit breaker một điểm | 0.0112 | 0.0019 | 3.44 | 100.0 | 0.0 | 0.0 |
+| Circuit breaker từng nhánh | 0.0112 | 0.0019 | 1.29 | 0.0 | 0.0 | 0.0 |
+| Chỉ ghim snapshot | 0.0112 | 0.0019 | 1.29 | 0.0 | 0.0 | 0.0 |
+| Cổng + loại dòng (drop) | 0.0027 | 0.0021 | 0.00 | 0.0 | 0.0 | 0.0 |
+| Cổng + hoàn tác (đề tài) | 0.0023 | 0.0017 | 0.00 | 0.0 | 0.0 | 0.0 |
+
+### Nguyên nhân các kiểm tra không đạt
+
+**P4: `err_max` của cb_branch bằng nhau ở new_value và null_spike (0.0162).** Không phải nhóm nhân tạo kiểu v1.
+Cả hai lấy từ cùng một cặp: báo cáo `q1` ở lô 19, cb_branch đang giữ số của lô 9 (`read_batch = 9`). Sai số này
+chỉ phụ thuộc luồng sạch: `deviation(truth[9], truth[19])`. Hai cấu hình có cùng seed nên luồng sạch giống hệt
+(đã kiểm: kết quả `truth` của hai cấu hình bằng nhau từng dòng; thao tác sinh từ luồng sạch và không phụ thuộc
+drift, §5.2). Cả hai cũng có cùng cửa sổ giữ (lô 10 đến F = 20), và `q1` đọc cả `l_returnflag` lẫn `l_discount`
+nên bị giữ trong cả hai cấu hình. Vì vậy `err_max` của circuit breaker là "độ cũ lớn nhất của q1 trong 10 lô", giống
+nhau theo thiết kế, không liên quan tới kiểu drift. Ở unit, giá trị lớn nhất đến từ `top10_parts` (0.3), báo cáo
+không đọc hai cột kia.
+
+**P11: `new_value__duration_1` chỉ có 5 sự kiện lỗi.** Với C3, drift new_value chỉ đi qua cập nhật "trả hàng" có
+giá trị sạch 'R'. Ở SF 0.1 mỗi lô có khoảng 257 cập nhật, trong đó 50% là trả hàng, 50% số đó ra 'R', rồi rate 0.1:
+khoảng 6 sự kiện mỗi lô. Duration 1 thì chỉ có một lô drift (đo được 5 sự kiện ở lô 10). Cấu hình gốc 5 lô đo được
+41 sự kiện.
+
+### Điều bất thường khác thấy được
+
+- Script báo `staleness_mean` của gate_revert = 0 ở mọi mức duration và fix_after. Đây **không** phải điều bất
+  thường cần dừng: cổng ở chế độ `clean` đọc dữ liệu lô hiện tại nên độ cũ bằng 0 theo định nghĩa; duration và
+  fix_after không lẽ ra phải ảnh hưởng tới nó. Ghi lại để người đọc biết.
+- Không có `wrong_releases > 0` của gate_revert ở oracle hoàn hảo, không có `err_mean` NaN, không có cặp `clean` nào
+  có sai số > 0.5.
+- `err_mean_scalar` của "Không làm gì" với new_value chỉ 0.0001: 41 dòng 'X' trên khoảng 600 nghìn dòng hầu như không
+  làm lệch báo cáo scalar. `err_mean` (0.25) đến gần hết từ báo cáo grouped (`avg_qty_by_flag`, `q1` có thêm nhóm
+  'X', bị phạt 1.0). Với kịch bản v2, drift new_value ở rate 0.1 rất nhẹ đối với báo cáo scalar.
+- Ở unit, lợi thế của cổng so với cb_branch nhỏ hơn hẳn v1: err_mean 0.0023 so với 0.0112, staleness 0 so với 1.29,
+  unnecessary_holds 0 so với 0.
+- Factor 2 + rules: bộ phát hiện không đánh dấu dòng nào (luật r ≥ 5 không bắt được hệ số 2), chỉ mở sự cố `low`
+  theo trung vị lô.
+
+### Hướng xử lý (chưa làm)
+
+- P4: hoặc đổi tiêu chí (so `err_max` của chiến lược không giữ như `nothing`, hoặc chỉ trên báo cáo không đọc chung
+  hai cột), hoặc cho null_spike một cửa sổ khác. Không tự đổi vì quy tắc cấm chỉnh tiêu chí để qua.
+- P11: tăng rate mặc định của new_value, hoặc bỏ mức `duration = 1` của new_value, hoặc hạ ngưỡng P11 cho riêng mức
+  này. Cả ba đều đổi đặc tả nên không tự làm.
+
+**Cổng bậc 2: KHÔNG ĐẠT (P4, P11). Dừng ở bậc 2; chưa chạy bậc 3, 4 và Phần E.**
