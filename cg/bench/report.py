@@ -356,6 +356,53 @@ def sec_modes(d: Data) -> str:
     return "\n\n".join(parts)
 
 
+GATES = ["gate_drop", "gate_revert", "gate_revert_event"]
+
+
+def clean_vs_nothing(d: Data, cids: list[str]) -> dict[str, dict]:
+    """Với mỗi chiến lược gate_*: số cặp (báo cáo, lô) ở chế độ clean, số cặp có sai số lớn hơn `nothing` cùng cặp,
+    sai số lớn nhất và chênh lớn nhất của các cặp đó, các báo cáo liên quan (vết tham số mặc định, mọi lô, mọi seed)."""
+    out = {g: {"n": 0, "worse": 0, "err": math.nan, "gap": math.nan, "reports": set()} for g in GATES}
+    for cid in cids:
+        tr = d.traces(cid)
+        if tr is None:
+            continue
+        no = tr[tr.strategy == "nothing"].set_index(["seed", "report_id", "batch"]).err
+        for g in GATES:
+            c = tr[(tr.strategy == g) & (tr["mode"] == "clean")]
+            if c.empty:
+                continue
+            base = no.reindex(list(zip(c.seed, c.report_id, c.batch))).to_numpy()
+            gap = c.err.to_numpy() - base
+            w = c[gap > 1e-9]
+            o = out[g]
+            o["n"] += len(c)
+            o["worse"] += len(w)
+            if len(w):
+                o["err"] = max(w.err.max(), o["err"]) if o["err"] == o["err"] else float(w.err.max())
+                gm = float(gap[gap > 1e-9].max())
+                o["gap"] = max(gm, o["gap"]) if o["gap"] == o["gap"] else gm
+                o["reports"] |= set(w.report_id)
+    return out
+
+
+def sec_clean_vs_nothing(d: Data, ids: list[str]) -> str:
+    rows = []
+    for scope, cids in [(name.split(" (")[0], [cid]) for cid, name in DRIFTS] + [("mọi cấu hình", ids)]:
+        res = clean_vs_nothing(d, cids)
+        for g in GATES:
+            o = res[g]
+            rows.append([scope, STRAT_VI[g], str(o["n"]), str(o["worse"]), fmt(o["err"], math.nan, "err_mean"),
+                         fmt(o["gap"], math.nan, "err_mean"),
+                         ", ".join(f"`{r}`" for r in sorted(o["reports"])) or "—"])
+    return ("## 2c. Cặp ở chế độ clean sai hơn \"không làm gì\"\n\n"
+            "Vết tham số mặc định, mọi lô, mọi seed. Một cặp (báo cáo, lô) được đếm khi sai số của chiến lược ở chế "
+            "độ clean lớn hơn sai số của `nothing` trên cùng cặp. Đây là đánh đổi của việc làm sạch, không phải lỗi; "
+            "xem mục 11.\n\n"
+            + _table(["Phạm vi", "Chiến lược", "Số cặp clean", "Số cặp sai hơn nothing",
+                      "Sai số lớn nhất của các cặp đó", "Chênh lớn nhất so với nothing", "Báo cáo"], rows))
+
+
 def _cmp(a, b) -> str:
     if a != a or b != b:
         return "chưa so được"
@@ -689,6 +736,10 @@ def sec_limits() -> str:
         "trả hàng đổi cả `l_returnflag` và `l_linestatus`: hoàn tác theo cột cho tổ hợp (N, F) không có trong dữ "
         "liệu sạch. Hoàn tác theo sự kiện (gate_revert_event, §6.4) bỏ qua cả sự kiện gây lỗi; nó đúng dưới các "
         "giả định của §6.4 (sự kiện không nghi lỗi được tin cả dòng).",
+        "Hoàn tác có thể làm số **tệ hơn** không làm gì. Ví dụ `nonreturned_lines` (`COUNT(*) WHERE "
+        "l_returnflag IN ('A', 'N')`): giá trị lỗi 'X' và giá trị đúng 'R' đều bị bộ lọc loại, nên báo cáo đúng tuyệt "
+        "đối trên dữ liệu bẩn; hoàn tác (theo cột hay theo sự kiện) đưa dòng về giá trị trước lỗi 'N' nên đếm thêm, "
+        "sai số khoảng 0.0009–0.0035 ở pilot. Báo cáo này được `pass` khi tau ≥ 0.01. Mục 2c đếm mọi cặp như vậy.",
         "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần "
         "hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.",
         "Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không "
@@ -717,7 +768,8 @@ def write_report(runs: Path, out: Path) -> Path:
             "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: "
             "`SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: "
             "`BAO_CAO_BENCHMARK_v1.md`.")
-    body = [head, sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d), sec_quick(d), sec_ch1(d),
+    body = [head, sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d), sec_clean_vs_nothing(d, ids),
+            sec_quick(d), sec_ch1(d),
             sec_ch2(d), sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d),
             sec_figures(runs, out), sec_limits()]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")
