@@ -22,6 +22,8 @@ class DriftSpec:
     duration: int = 5
     rate: float = 0.1
     params: dict = field(default_factory=dict)
+    # v2 (C1): đội nguồn sửa dữ liệu ở lô F = start_batch + duration + fix_after; None = không sửa.
+    fix_after: int | None = 5
 
     def active(self, batch: int) -> bool:
         return self.type != "none" and self.start_batch <= batch < self.start_batch + self.duration
@@ -60,6 +62,15 @@ class Config:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    @property
+    def fix_batch(self) -> int | None:
+        """Lô sửa F (§5.6); None khi không có drift, `fix_after` là null hoặc F vượt quá `n_batches`."""
+        d = self.drift
+        if d.type == "none" or d.fix_after is None:
+            return None
+        f = d.start_batch + d.duration + int(d.fix_after)
+        return f if f <= self.n_batches else None
 
 
 def from_dict(d: dict) -> Config:

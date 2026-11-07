@@ -1,7 +1,9 @@
 """Dựng lại số hiển thị theo từng chiến lược từ log (SPEC §11.1–11.3), rồi tính chỉ số (§11.4).
 
 Không chạy lại hệ thống: mọi kết quả báo cáo cần thiết đã có trong results.parquet. Quyết định của cổng gọi
-đúng `decide_core` (§8.4), có ghi nhớ theo (báo cáo, lô, trạng thái sự cố, tập giả thuyết, tau, quá hạn giữ).
+đúng `decide_core` (§8.4), có ghi nhớ theo (báo cáo, lô, trạng thái sự cố, tập giả thuyết, tau).
+
+v2 (C2): hạn giữ `max_hold` áp SAU quyết định của từng chiến lược, như nhau cho mọi chiến lược có giữ.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from cg import schema as S
 from cg.config import load_config
 from cg.detect.base import Incident
 from cg.gate import deviation as dv
-from cg.gate.decide import N_MAX_HOLD, decide_core
+from cg.gate.decide import decide_core
 from cg.gate.hypotheses import report_hypotheses
 from cg.gate.lineage import columns_read
 from cg.reports.registry import load_reports
@@ -27,12 +29,17 @@ from cg.reports.registry import load_reports
 STRATEGIES = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop",
               "gate_revert"]
 TAUS = [0.0, 0.01, 0.05]
-REFRESH = [1, 12, 48]
+REFRESH = [1, 3, 6]
 BATCH_FP = [0.0, 0.05]
 BATCH_FN = [0.0, 0.05]
 HYP_SETS = ["default", "no_truth"]
+MAX_HOLD = [None, 3, 8]
+NO_LIMIT = -1  # cách ghi max_hold = None trong metrics.csv
 HELD_MODES = {"clean", "pin", "hold"}
 SEED_OFFSET_FPFN = 104729
+
+
+DEFAULT_COMBO = (0.0, 1, 0.0, 0.0, "default", None)
 
 
 @dataclass
@@ -61,16 +68,18 @@ class RunLog:
         for rid, b, var, js in res.itertuples(index=False):
             self.res[(rid, int(b), var)] = self._intern(js)
         inc = pd.read_parquet(seed_dir / "incidents.parquet")
+        self.inc_df = inc
         self.open: dict[int, list[Incident]] = {}
-        self.stats: dict[int, dict[str, tuple[bool, int]]] = {}
+        self.stats: dict[int, dict[str, tuple[bool, int, int]]] = {}
+        has_res = "residual" in inc.columns
         for r in inc.itertuples(index=False):
             if not pd.isna(r.end_batch):
                 continue
             i = Incident(r.incident_id, S.MONITORED_TABLE, r.column, r.drift_type,
                          int(r.start_batch), None, r.certainty, json.loads(r.params_json))
             self.open.setdefault(int(r.batch), []).append(i)
-            self.stats.setdefault(int(r.batch), {})[r.incident_id] = (bool(r.widespread),
-                                                                       int(r.n_suspect_cur))
+            self.stats.setdefault(int(r.batch), {})[r.incident_id] = (
+                bool(r.widespread), int(r.n_suspect_cur), int(r.residual) if has_res else 0)
         self.marking = pd.read_parquet(seed_dir / "marking.parquet")
         self.timing = pd.read_parquet(seed_dir / "timing.parquet")
         self.storage = json.loads((seed_dir / "storage.json").read_text(encoding="utf-8"))
@@ -107,11 +116,20 @@ class RunLog:
         return v
 
     def window(self) -> tuple[int, int]:
-        """Cửa sổ đánh giá (§11.4): từ start_batch của drift tới lô cuối có sự cố mở, cộng 5 lô."""
-        start = self.cfg.drift.start_batch
-        opened = [b for b, incs in self.open.items() if incs]
-        last = max(opened) if opened else start + self.cfg.drift.duration - 1
-        return start, min(self.n, max(last, start) + 5)
+        return eval_window(self.cfg, self.inc_df)
+
+
+def eval_window(cfg, inc: pd.DataFrame) -> tuple[int, int]:
+    """Cửa sổ đánh giá (§11.4, v2 C9): từ start_batch tới max(lô đóng của sự cố cuối, F) + 5, cắt ở n_batches;
+    còn sự cố mở ở lô cuối thì tới n_batches. Không có sự cố nào thì lấy lô cuối của drift thay cho lô đóng."""
+    start, n = cfg.drift.start_batch, cfg.n_batches
+    still_open = inc[inc.end_batch.isna()]
+    if len(still_open) and int(still_open.batch.max()) >= n:
+        return start, n
+    closed = inc[inc.end_batch.notna()]
+    last = int(closed.end_batch.max()) if len(closed) else start + cfg.drift.duration - 1
+    end = max(last, cfg.fix_batch or 0) + 5
+    return start, min(n, max(end, start))
 
 
 def _hits(log: RunLog, rep, incs: list[Incident]) -> list[Incident]:
@@ -119,8 +137,12 @@ def _hits(log: RunLog, rep, incs: list[Incident]) -> list[Incident]:
     return [i for i in incs if (i.table, i.column) in read]
 
 
-def replay_seed(log: RunLog, combos=None, trace: bool = True) -> tuple[list[dict], pd.DataFrame]:
-    """Mọi tổ hợp tham số × chiến lược cho một seed → dòng metrics.csv (+ vết từng lô ở tham số mặc định)."""
+def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.DataFrame]:
+    """Mọi tổ hợp tham số × chiến lược cho một seed → dòng metrics.csv (+ vết từng lô).
+
+    `trace = True` ghi vết ở tham số mặc định; truyền một tổ hợp (tuple) để ghi vết của tổ hợp đó; False để bỏ.
+    """
+    trace_combo = DEFAULT_COMBO if trace is True else (trace or None)
     cfg = log.cfg
     rng = np.random.Generator(np.random.PCG64(log.seed + SEED_OFFSET_FPFN))
     u_fp = rng.random(log.n + 1)
@@ -143,11 +165,11 @@ def replay_seed(log: RunLog, combos=None, trace: bool = True) -> tuple[list[dict
         if b > 0 and u_fp[b] < fp:
             fake = Incident(f"fake@{b}", S.MONITORED_TABLE, "l_returnflag", "new_value", b, None,
                             "exact", {"known_values": known})
-            return "fake", [fake], {fake.incident_id: (False, 0)}
+            return "fake", [fake], {fake.incident_id: (False, 0, 0)}
         return "none", [], {}
 
-    def gate(rep, b, kind, incs, stats, hyp_set, tau, over48):
-        key = (rep.id, b, kind, hyp_set, tau, over48)
+    def gate(rep, b, kind, incs, stats, hyp_set, tau):
+        key = (rep.id, b, kind, hyp_set, tau)
         d = memo.get(key)
         if d is not None:
             return d
@@ -182,29 +204,28 @@ def replay_seed(log: RunLog, combos=None, trace: bool = True) -> tuple[list[dict
             return report_hypotheses(i, r, true_value, true_factor)
 
         flt = (lambda h: True) if hyp_set == "default" else (lambda h: not h.is_truth)
-        held_since = (b - N_MAX_HOLD) if over48 else None
-        d = decide_core(rep, b, incs, get_tracked, held_since, tau, log.schema, flt, stats, dev,
-                        hyps)
+        d = decide_core(rep, b, incs, get_tracked, None, tau, log.schema, flt, stats, dev, hyps,
+                        max_hold=None)
         env = (json.loads(d.range_min), json.loads(d.range_max)) if d.range_min else None
         d = (d.mode, d.read_batch, env, d.max_dev)
         memo[key] = d
         return d
 
     if combos is None:
-        combos = list(itertools.product(TAUS, REFRESH, BATCH_FP, BATCH_FN, HYP_SETS))
+        combos = list(itertools.product(TAUS, REFRESH, BATCH_FP, BATCH_FN, HYP_SETS, MAX_HOLD))
     w0, w1 = log.window()
     out: list[dict] = []
     traces: list[dict] = []
     reps = log.reports
     truth = {(r.id, b): log.res[(r.id, b, "truth")] for r in reps for b in range(log.n + 1)}
     full = {(r.id, b): log.res[(r.id, b, "full")] for r in reps for b in range(log.n + 1)}
-    for tau, refresh, fp, fn, hyp_set in combos:
+    for tau, refresh, fp, fn, hyp_set, max_hold in combos:
         inc_at = [incidents_at(b, fp, fn) for b in range(log.n + 1)]
         aff = {(r.id, b): log.dev(full[(r.id, b)], truth[(r.id, b)], r.id) > tau + dv.EPS
                for r in reps for b in range(log.n + 1)}
         for strat in STRATEGIES:
             shown: dict[str, Shown] = {}
-            held_since: dict[str, int | None] = {r.id: None for r in reps}
+            held_cnt: dict[str, int] = {r.id: 0 for r in reps}  # số lần làm mới giữ liên tục
             per: list[tuple] = []
             for b in range(log.n + 1):
                 kind, incs, stats = inc_at[b]
@@ -229,9 +250,7 @@ def replay_seed(log: RunLog, combos=None, trace: bool = True) -> tuple[list[dict
                             else:
                                 s = f
                         else:
-                            hs = held_since[rep.id]
-                            over = hs is not None and b - hs >= N_MAX_HOLD
-                            mode, rb, env, _ = gate(rep, b, kind, incs, stats, hyp_set, tau, over)
+                            mode, rb, env, _ = gate(rep, b, kind, incs, stats, hyp_set, tau)
                             if mode == "full":
                                 s = f
                             elif mode in ("pass", "warn"):
@@ -241,10 +260,15 @@ def replay_seed(log: RunLog, combos=None, trace: bool = True) -> tuple[list[dict
                                 s = Shown(log.res[(rep.id, b, var)], "clean", True, b, env)
                             else:
                                 s = Shown(full[(rep.id, rb)], "pin", True, rb)
-                            if mode in ("clean", "pin"):
-                                held_since[rep.id] = hs if hs is not None else b
-                            elif mode != "warn" or hs is None:
-                                held_since[rep.id] = None
+                        # Hạn giữ (§11.1, C2), như nhau cho mọi chiến lược: giữ liên tục từ max_hold lần làm mới
+                        # trở lên thì hiện số mới có nhãn, cho tới khi chiến lược không còn muốn giữ báo cáo.
+                        if s.mode in HELD_MODES:
+                            if max_hold is not None and held_cnt[rep.id] >= max_hold:
+                                s = Shown(f.rid, "warn", True, b)
+                            else:
+                                held_cnt[rep.id] += 1
+                        else:
+                            held_cnt[rep.id] = 0
                         new[rep.id] = s
                     if cfg.group_consistency and strat in ("gate_drop", "gate_revert"):
                         _group_pin(log, reps, new, full)
@@ -253,8 +277,8 @@ def replay_seed(log: RunLog, combos=None, trace: bool = True) -> tuple[list[dict
                     s = shown[rep.id]
                     per.append((rep.id, b, s))
             out.extend(_metrics(log, per, truth, aff, tau, (w0, w1), strat,
-                                (tau, refresh, fp, fn, hyp_set)))
-            if trace and (tau, refresh, fp, fn, hyp_set) == (0.0, 1, 0.0, 0.0, "default"):
+                                (tau, refresh, fp, fn, hyp_set, max_hold)))
+            if trace_combo is not None and (tau, refresh, fp, fn, hyp_set, max_hold) == trace_combo:
                 for rid, b, s in per:
                     traces.append({"strategy": strat, "report_id": rid, "batch": b, "mode": s.mode,
                                    "labeled": s.labeled, "read_batch": s.read_batch,
@@ -286,6 +310,8 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
         sel = [(rid, b, s) for rid, b, s in per if lo <= b <= hi]
         affected_reports = {rid for rid, b, s in sel if aff[(rid, b)]}
         errs = [log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel if rid in affected_reports]
+        errs_sc = [log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel
+                   if rid in affected_reports and log._kinds[rid][0] == "scalar"]
         held = [s.mode in HELD_MODES for _, _, s in sel]
         a = [aff[(rid, b)] for rid, b, _ in sel]
         tp = sum(h and x for h, x in zip(held, a, strict=True))
@@ -294,10 +320,16 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
         prec = tp / (tp + fp_) if tp + fp_ else math.nan
         rec = tp / (tp + fn_) if tp + fn_ else math.nan
         f1 = 2 * prec * rec / (prec + rec) if tp else (0.0 if tp + fp_ + fn_ else math.nan)
-        wrong_rel = sum((not h) and x and s.mode != "warn"
-                        for h, x, (_, _, s) in zip(held, a, sel, strict=True))
-        wrong_unl = sum(log.dev(s.rid, truth[(rid, b)], rid) > tau + dv.EPS and not s.labeled
-                        for rid, b, s in sel)
+        # Thả nhầm: số đang hiện (không giữ, không cảnh báo) sai ở chính lô dữ liệu của nó. Ở refresh_every = 1
+        # read_batch = B nên trùng định nghĩa v1; làm mới thưa thì số cũ đúng không bị tính (DECISIONS.md, v2).
+        wrong_rel = sum((not h) and aff[(rid, s.read_batch)] and s.mode != "warn"
+                        for h, (rid, _, s) in zip(held, sel, strict=True))
+        # v2 (C6): lỗi do drift so với đáp án ở lô dữ liệu đang hiện; phần còn lại là lỗi do độ cũ.
+        drift_err = [log.dev(s.rid, truth[(rid, s.read_batch)], rid) > tau + dv.EPS
+                     and not s.labeled for rid, b, s in sel]
+        wrong_unl = sum(drift_err)
+        stale_unl = sum(log.dev(s.rid, truth[(rid, b)], rid) > tau + dv.EPS and not s.labeled
+                        and not de for (rid, b, s), de in zip(sel, drift_err, strict=True))
         cov = [dv.covered(log.rows(truth[(rid, b)]), s.env, next(r.keys for r in log.reports
                                                                   if r.id == rid))
                for rid, b, s in sel if s.mode in ("pass", "clean") and s.env is not None]
@@ -307,6 +339,8 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
         vals = {
             "err_mean": float(np.mean(errs)) if errs else math.nan,
             "err_max": float(np.max(errs)) if errs else math.nan,
+            "err_mean_scalar": float(np.mean(errs_sc)) if errs_sc else math.nan,
+            "err_max_scalar": float(np.max(errs_sc)) if errs_sc else math.nan,
             "staleness_mean": float(np.mean([b - s.read_batch for _, b, s in sel])) if sel
             else math.nan,
             "unnecessary_holds": fp_,
@@ -315,6 +349,7 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
             "hold_recall": rec,
             "hold_f1": f1,
             "wrong_unlabeled": wrong_unl,
+            "stale_unlabeled": stale_unl,
             "range_coverage": float(np.mean(cov)) if cov else math.nan,
             "pin_fallback_rate": n_pin / n_held if n_held else math.nan,
             "n_held": n_held,
@@ -326,14 +361,15 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params) -> list[d
 
 
 def _row(seed, strat, params, metric, value) -> dict:
-    tau, refresh, fp, fn, hyp = params
+    tau, refresh, fp, fn, hyp, mh = params
+    mh = NO_LIMIT if mh is None else mh
     return {"seed": seed, "strategy": strat, "tau": tau, "refresh_every": refresh, "batch_fp": fp,
-            "batch_fn": fn, "hyp_set": hyp, "metric": metric, "value": float(value)}
+            "batch_fn": fn, "hyp_set": hyp, "max_hold": mh, "metric": metric, "value": float(value)}
 
 
 def _run_metrics(log: RunLog) -> list[dict]:
     """Chỉ số không phụ thuộc chiến lược: đánh dấu dòng, chi phí, dung lượng (strategy = '_run')."""
-    params = (math.nan, math.nan, math.nan, math.nan, "")
+    params = (math.nan, math.nan, math.nan, math.nan, "", math.nan)
     rows = []
     m = log.marking
     w0, w1 = log.window()

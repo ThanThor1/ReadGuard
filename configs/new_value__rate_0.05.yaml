@@ -1,6 +1,6 @@
 id: new_value__rate_0.05
 sf: 0.1
-n_batches: 100
+n_batches: 30
 seeds:
 - 0
 - 1
@@ -28,12 +28,13 @@ stream:
 drift:
   type: new_value
   column: l_returnflag
-  start_batch: 20
+  start_batch: 10
   duration: 5
   rate: 0.05
   params:
     new_value: X
     true_value: R
+  fix_after: 5
 detector:
   kind: oracle
   event_precision: 1.0

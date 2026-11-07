@@ -21,6 +21,11 @@ SHIPINSTRUCT = ["COLLECT COD", "DELIVER IN PERSON", "NONE", "TAKE BACK RETURN"]
 SHIPMODES = ["AIR", "FOB", "MAIL", "RAIL", "REG AIR", "SHIP", "TRUCK"]
 # Mã gộp một dòng hàng thành một số nguyên: l_linenumber của TPC-H và của bộ sinh luôn ≤ 7.
 LINE_MULT = 8
+# v2 (C4): nhiễu giá khi chèn và đổi bảng giá, để luật đơn vị không phân biệt hoàn hảo giá bẩn với giá thật.
+PRICE_NOISE_SD = 0.08
+PRICE_NOISE_CLIP = 0.3
+PRICE_CHANGE_PROB = 0.02
+PRICE_CHANGE_FRAC = 0.01
 
 
 def money(x: Decimal) -> Decimal:
@@ -38,7 +43,7 @@ class GenContext:
     n0: int
     max_orderkey: int
     partkeys: np.ndarray
-    retail: dict[int, Decimal]
+    retail: dict[int, Decimal]  # giá hiện tại (đổi theo bảng giá, §5.2 bước 0); lô 0 theo dbgen
     part_supps: dict[int, list[int]]
     custkeys: np.ndarray
     n_clerks: int
@@ -103,11 +108,12 @@ def _new_order(rng, ctx: GenContext, day: date) -> list[Op]:
         pk = int(_pick(rng, ctx.partkeys))
         sk = int(_pick(rng, ctx.part_supps[pk]))
         qty = int(rng.integers(1, 51))
-        price = money(Decimal(qty) * ctx.retail[pk])
+        eps = float(np.clip(rng.normal(0.0, PRICE_NOISE_SD), -PRICE_NOISE_CLIP, PRICE_NOISE_CLIP))
+        price = money(Decimal(qty) * ctx.retail[pk] * Decimal(repr(1 + eps)))
         disc = Decimal(int(rng.integers(0, 11))) / 100
         tax = Decimal(int(rng.integers(0, 9))) / 100
-        u = rng.random()
-        flag = "N" if u < 0.5 else ("R" if u < 0.75 else "A")
+        # v2 (C3): dòng mới chưa thể đã trả hàng, nên luôn N/O. Nhóm (R, O), (A, O) của v1 là nhân tạo.
+        flag = "N"
         ship = day + timedelta(days=int(rng.integers(1, 122)))
         commit = day + timedelta(days=int(rng.integers(30, 91)))
         receipt = ship + timedelta(days=int(rng.integers(1, 31)))
@@ -146,6 +152,16 @@ def _new_order(rng, ctx: GenContext, day: date) -> list[Op]:
     return [Op("ins_order", (ok,), order), *lines]
 
 
+def _change_prices(rng, ctx: GenContext) -> None:
+    """Đổi bảng giá (§5.2 bước 0): với xác suất 0.02, 1% số part tăng giá vĩnh viễn (1 + U[0.1, 0.5])."""
+    if rng.random() >= PRICE_CHANGE_PROB:
+        return
+    n = max(1, int(round(PRICE_CHANGE_FRAC * len(ctx.partkeys))))
+    for pk in ctx.partkeys[rng.choice(len(ctx.partkeys), size=n, replace=False)]:
+        up = Decimal(repr(1 + float(rng.uniform(0.1, 0.5))))
+        ctx.retail[int(pk)] = money(ctx.retail[int(pk)] * up)
+
+
 def _choose(rng, candidates: np.ndarray, n: int) -> np.ndarray:
     """n phần tử khác nhau, chọn đều trong `candidates` (đã sắp); thiếu thì lấy hết."""
     n = min(n, len(candidates))
@@ -160,6 +176,7 @@ def generate_ops(
     """Thao tác của lô `batch`, sinh từ trạng thái sạch `clean_cur_*` ở cuối lô trước."""
     day = BASE_DAY + timedelta(days=batch)
     n_rf = int(round(rf_frac * ctx.n0))
+    _change_prices(rng, ctx)
 
     # 1. Xóa: đơn đang tồn tại (đơn chèn trong lô này chưa có, vì bước chèn đi sau).
     okeys = (

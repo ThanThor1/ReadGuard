@@ -1,5 +1,7 @@
 """Kiểm thử M3 (SPEC §7.4)."""
 
+from dataclasses import replace
+
 import duckdb
 import pandas as pd
 
@@ -59,13 +61,6 @@ def test_oracle_hoan_hao_suspect_bang_truth():
     assert a == b and len(a) > 0
 
 
-def test_oracle_nhieu_ha_muc_chac_chan():
-    sim, states = _run(NV, event_precision=0.7, event_recall=0.7)
-    tp, fp, fn = _marking(sim.con, "l_returnflag")
-    assert fp > 0 and fn > 0
-    assert {i.certainty for s in states for i in s.incidents} == {"low"}
-
-
 def test_rules_new_value_precision_recall_bang_1():
     sim, states = _run(NV, kind="rules")
     tp, fp, fn = _marking(sim.con, "l_returnflag")
@@ -115,7 +110,8 @@ def test_dong_su_co_dung_lo_theo_dinh_nghia():
 
 
 def test_su_co_khong_dong_khi_con_dong_nghi_loi():
-    sim, states = _run(NV, n=15)
+    # v2: không có lô sửa (fix_after = None) để giữ đúng ý của test: dòng lỗi còn thì sự cố còn mở.
+    sim, states = _run(replace(NV, fix_after=None), n=15)
     for s in states:
         for inc in s.incidents:
             assert inc.end_batch is None

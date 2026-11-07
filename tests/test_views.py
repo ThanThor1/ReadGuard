@@ -199,13 +199,14 @@ def test_ngau_nhien_sf001_hai_cai_dat_khop(drift):
 
 
 def test_chi_loi_tu_insert_thi_revert_bang_drop():
+    # v2 (C3): dòng chèn luôn 'N' nên drift new_value không còn đi qua INSERT; dùng unit (DECISIONS.md, v2).
     drift = DriftSpec(
-        type="new_value",
-        column="l_returnflag",
+        type="unit",
+        column="l_extendedprice",
         start_batch=3,
         duration=10,
         rate=0.5,
-        params={"new_value": "X", "true_value": "R"},
+        params={"factor": 1000},
     )
     cfg = Config(id="t", sf=0.01, n_batches=15, drift=drift)
     cfg.stream.update_frac = 0.0
@@ -215,7 +216,7 @@ def test_chi_loi_tu_insert_thi_revert_bang_drop():
         assert _same(sim.con, "SELECT * FROM v_revert.lineitem", "SELECT * FROM v_drop.lineitem")
     assert (
         sim.con.execute(
-            "SELECT COUNT(*) FROM dirty_cur_lineitem WHERE _sus_l_returnflag"
+            "SELECT COUNT(*) FROM dirty_cur_lineitem WHERE _sus_l_extendedprice"
         ).fetchone()[0]
         > 0
     )

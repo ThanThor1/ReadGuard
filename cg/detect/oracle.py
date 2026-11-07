@@ -26,9 +26,7 @@ class OracleDetector(BaseDetector):
             c = "high" if self.spec.factor >= 10 else "low"
         else:
             c = "approx"
-        # Bộ phát hiện kém (p hoặc r < 0.9) thì không còn chắc dòng nào lỗi (DECISIONS.md).
-        if (self.p < 0.9 or self.r < 0.9) and c in ("exact", "high"):
-            c = "low"
+        # v2 (C5): không hạ mức chắc chắn theo p, r. Dòng lỗi chưa được đánh dấu lộ ra qua phần dư (§8.4).
         return c
 
     def _params(self) -> dict:

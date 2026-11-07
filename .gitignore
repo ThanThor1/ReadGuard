@@ -12,3 +12,6 @@ build/
 .venv-cg/
 runs/
 runs_sf001/
+runs_v1/
+runs_smoke/
+cache/

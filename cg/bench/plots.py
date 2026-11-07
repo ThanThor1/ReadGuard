@@ -1,7 +1,7 @@
 """Biểu đồ (SPEC §13) → runs/figures/*.png và *.pdf.
 
 Đọc runs/<config_id>/metrics_summary.csv (trung bình qua seed) và trace.parquet (từng lô, một seed). Tham số
-replay mặc định: tau = 0, refresh_every = 1, batch_fp = batch_fn = 0, hyp_set = default.
+replay mặc định: tau = 0, refresh_every = 1, batch_fp = batch_fn = 0, hyp_set = default, max_hold = None (-1).
 """
 
 from __future__ import annotations
@@ -14,7 +14,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-DEFAULT = {"tau": 0.0, "refresh_every": 1, "batch_fp": 0.0, "batch_fn": 0.0, "hyp_set": "default"}
+DEFAULT = {"tau": 0.0, "refresh_every": 1, "batch_fp": 0.0, "batch_fn": 0.0, "hyp_set": "default",
+           "max_hold": -1}
 COLORS = {"nothing": "#9e9e9e", "alert_only": "#bdbdbd", "cb_single": "#8d6e63",
           "cb_branch": "#e65100", "pin_only": "#6a1b9a", "gate_drop": "#1565c0",
           "gate_revert": "#2e7d32"}
@@ -34,7 +35,8 @@ def pick(df: pd.DataFrame, metric: str, strategy: str, **over) -> tuple[float, f
     p = {**DEFAULT, **over}
     m = df[(df.metric == metric) & (df.strategy == strategy)]
     for k, v in p.items():
-        m = m[m[k] == v]
+        if k in m.columns:
+            m = m[m[k] == v]
     if m.empty:
         return float("nan"), float("nan")
     r = m.iloc[0]
@@ -96,6 +98,24 @@ def plot_ch2a(runs: Path, out: Path) -> list[Path]:
     return _save(fig, out, "ch2a_err_mean_theo_duration")
 
 
+def plot_ch2a_fix(runs: Path, out: Path) -> list[Path]:
+    """v2: err_mean theo fix_after (đội nguồn sửa sau bao nhiêu lô); 'null' (không sửa) vẽ ở x = 40."""
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
+    levels = [(2, "fix_after_2"), (5, None), (20, "fix_after_20"), (40, "fix_after_null")]
+    for ax, base in zip(axes, ("new_value", "unit"), strict=True):
+        ids = {x: (f"{base}__{n}" if n else f"base_{base}") for x, n in levels}
+        xs = [x for x, _ in levels]
+        for s in ("cb_branch", "pin_only", "gate_drop", "gate_revert"):
+            v = [pick(load_summary(runs, ids[x]), "err_mean", s) for x in xs]
+            _errbar(ax, xs, [a for a, _ in v], [b for _, b in v], s)
+        ax.set_xticks(xs, ["2", "5", "20", "không sửa"])
+        ax.set_title(f"CH2a' · {base}")
+        ax.set_xlabel("drift.fix_after (lô)")
+        ax.set_ylabel("err_mean")
+        ax.legend(fontsize=8)
+    return _save(fig, out, "ch2a_err_mean_theo_fix_after")
+
+
 def plot_ch2b(runs: Path, out: Path) -> list[Path]:
     paths = []
     for base in ("base_new_value", "base_unit"):
@@ -123,9 +143,12 @@ def plot_ch2b(runs: Path, out: Path) -> list[Path]:
 
 def plot_ch2c(runs: Path, out: Path) -> list[Path]:
     fig, ax = plt.subplots(figsize=(5.5, 3.6))
-    ufs = [0.0, 0.3, 0.7]
     for base, col in (("new_value", "#1565c0"), ("unit", "#2e7d32")):
-        ids = {0.0: f"{base}__update_frac_0", 0.3: f"base_{base}", 0.7: f"{base}__update_frac_0.7"}
+        # v2 (C3): new_value không có mức update_frac = 0 (drift chỉ đi qua UPDATE).
+        ids = {0.3: f"base_{base}", 0.7: f"{base}__update_frac_0.7"}
+        if base == "unit":
+            ids = {0.0: "unit__update_frac_0", **ids}
+        ufs = sorted(ids)
         ys = []
         for u in ufs:
             df = load_summary(runs, ids[u])
@@ -174,7 +197,7 @@ def plot_cost(runs: Path, out: Path) -> list[Path]:
         axes[0].bar(labels, vals, bottom=bottom, label=ph)
         bottom = [a + b for a, b in zip(bottom, vals, strict=True)]
     axes[0].set_ylabel("ms / lô")
-    axes[0].set_title("Chi phí theo phase (SF 0.1)")
+    axes[0].set_title("Chi phí theo phase (cấu hình gốc, không cache)")
     axes[0].legend(fontsize=7)
     sr = [pick_run(load_summary(runs, cid), "storage_ratio")[0] for cid, _ in DRIFTS]
     axes[1].bar(labels, [0 if v != v else v for v in sr], color="#455a64")
@@ -185,6 +208,6 @@ def plot_cost(runs: Path, out: Path) -> list[Path]:
 def plot_all(runs: Path) -> list[Path]:
     out = Path(runs) / "figures"
     paths: list[Path] = []
-    for fn in (plot_ch1, plot_ch2a, plot_ch2b, plot_ch2c, plot_ch3, plot_cost):
+    for fn in (plot_ch1, plot_ch2a, plot_ch2a_fix, plot_ch2b, plot_ch2c, plot_ch3, plot_cost):
         paths += fn(Path(runs), out)
     return paths

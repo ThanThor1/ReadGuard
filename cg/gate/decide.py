@@ -17,7 +17,8 @@ from cg.gate import deviation as dv
 from cg.gate.hypotheses import Hypothesis, report_hypotheses
 from cg.gate.lineage import columns_read_cached
 
-N_MAX_HOLD = 48
+# v2 (C2): mặc định không có hạn giữ. Benchmark áp hạn giữ ở replay, như nhau cho mọi chiến lược (§11.1).
+N_MAX_HOLD: int | None = None
 
 
 @dataclass
@@ -55,11 +56,13 @@ def decide_core(
     tau: float,
     schema: dict,
     hyp_filter: Callable[[Hypothesis], bool] = lambda h: True,
-    stats: dict[str, tuple[bool, int]] | None = None,
+    stats: dict[str, tuple] | None = None,
     dev: Callable[[list[dict], list[dict]], float] | None = None,
     hyps: Callable[[Incident, object], list[Hypothesis]] | None = None,
     with_envelope: bool = True,
+    max_hold: int | None = N_MAX_HOLD,
 ) -> Decision:
+    """Luật §8.4. `stats[incident_id]` = (widespread, n_suspect_cur, residual); thiếu residual thì coi là 0."""
     stats = stats or {}
     dev = dev or (lambda a, b: dv.deviation_rows(a, b, rep.kind, rep.keys))
     hyps = hyps or (lambda i, r: report_hypotheses(i, r))
@@ -74,7 +77,10 @@ def decide_core(
     for i in hit:
         for h in hyps(i, rep):
             if hyp_filter(h):
-                o = get(f"hyp:{h.name}")
+                # v2 (C8): biến thể đặt tên theo cột; tên cũ `hyp:<tên>` vẫn nhận khi không có tên mới.
+                o = get(f"hyp:{i.column}:{h.name}")
+                if o is None:
+                    o = get(f"hyp:{h.name}")
                 if o is not None:
                     outs.append(o)
     max_dev = max((dev(o, full) for o in outs), default=0.0)
@@ -85,15 +91,19 @@ def decide_core(
         lo, hi = _range_text(env, rep) if env else ("—", "—")
         label = f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả nằm trong [{lo}, {hi}]"
         return Decision(rep.id, B, "pass", B, max_dev, rmin, rmax, label, ids)
-    if rep.owner_mode == "warn" or (held_since is not None and B - held_since >= N_MAX_HOLD):
+    expired = max_hold is not None and held_since is not None and B - held_since >= max_hold
+    if rep.owner_mode == "warn" or expired:
         return Decision(
             rep.id, B, "warn", B, max_dev, None, None, f"Cảnh báo: {cols} có giá trị nghi lỗi", ids
         )
-    if all(
-        i.certainty in ("exact", "high") and not stats.get(i.incident_id, (False, 0))[0]
-        for i in hit
-    ):
-        n = sum(stats.get(i.incident_id, (False, 0))[1] for i in hit)
+
+    def st(i: Incident) -> tuple[bool, int, int]:
+        s = tuple(stats.get(i.incident_id, (False, 0, 0)))
+        return (bool(s[0]), int(s[1]), int(s[2]) if len(s) > 2 else 0)
+
+    # v2 (C5): khung nhìn sạch chỉ dùng được khi không còn dòng vi phạm luật của kiểu drift (phần dư = 0).
+    if all(i.certainty in ("exact", "high") and not st(i)[0] and st(i)[2] == 0 for i in hit):
+        n = sum(st(i)[1] for i in hit)
         return Decision(
             rep.id,
             B,
@@ -121,13 +131,23 @@ def decide(
     hyp_filter: Callable[[Hypothesis], bool] = lambda h: True,
     schema: dict | None = None,
     stats: dict | None = None,
+    max_hold: int | None = N_MAX_HOLD,
 ) -> Decision:
-    """Theo đặc tả §8.4. `results` có các khóa 'full', 'revert', 'drop' và 'hyp:<name>'. `schema` là schema
+    """Theo đặc tả §8.4. `results` có các khóa 'full', 'revert', 'drop' và 'hyp:<cột>:<name>' (hoặc 'hyp:<name>'). `schema` là schema
     sqlglot cho lineage (mặc định suy ra từ cột của các DataFrame không đủ, nên phải truyền)."""
     keys = tuple(rep.keys)
     rows = {k: dv.df_rows(v, keys) for k, v in results.items()}
     return decide_core(
-        rep, B, incidents, rows.get, held_since, tau, schema or {}, hyp_filter, stats
+        rep,
+        B,
+        incidents,
+        rows.get,
+        held_since,
+        tau,
+        schema or {},
+        hyp_filter,
+        stats,
+        max_hold=max_hold,
     )
 
 

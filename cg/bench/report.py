@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from cg.bench.configs import base_new_value, base_unit, variants
+from cg.bench.configs import base_new_value, variants
 from cg.bench.plots import DEFAULT, load_summary
 
 STRATS = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"]
@@ -32,11 +32,12 @@ STRAT_VI = {
 DRIFTS = [("base_new_value", "new_value (`l_returnflag` = 'X')"),
           ("base_unit", "unit (`l_extendedprice` × 1000)"),
           ("new_value__type_null_spike", "null_spike (`l_discount` = NULL)")]
-MAIN_METRICS = ["err_mean", "err_max", "staleness_mean", "unnecessary_holds", "wrong_releases",
-                "wrong_unlabeled", "hold_precision", "hold_recall", "hold_f1", "range_coverage",
-                "pin_fallback_rate"]
+MAIN_METRICS = ["err_mean", "err_max", "err_mean_scalar", "err_max_scalar", "staleness_mean",
+                "unnecessary_holds", "wrong_releases", "wrong_unlabeled", "stale_unlabeled",
+                "hold_precision", "hold_recall", "hold_f1", "range_coverage", "pin_fallback_rate"]
 DECIMALS = {
-    "err_mean": 4, "err_max": 4, "staleness_mean": 2, "unnecessary_holds": 1, "wrong_releases": 1,
+    "err_mean": 4, "err_max": 4, "err_mean_scalar": 4, "err_max_scalar": 4, "stale_unlabeled": 1,
+    "staleness_mean": 2, "unnecessary_holds": 1, "wrong_releases": 1,
     "wrong_unlabeled": 1, "hold_precision": 3, "hold_recall": 3, "hold_f1": 3, "range_coverage": 3,
     "pin_fallback_rate": 3, "n_held": 1, "n_affected": 1, "mark_precision": 3, "mark_recall": 3,
     "storage_ratio": 3, "storage_ratio_rows": 3, "run_seconds": 1,
@@ -118,6 +119,21 @@ class Data:
             frames.append(t)
         return pd.concat(frames, ignore_index=True) if frames else None
 
+    def cfg(self, cid: str):
+        """Cấu hình thật của một cấu hình đã chạy (config.yaml của seed đầu), hoặc cấu hình sinh ra nếu chưa chạy."""
+        from cg.config import load_config
+
+        p = next(iter(sorted((self.runs / cid).glob("seed=*/config.yaml"))), None)
+        if p is not None:
+            return load_config(p)
+        return next((c for c in variants() if c.id == cid), base_new_value())
+
+    def seeds_info(self) -> dict | None:
+        import json
+
+        p = self.runs / "seeds_needed.json"
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
     def seeds_done(self, cid: str) -> int:
         d = self.runs / cid
         return sum(1 for p in d.glob("seed=*") if (p / "metrics.parquet").exists()) if d.exists() else 0
@@ -170,10 +186,17 @@ def _versions() -> str:
 
 
 # ---- các mục ------------------------------------------------------------------------------------
+
+# ---- các mục ------------------------------------------------------------------------------------
+def _n_target(d: Data) -> int:
+    info = d.seeds_info()
+    return int(info["n_star"]) if info else len(base_new_value().seeds)
+
+
 def sec_info(d: Data, ids: list[str]) -> str:
-    n_seeds = len(base_new_value().seeds)
-    done_cfg = sum(1 for c in ids if d.seeds_done(c) == n_seeds)
-    done_runs = sum(d.seeds_done(c) for c in ids)
+    n_seeds = _n_target(d)
+    done_cfg = sum(1 for c in ids if d.seeds_done(c) >= n_seeds)
+    done_runs = sum(min(d.seeds_done(c), n_seeds) for c in ids)
     secs = []
     for c in ids:
         ps = d.per_seed(c)
@@ -181,47 +204,58 @@ def sec_info(d: Data, ids: list[str]) -> str:
             secs += list(ps[(ps.strategy == "_run") & (ps.metric == "run_seconds")].value)
     total = f"{sum(secs):,.0f}" if secs else "—"
     avg = f"{sum(secs) / len(secs):.1f} / {max(secs):.1f}" if secs else "—"
+    info = d.seeds_info()
+    if info:
+        why = (f"n* = {info['n_star']} (n* thô lớn nhất = {info['n_star_raw']}, kẹp trong [5, 20]): số seed để "
+               "nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds "
+               "(gate_revert, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed "
+               "(`python -m cg seeds-needed`, `runs/seeds_needed.json`)")
+    else:
+        why = "— (chưa chạy `python -m cg seeds-needed`)"
     rows = [
         ["Thời điểm sinh báo cáo", datetime.now().strftime("%Y-%m-%d %H:%M")],
         ["Commit git", _git()],
         ["Phần mềm", _versions()],
         ["Máy", f"{_cpu()}, RAM {_ram()}"],
+        ["Số seed mỗi cấu hình và lý do", why],
         ["Cấu hình đã chạy đủ seed / dự kiến", f"{done_cfg} / {len(ids)}"],
         ["Lần chạy (cấu hình × seed) đã xong / dự kiến", f"{done_runs} / {len(ids) * n_seeds}"],
         ["Tổng thời gian chạy, cộng mọi lần chạy (giây)", total],
-        [f"Một lần chạy SF {d.run_cfg().sf:g} × {d.run_cfg().n_batches} lô: trung bình / lớn nhất (giây)",
-         avg],
+        [f"Một lần chạy SF {d.run_cfg().sf:g}: trung bình / lớn nhất (giây)", avg],
         ["Chạy song song", d.parallel()],
-        ["Lệnh tái lập", "`python -m cg gen-configs && python -m cg run-all --configs configs "
-                         "--jobs 4 && python -m cg plot && python -m cg report`"],
+        ["Lệnh tái lập", "`python -m cg gen-configs && python -m cg run-all --configs configs --jobs 4 "
+                         f"--seeds {n_seeds} && python -m cg plot && python -m cg report`"],
     ]
     return "## 0. Thông tin lần đo\n\n" + _table(["Mục", "Giá trị"], rows)
 
 
+def _span(c) -> str:
+    return f"lô {c.drift.start_batch}–{c.drift.start_batch + c.drift.duration - 1}"
+
+
 def sec_setup(d: Data) -> str:
-    nv, un = base_new_value(), base_unit()
-    real = d.run_cfg()
-    nv.sf, nv.n_batches = real.sf, real.n_batches
+    nv, un, ns = d.cfg("base_new_value"), d.cfg("base_unit"), d.cfg("new_value__type_null_spike")
     rows = [
-        ["Dữ liệu", f"TPC-H SF {nv.sf} (DuckDB `dbgen`), {nv.n_batches} lô thay đổi sau lô 0; mỗi lô "
-                    f"xóa và chèn {nv.stream.rf_frac:g}·N0 đơn, cập nhật theo `update_frac` = "
-                    f"{nv.stream.update_frac:g}"],
-        ["Seed", f"{len(nv.seeds)} seed ({nv.seeds[0]}–{nv.seeds[-1]}), hai luồng sạch/bẩn cùng seed"],
-        ["Drift gốc new_value", f"`l_returnflag`: 'R' → 'X', lô {nv.drift.start_batch}–"
-                                f"{nv.drift.start_batch + nv.drift.duration - 1}, rate {nv.drift.rate:g}"],
-        ["Drift gốc unit", f"`l_extendedprice` × {un.drift.factor:g}, lô {un.drift.start_batch}–"
-                           f"{un.drift.start_batch + un.drift.duration - 1}, rate {un.drift.rate:g}"],
-        ["Drift phụ null_spike", "`l_discount` = NULL, lô 20–24, rate 0.1"],
-        ["Bộ phát hiện mặc định", "Oracle, event_precision = event_recall = 1.0"],
+        ["Dữ liệu", f"TPC-H SF {nv.sf:g} (DuckDB `dbgen`), {nv.n_batches} lô thay đổi sau lô 0 ở cấu hình gốc "
+                    "(`n_batches = start_batch + duration + (fix_after hoặc 20) + 10`); mỗi lô xóa và chèn "
+                    f"{nv.stream.rf_frac:g}·N0 đơn, cập nhật theo `update_frac` = {nv.stream.update_frac:g}; dòng "
+                    "chèn luôn N/O, giá chèn có nhiễu ε ~ N(0, 0.08), đổi bảng giá với xác suất 0.02 mỗi lô"],
+        ["Seed", f"{_n_target(d)} seed đầu của 0–19, hai luồng sạch/bẩn cùng seed"],
+        ["Drift gốc new_value", f"`l_returnflag`: 'R' → 'X' khi trả hàng, {_span(nv)}, rate {nv.drift.rate:g}; "
+                                f"đội nguồn sửa ở lô F = {nv.fix_batch}"],
+        ["Drift gốc unit", f"`l_extendedprice` × {un.drift.factor:g}, {_span(un)}, rate {un.drift.rate:g}; "
+                           f"F = {un.fix_batch}"],
+        ["Drift phụ null_spike", f"`l_discount` = NULL, {_span(ns)}, rate {ns.drift.rate:g}; F = {ns.fix_batch}"],
+        ["Bộ phát hiện mặc định", "Oracle, event_precision = event_recall = 1.0; `clean` chỉ khi phần dư = 0"],
         ["Báo cáo", "16 báo cáo (`reports/*.yaml`), 3 dashboard: sales, finance, ops"],
         ["Tham số replay mặc định", "tau = 0, refresh_every = 1, batch_fp = 0, batch_fn = 0, "
-                                    "hyp_set = default"],
-        ["Cửa sổ đánh giá", "từ start_batch của drift tới lô cuối có sự cố mở, cộng 5 lô "
-                            "(cắt ở lô cuối). Hậu tố `_all`: lô 1–100"],
-        ["Hạn giữ", "N_MAX_HOLD = 48 lô: cổng giữ quá 48 lô thì chuyển sang `warn` (§8.4)"],
+                                    "hyp_set = default, max_hold = None (vô hạn)"],
+        ["Cửa sổ đánh giá", "từ start_batch tới max(lô đóng của sự cố cuối, F) + 5, cắt ở lô cuối; còn sự cố "
+                            "mở ở lô cuối thì tới lô cuối. Hậu tố `_all`: mọi lô 1–n_batches"],
+        ["Hạn giữ", "max_hold ∈ {None, 3, 8} lần làm mới, áp như nhau cho mọi chiến lược có giữ (mục 5.6)"],
         ["Khoảng tin cậy", "trung bình ± nửa độ rộng KTC 95% t-Student qua các seed"],
     ]
-    strat = [[f"`{s}`", STRAT_VI[s], d] for s, d in [
+    strat = [[f"`{s}`", STRAT_VI[s], t] for s, t in [
         ("nothing", "luôn `full`, không nhãn"),
         ("alert_only", "`full`; có nhãn nếu báo cáo đọc cột của sự cố đang mở"),
         ("cb_single", "có sự cố mở → mọi báo cáo giữ kết quả lần trước"),
@@ -233,11 +267,15 @@ def sec_setup(d: Data) -> str:
     metr = [[f"`{m}`", t] for m, t in [
         ("err_mean / err_max", "trung bình / lớn nhất của deviation(hiển thị, đáp án) trên các báo cáo "
                                "bị ảnh hưởng thật ít nhất một lần trong cửa sổ"),
+        ("err_mean_scalar / err_max_scalar", "như trên, chỉ báo cáo `kind = scalar` (grouped/topk bị phạt 1.0 "
+                                             "khi lệch nhóm)"),
         ("staleness_mean", "trung bình B − lô dữ liệu đang hiển thị"),
         ("unnecessary_holds", "số cặp (báo cáo, lô) bị giữ (clean, pin, giữ của CB) mà không bị ảnh "
                               "hưởng thật"),
-        ("wrong_releases", "số cặp không giữ, bị ảnh hưởng thật, và không ở chế độ warn"),
-        ("wrong_unlabeled", "số cặp hiển thị lệch đáp án quá tau mà không có nhãn"),
+        ("wrong_releases", "số cặp không giữ, không warn, mà số đang hiện sai ở chính lô dữ liệu của nó"),
+        ("wrong_unlabeled", "số cặp không nhãn mà số hiện lệch đáp án ở lô dữ liệu đang hiện quá tau "
+                            "(lỗi do drift)"),
+        ("stale_unlabeled", "số cặp không nhãn chỉ lệch đáp án của lô hiện tại (lỗi do độ cũ khi làm mới thưa)"),
         ("hold_precision / recall / f1", "của quyết định giữ so với nhãn bị ảnh hưởng thật"),
         ("range_coverage", "tỉ lệ cặp pass/clean mà đáp án nằm trong [min, max] (scalar, grouped)"),
         ("pin_fallback_rate", "tỉ lệ cặp bị giữ mà chế độ là pin"),
@@ -256,10 +294,11 @@ def sec_main(d: Data) -> str:
         rows = [[STRAT_VI[s]] + [d.cell(cid, m, s) for m in MAIN_METRICS] for s in STRATS]
         parts.append(f"### 2.{i} {name} · cấu hình `{cid}` · {d.seeds_done(cid)} seed\n\n"
                      + _table(["Chiến lược"] + MAIN_METRICS, rows))
-    keys = ["err_mean", "staleness_mean", "unnecessary_holds", "wrong_releases", "wrong_unlabeled"]
+    keys = ["err_mean", "err_mean_scalar", "staleness_mean", "unnecessary_holds", "wrong_releases",
+            "wrong_unlabeled", "stale_unlabeled"]
     for i, (cid, name) in enumerate(DRIFTS, len(DRIFTS) + 1):
         rows = [[STRAT_VI[s]] + [d.cell(cid, m + "_all", s) for m in keys] for s in STRATS]
-        parts.append(f"### 2.{i} {name} · toàn bộ lô 1–100\n\n"
+        parts.append(f"### 2.{i} {name} · toàn bộ lô 1–{d.cfg(cid).n_batches}\n\n"
                      + _table(["Chiến lược"] + [k + "_all" for k in keys], rows))
     return "\n\n".join(parts)
 
@@ -268,71 +307,28 @@ MODES = ["full", "pass", "clean", "pin", "hold", "warn"]
 MODE_STRATS = ["cb_branch", "pin_only", "gate_drop", "gate_revert"]
 
 
-def _window(runs: Path, cid: str, seed: int, start: int, n: int, dur: int) -> tuple[int, int]:
-    p = Path(runs) / cid / f"seed={seed}" / "incidents.parquet"
-    if not p.exists():
-        return start, n
-    inc = pd.read_parquet(p)
-    opened = inc[inc.end_batch.isna()].batch
-    last = int(opened.max()) if len(opened) else start + dur - 1
-    return start, min(n, max(last, start) + 5)
-
-
 def _affected_pairs(d: Data, cid: str) -> pd.DataFrame | None:
     """Vết tham số mặc định, chỉ các cặp trong cửa sổ của các báo cáo bị ảnh hưởng thật ít nhất một lần
     (bị ảnh hưởng thật ở tau = 0 ⇔ chiến lược `nothing` hiển thị lệch đáp án)."""
+    from cg.bench.replay import eval_window
+
     tr = d.traces(cid)
     if tr is None:
         return None
-    cfg = d.run_cfg()
-    from cg.config import load_config
-
-    p = next(iter(sorted((d.runs / cid).glob("seed=*/config.yaml"))), None)
-    if p is not None:
-        cfg = load_config(p)
+    cfg = d.cfg(cid)
     parts = []
     for seed, g in tr.groupby("seed"):
-        w0, w1 = _window(d.runs, cid, int(seed), cfg.drift.start_batch, cfg.n_batches,
-                         cfg.drift.duration)
+        inc = pd.read_parquet(d.runs / cid / f"seed={int(seed)}" / "incidents.parquet")
+        w0, w1 = eval_window(cfg, inc)
         g = g[(g.batch >= w0) & (g.batch <= w1)]
         nothing = g[g.strategy == "nothing"]
         aff = set(nothing[nothing.err > 1e-9].report_id)
-        parts.append(g[g.report_id.isin(aff)].assign(w0=w0))
+        parts.append(g[g.report_id.isin(aff)])
     return pd.concat(parts, ignore_index=True) if parts else None
 
 
-def _mean_ci(vals: list[float]) -> tuple[float, float]:
-    from cg.bench.metrics import t975
-
-    v = [x for x in vals if x == x]
-    if not v:
-        return math.nan, math.nan
-    m = sum(v) / len(v)
-    if len(v) < 2:
-        return m, math.nan
-    sd = (sum((x - m) ** 2 for x in v) / (len(v) - 1)) ** 0.5
-    return m, t975(len(v) - 1) * sd / math.sqrt(len(v))
-
-
-def split_hold(d: Data, cid: str, strat: str) -> tuple[tuple, tuple]:
-    """err_mean trước mốc hạn giữ (lô start … start+47) và từ mốc trở đi, trung bình ± KTC qua seed."""
-    from cg.gate.decide import N_MAX_HOLD
-
-    a = _affected_pairs(d, cid)
-    if a is None:
-        return (math.nan, math.nan), (math.nan, math.nan)
-    a = a[a.strategy == strat]
-    before, after = [], []
-    for _, g in a.groupby("seed"):
-        cut = g.w0.iloc[0] + N_MAX_HOLD
-        b, f = g[g.batch < cut].err, g[g.batch >= cut].err
-        before.append(float(b.mean()) if len(b) else math.nan)
-        after.append(float(f.mean()) if len(f) else math.nan)
-    return _mean_ci(before), _mean_ci(after)
-
-
 def sec_modes(d: Data) -> str:
-    parts = ["## 2b. Sai số theo chế độ hiển thị và theo mốc hạn giữ (vết từng lô, tham số mặc định)",
+    parts = ["## 2b. Sai số theo chế độ hiển thị (vết từng lô, tham số mặc định)",
              "Chỉ tính các cặp (báo cáo, lô) trong cửa sổ đánh giá của các báo cáo bị ảnh hưởng thật ít nhất "
              "một lần (cùng tập với err_mean). Ô dạng `số cặp trung bình mỗi seed · err trung bình`."]
     for i, (cid, name) in enumerate(DRIFTS, 1):
@@ -341,27 +337,20 @@ def sec_modes(d: Data) -> str:
         for s in MODE_STRATS:
             cells = []
             for m in MODES:
-                if a is None:
+                g = None if a is None else a[(a.strategy == s) & (a["mode"] == m)]
+                if g is None or g.empty:
                     cells.append("—")
                     continue
-                g = a[(a.strategy == s) & (a["mode"] == m)]
-                if g.empty:
-                    cells.append("—")
-                    continue
-                n = len(g) / a.seed.nunique()
-                cells.append(f"{n:.1f} · {g.err.mean():.4f}")
+                cells.append(f"{len(g) / a.seed.nunique():.1f} · {g.err.mean():.4f}")
             rows.append([STRAT_VI[s]] + cells)
         parts.append(f"### 2b.{i} Theo chế độ · {name}\n\n" + _table(["Chiến lược"] + MODES, rows))
-    rows = []
-    for cid, name in DRIFTS:
-        for s in MODE_STRATS:
-            (b, bc), (f, fc) = split_hold(d, cid, s)
-            rows.append([name.split(" ")[0], STRAT_VI[s], fmt(b, bc, "err_mean"), fmt(f, fc, "err_mean")])
-    parts.append("### 2b.4 Trước và sau mốc hạn giữ N_MAX_HOLD = 48 lô (tính từ start_batch)\n\n"
-                 "Cổng chuyển báo cáo đang giữ sang `warn` (số mới, có cờ) khi giữ quá 48 lô; circuit "
-                 "breaker và pin_only không có hạn giữ.\n\n"
-                 + _table(["Drift", "Chiến lược", "err_mean trước mốc", "err_mean từ mốc"], rows))
     return "\n\n".join(parts)
+
+
+def _cmp(a, b) -> str:
+    if a != a or b != b:
+        return "chưa so được"
+    return "thấp hơn" if a < b else ("cao hơn" if a > b else "bằng")
 
 
 def sec_quick(d: Data) -> str:
@@ -372,29 +361,21 @@ def sec_quick(d: Data) -> str:
         c = {m: d.get(cid, m, "cb_branch")[0] for m in MAIN_METRICS}
         p = {m: d.get(cid, m, "pin_only")[0] for m in MAIN_METRICS}
 
-        def cmp(a, b):
-            if a != a or b != b:
-                return "chưa so được"
-            return "thấp hơn" if a < b else ("cao hơn" if a > b else "bằng")
+        def f(x, m):
+            return fmt(x, math.nan, m)
 
         lines.append(
-            f"- **{name}:** gate_revert có err_mean {fmt(g['err_mean'], math.nan, 'err_mean')}, "
-            f"{cmp(g['err_mean'], c['err_mean'])} cb_branch ({fmt(c['err_mean'], math.nan, 'err_mean')}) và "
-            f"{cmp(g['err_mean'], p['err_mean'])} pin_only ({fmt(p['err_mean'], math.nan, 'err_mean')}); "
-            f"staleness_mean {fmt(g['staleness_mean'], math.nan, 'staleness_mean')} so với "
-            f"{fmt(c['staleness_mean'], math.nan, 'staleness_mean')} của cb_branch; unnecessary_holds "
-            f"{fmt(g['unnecessary_holds'], math.nan, 'unnecessary_holds')} so với "
-            f"{fmt(c['unnecessary_holds'], math.nan, 'unnecessary_holds')} của cb_branch; wrong_releases "
-            f"{fmt(g['wrong_releases'], math.nan, 'wrong_releases')}; wrong_unlabeled "
-            f"{fmt(g['wrong_unlabeled'], math.nan, 'wrong_unlabeled')}; pin_fallback_rate "
-            f"{fmt(g['pin_fallback_rate'], math.nan, 'pin_fallback_rate')}."
-        )
-        (gb, _), (ga, _) = split_hold(d, cid, "gate_revert")
-        (cb, _), (ca, _) = split_hold(d, cid, "cb_branch")
-        lines.append(
-            f"  - Trước mốc hạn giữ 48 lô: err_mean gate_revert {fmt(gb, math.nan, 'err_mean')} so với "
-            f"cb_branch {fmt(cb, math.nan, 'err_mean')} ({cmp(gb, cb)}); từ mốc trở đi: "
-            f"{fmt(ga, math.nan, 'err_mean')} so với {fmt(ca, math.nan, 'err_mean')} ({cmp(ga, ca)})."
+            f"- **{name}:** gate_revert có err_mean {f(g['err_mean'], 'err_mean')}, "
+            f"{_cmp(g['err_mean'], c['err_mean'])} cb_branch ({f(c['err_mean'], 'err_mean')}) và "
+            f"{_cmp(g['err_mean'], p['err_mean'])} pin_only ({f(p['err_mean'], 'err_mean')}); err_mean_scalar "
+            f"{f(g['err_mean_scalar'], 'err_mean_scalar')} so với {f(c['err_mean_scalar'], 'err_mean_scalar')} "
+            f"của cb_branch ({_cmp(g['err_mean_scalar'], c['err_mean_scalar'])}); staleness_mean "
+            f"{f(g['staleness_mean'], 'staleness_mean')} so với {f(c['staleness_mean'], 'staleness_mean')} của "
+            f"cb_branch; unnecessary_holds {f(g['unnecessary_holds'], 'unnecessary_holds')} so với "
+            f"{f(c['unnecessary_holds'], 'unnecessary_holds')} của cb_branch; wrong_releases "
+            f"{f(g['wrong_releases'], 'wrong_releases')}; wrong_unlabeled "
+            f"{f(g['wrong_unlabeled'], 'wrong_unlabeled')}; hold_recall {f(g['hold_recall'], 'hold_recall')}; "
+            f"pin_fallback_rate {f(g['pin_fallback_rate'], 'pin_fallback_rate')}."
         )
     return "\n".join(lines)
 
@@ -423,52 +404,86 @@ def _sweep(d: Data, title: str, ids: list[tuple[str, str]], strats: list[str],
 
 
 def sec_ch2(d: Data) -> str:
-    parts = ["## 5. CH2: sai số và độ cũ khi lỗi kéo dài"]
+    parts = ["## 5. CH2: sai số và độ cũ theo thời gian lỗi tồn tại"]
     st = ["cb_branch", "pin_only", "gate_drop", "gate_revert"]
-    m = ["err_mean", "err_max", "staleness_mean", "unnecessary_holds", "pin_fallback_rate"]
-    for i, base in enumerate(("new_value", "unit"), 1):
+    m = ["err_mean", "err_mean_scalar", "err_max", "staleness_mean", "unnecessary_holds",
+         "pin_fallback_rate"]
+    k = 1
+    for base in ("new_value", "unit"):
         ids = [("duration = 1", f"{base}__duration_1"), ("duration = 5 (gốc)", f"base_{base}"),
                ("duration = 20", f"{base}__duration_20")]
-        parts.append(_sweep(d, f"### 5.{i} Theo drift.duration · {base}", ids, st, m))
-    rows = []
+        parts.append(_sweep(d, f"### 5.{k} Theo drift.duration · {base}", ids, st, m))
+        k += 1
     for base in ("new_value", "unit"):
-        for label, cid in (("0.0", f"{base}__update_frac_0"), ("0.3 (gốc)", f"base_{base}"),
-                           ("0.7", f"{base}__update_frac_0.7")):
+        ids = [("fix_after = 2", f"{base}__fix_after_2"), ("fix_after = 5 (gốc)", f"base_{base}"),
+               ("fix_after = 20", f"{base}__fix_after_20"),
+               ("fix_after = null (không sửa)", f"{base}__fix_after_null")]
+        parts.append(_sweep(d, f"### 5.{k} Theo drift.fix_after (đội nguồn sửa sau bao nhiêu lô) · {base}",
+                            ids, st, m))
+        k += 1
+    rows = []
+    for base, levels in (("new_value", (("0.3 (gốc)", "base_new_value"),
+                                        ("0.7", "new_value__update_frac_0.7"))),
+                         ("unit", (("0.0", "unit__update_frac_0"), ("0.3 (gốc)", "base_unit"),
+                                   ("0.7", "unit__update_frac_0.7")))):
+        for label, cid in levels:
             a = d.get(cid, "err_mean", "gate_drop")
             b = d.get(cid, "err_mean", "gate_revert")
             diff = a[0] - b[0] if a[0] == a[0] and b[0] == b[0] else math.nan
             rows.append([base, label, str(d.seeds_done(cid)), fmt(*a, "err_mean"), fmt(*b, "err_mean"),
                          fmt(diff, math.nan, "err_mean")])
-    parts.append("### 5.3 Loại dòng (drop) so với hoàn tác (revert) theo update_frac (CH2c)\n\n"
+    parts.append(f"### 5.{k} Loại dòng (drop) so với hoàn tác (revert) theo update_frac (CH2c)\n\n"
                  + _table(["Drift", "update_frac", "Seed", "err_mean gate_drop",
                            "err_mean gate_revert", "Hiệu drop − revert"], rows))
-    m2 = ["err_mean", "unnecessary_holds", "wrong_releases", "pin_fallback_rate"]
-    parts.append(_sweep(d, "### 5.4 Theo drift.rate · new_value", [
+    k += 1
+    m2 = ["err_mean", "err_mean_scalar", "unnecessary_holds", "wrong_releases", "pin_fallback_rate"]
+    parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · new_value", [
         ("rate = 0.05", "new_value__rate_0.05"), ("rate = 0.1 (gốc)", "base_new_value"),
         ("rate = 0.5", "new_value__rate_0.5"), ("rate = 1.0", "new_value__rate_1")],
         ["cb_branch", "gate_revert"], m2))
-    parts.append(_sweep(d, "### 5.5 Theo drift.rate · unit", [
+    k += 1
+    parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · unit", [
         ("rate = 0.1", "unit__rate_0.1"), ("rate = 0.5", "unit__rate_0.5"),
         ("rate = 1.0 (gốc)", "base_unit")], ["cb_branch", "gate_revert"], m2))
-    parts.append(_sweep(d, "### 5.6 Theo hệ số đổi đơn vị · unit", [
-        ("factor = 1.1", "unit__factor_1.1"), ("factor = 10", "unit__factor_10"),
-        ("factor = 1000 (gốc)", "base_unit")], ["cb_branch", "pin_only", "gate_revert"],
-        ["err_mean", "staleness_mean", "unnecessary_holds", "pin_fallback_rate"]))
+    k += 1
+    parts.append(_sweep(d, f"### 5.{k} Theo hệ số đổi đơn vị · unit", [
+        ("factor = 1.1", "unit__factor_1.1"), ("factor = 2", "unit__factor_2"),
+        ("factor = 10", "unit__factor_10"), ("factor = 1000 (gốc)", "base_unit")],
+        ["cb_branch", "pin_only", "gate_revert"],
+        ["err_mean", "err_mean_scalar", "staleness_mean", "unnecessary_holds", "wrong_releases",
+         "pin_fallback_rate"]))
+    k += 1
     rows = []
     for cid, name in DRIFTS[:2]:
-        for r in (1, 12, 48):
+        for r in (1, 3, 6):
             for s in ("nothing", "cb_branch", "gate_revert"):
                 rows.append([name.split(" ")[0], str(r), STRAT_VI[s]]
                             + [d.cell(cid, mm, s, refresh_every=r)
-                               for mm in ("err_mean", "staleness_mean", "wrong_unlabeled")])
-    parts.append("### 5.7 Theo refresh_every (replay)\n\n" + _table(
-        ["Drift", "refresh_every", "Chiến lược", "err_mean", "staleness_mean", "wrong_unlabeled"], rows))
+                               for mm in ("err_mean", "staleness_mean", "wrong_unlabeled",
+                                          "stale_unlabeled")])
+    parts.append(f"### 5.{k} Theo refresh_every (replay)\n\n" + _table(
+        ["Drift", "refresh_every", "Chiến lược", "err_mean", "staleness_mean", "wrong_unlabeled",
+         "stale_unlabeled"], rows))
+    k += 1
+    rows = []
+    for cid, name in DRIFTS + [("new_value__fix_after_null", "new_value, không sửa (fix_after = null)"),
+                               ("unit__fix_after_null", "unit, không sửa (fix_after = null)")]:
+        for mh, label in ((-1, "None"), (3, "3"), (8, "8")):
+            for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"):
+                rows.append([name.split(" (")[0], label, STRAT_VI[s]]
+                            + [d.cell(cid, mm, s, max_hold=mh)
+                               for mm in ("err_mean", "err_mean_scalar", "staleness_mean",
+                                          "wrong_releases", "wrong_unlabeled", "hold_recall")])
+    parts.append(f"### 5.{k} Theo hạn giữ max_hold (replay, áp như nhau cho mọi chiến lược có giữ)\n\n"
+                 + _table(["Drift", "max_hold", "Chiến lược", "err_mean", "err_mean_scalar",
+                           "staleness_mean", "wrong_releases", "wrong_unlabeled", "hold_recall"], rows))
     return "\n\n".join(parts)
 
 
 def sec_ch3(d: Data) -> str:
     parts = ["## 6. CH3: bộ phát hiện không hoàn hảo"]
-    m = ["err_mean", "wrong_releases", "wrong_unlabeled", "unnecessary_holds", "pin_fallback_rate"]
+    m = ["err_mean", "err_mean_scalar", "wrong_releases", "wrong_unlabeled", "unnecessary_holds",
+         "pin_fallback_rate"]
     k = 1
     for base in ("new_value", "unit"):
         for axis in ("precision", "recall"):
@@ -526,14 +541,18 @@ def sec_cost(d: Data) -> str:
                      + ["ms/lô tổng", "giây/lần chạy", "storage_ratio (byte)", "storage_ratio (dòng)"],
                      rows)
             + f"\n\nThời gian đo khi nhiều lần chạy song song trên cùng máy ({d.parallel()}); "
-              "không phải số đo khi chạy một mình.")
+              "không phải số đo khi chạy một mình. Ba cấu hình trên không dùng cache luồng; các cấu hình chỉ "
+              "khác bộ phát hiện nạp log và kết quả truth/full từ cache nên có phase gen, apply, run_full "
+              "thấp hơn (§10.4).")
 
 
 def sec_all(d: Data, ids: list[str]) -> str:
-    cols = [("err_mean", "gate_revert"), ("err_mean", "cb_branch"), ("staleness_mean", "gate_revert"),
+    cols = [("err_mean", "gate_revert"), ("err_mean", "cb_branch"), ("err_mean_scalar", "gate_revert"),
+            ("err_mean_scalar", "cb_branch"), ("staleness_mean", "gate_revert"),
             ("staleness_mean", "cb_branch"), ("unnecessary_holds", "gate_revert"),
             ("unnecessary_holds", "cb_branch"), ("wrong_releases", "gate_revert"),
-            ("wrong_unlabeled", "gate_revert"), ("pin_fallback_rate", "gate_revert")]
+            ("wrong_unlabeled", "gate_revert"), ("hold_recall", "gate_revert"),
+            ("pin_fallback_rate", "gate_revert")]
     rows = []
     for cid in ids:
         rows.append([f"`{cid}`", str(d.seeds_done(cid))]
@@ -550,52 +569,69 @@ def _oracle_perfect(cfg) -> bool:
     return det.kind == "oracle" and det.event_precision == 1.0 and det.event_recall == 1.0
 
 
-def sec_invariants(d: Data) -> str:
-    cfgs = [c for c in variants() if _oracle_perfect(c)]
+INV_REFRESH = (1, 3)
+
+
+def invariant_checks(runs: Path, cfg_ids: list[str] | None = None) -> dict:
+    """Bất biến §11.5 trên dữ liệu đã chạy, ở refresh_every 1 và 3 (v2). Trả {mã: [đạt, vi phạm, ví dụ]}."""
+    d = Data(runs)
+    cfgs = [d.cfg(c) for c in cfg_ids] if cfg_ids else [c for c in variants()]
+    cfgs = [c for c in cfgs if _oracle_perfect(c)]
     checks = {k: [0, 0, []] for k in ("wu", "wr", "pass", "uh", "lc")}
     for c in cfgs:
         ps = d.per_seed(c.id)
         if ps is None:
             continue
-        m = ps[(ps.tau == 0) & (ps.refresh_every == 1) & (ps.batch_fp == 0) & (ps.batch_fn == 0)
-               & (ps.hyp_set == "default")]
-        for seed, g in m.groupby("seed"):
-            v = {(r.strategy, r.metric): r.value for r in g.itertuples()}
-            ok = all(v.get((s, "wrong_unlabeled_all"), 1) == 0
-                     for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"))
-            _tally(checks["wu"], ok, f"{c.id}/seed={seed}")
-            _tally(checks["wr"], v.get(("gate_revert", "wrong_releases_all"), 1) == 0,
-                   f"{c.id}/seed={seed}")
-            _tally(checks["uh"], v.get(("gate_revert", "unnecessary_holds_all"), 1)
-                   <= v.get(("cb_branch", "unnecessary_holds_all"), 0), f"{c.id}/seed={seed}")
+        if "max_hold" not in ps.columns:
+            ps["max_hold"] = -1
+        base = ps[(ps.tau == 0) & (ps.batch_fp == 0) & (ps.batch_fn == 0) & (ps.hyp_set == "default")
+                  & (ps.max_hold == -1)]
+        for r in INV_REFRESH:
+            m = base[base.refresh_every == r]
+            for seed, g in m.groupby("seed"):
+                v = {(x.strategy, x.metric): x.value for x in g.itertuples()}
+                tag = f"{c.id}/seed={seed}/refresh={r}"
+                ok = all(v.get((s, "wrong_unlabeled_all"), 1) == 0
+                         for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert"))
+                _tally(checks["wu"], ok, tag)
+                _tally(checks["wr"], v.get(("gate_revert", "wrong_releases_all"), 1) == 0, tag)
+                _tally(checks["uh"], v.get(("gate_revert", "unnecessary_holds_all"), 1)
+                       <= v.get(("cb_branch", "unnecessary_holds_all"), 0), tag)
         for sd in sorted((d.runs / c.id).glob("seed=*")):
             p = sd / "trace.parquet"
             if not p.exists():
                 continue
             tr = pd.read_parquet(p)
-            ok = bool((tr[tr["mode"] == "pass"].err <= 1e-9).all())
-            _tally(checks["pass"], ok, f"{c.id}/{sd.name}")
+            _tally(checks["pass"], bool((tr[tr["mode"] == "pass"].err <= 1e-9).all()), f"{c.id}/{sd.name}")
             if c.drift.type == "new_value":
                 t = tr[tr.strategy.isin(["cb_branch", "gate_revert"])
                        & tr.report_id.isin(["line_count", "orders_total"])]
                 _tally(checks["lc"], set(t["mode"]) <= {"full"}, f"{c.id}/{sd.name}")
-    names = {
-        "wu": "wrong_unlabeled = 0 với cb_single, cb_branch, pin_only, gate_drop, gate_revert",
-        "wr": "wrong_releases = 0 với gate_revert",
-        "pass": "mọi cặp ở chế độ pass có deviation(hiển thị, đáp án) ≤ 1e-9",
-        "uh": "unnecessary_holds(gate_revert) ≤ unnecessary_holds(cb_branch)",
-        "lc": "line_count, orders_total không bao giờ bị giữ (cb_branch, gate_revert; drift new_value)",
-    }
+    return checks
+
+
+INV_NAMES = {
+    "wu": "wrong_unlabeled = 0 với cb_single, cb_branch, pin_only, gate_drop, gate_revert (refresh 1 và 3)",
+    "wr": "wrong_releases = 0 với gate_revert (refresh 1 và 3)",
+    "pass": "mọi cặp ở chế độ pass có deviation(hiển thị, đáp án) ≤ 1e-9 (refresh 1)",
+    "uh": "unnecessary_holds(gate_revert) ≤ unnecessary_holds(cb_branch) (refresh 1 và 3)",
+    "lc": "line_count, orders_total không bao giờ bị giữ (cb_branch, gate_revert; drift new_value)",
+}
+
+
+def sec_invariants(d: Data) -> str:
+    checks = invariant_checks(d.runs)
     rows = []
-    for k, title in names.items():
+    for k, title in INV_NAMES.items():
         ok, bad, ex = checks[k]
         n = ok + bad
         status = "—" if n == 0 else ("ĐẠT" if bad == 0 else "KHÔNG ĐẠT")
         rows.append([title, str(n), str(bad), status, ", ".join(ex[:5]) or "—"])
     return ("## 9. Kiểm tra bất biến §11.5 trên dữ liệu benchmark\n\n"
-            "Áp cho mọi cấu hình có oracle hoàn hảo, tham số replay mặc định (tau = 0, refresh_every = 1, "
-            "batch_fp = batch_fn = 0, hyp_set = default), tính trên lô 1–100.\n\n"
-            + _table(["Bất biến", "Số lần chạy được kiểm", "Số lần vi phạm", "Kết quả",
+            "Áp cho mọi cấu hình có oracle hoàn hảo, tham số replay mặc định (tau = 0, batch_fp = batch_fn = 0, "
+            "hyp_set = default, max_hold = None), refresh_every 1 và 3, tính trên mọi lô 1–n_batches. Một "
+            "dòng kiểm = một (cấu hình, seed, refresh_every).\n\n"
+            + _table(["Bất biến", "Số lần kiểm", "Số lần vi phạm", "Kết quả",
                       "Ví dụ vi phạm (tối đa 5)"], rows))
 
 
@@ -610,6 +646,7 @@ def _tally(slot, ok: bool, name: str) -> None:
 def sec_figures(runs: Path, out: Path) -> str:
     figs = [("CH1: unnecessary_holds theo tau", "ch1_unnecessary_holds_theo_tau"),
             ("CH2a: err_mean theo duration", "ch2a_err_mean_theo_duration"),
+            ("CH2a': err_mean theo fix_after", "ch2a_err_mean_theo_fix_after"),
             ("CH2b: sai số từng lô, new_value, seed 0", "ch2b_sai_so_theo_lo_base_new_value"),
             ("CH2b: sai số từng lô, unit, seed 0", "ch2b_sai_so_theo_lo_base_unit"),
             ("CH2c: drop − revert theo update_frac", "ch2c_drop_tru_revert_theo_update_frac"),
@@ -630,18 +667,15 @@ def sec_limits() -> str:
         "Khung nhìn sạch (`clean`) làm số **thiếu** chứ không làm số **đúng**: dòng chưa từng có giá trị "
         "sạch bị loại, dòng bị đổi nghĩa quay về giá trị sạch trước đó. err_mean của gate_revert ở chế độ "
         "clean vì thế khác 0.",
-        "Dòng bẩn nằm lại trong trạng thái sau cửa sổ drift (§5.4), nên với new_value và unit sự cố "
-        "thường mở tới hết 100 lô; khi đó cổng chuyển sang `warn` sau N_MAX_HOLD = 48 lô và hiện số "
-        "chưa kiểm chứng, còn circuit breaker giữ mãi. Điều này ảnh hưởng mạnh tới err_mean trên cửa sổ dài.",
-        "Ngưỡng hạ `certainty` của oracle là p hoặc r < 0.9 (§7.2). Ở đúng mức r = 0.9, sự cố vẫn "
-        "`exact`/`high` nên cổng chọn `clean`, nhưng khoảng 10% dòng lỗi không được đánh dấu vẫn nằm trong "
-        "khung nhìn sạch: báo cáo nhóm theo cột lỗi có cả nhóm lạ, sai số có thể lên tới 1 mà vẫn mang nhãn "
-        "đã làm sạch. Vì vậy ở mục 6, err_mean của cổng tại r = 0.9 có thể cao hơn tại r = 0.7 "
-        "(khi đó cổng hạ xuống `pin`). Chế độ `clean` chỉ đúng khi bộ phát hiện đánh dấu đủ dòng lỗi.",
-        "Với batch_fn > 0, một lô bị bỏ sót đưa báo cáo về `full` (không nhãn), nên chuỗi lô giữ liên tục "
-        "bị cắt và mốc N_MAX_HOLD tính lại từ đầu; cổng vì thế ít sang `warn` hơn và err_mean có thể thấp "
-        "hơn khi không bỏ sót. Circuit breaker thì ngược lại: ở lô bỏ sót nó làm mới ra số sai rồi giữ "
-        "luôn số đó. So sánh ở mục 6.5 chịu ảnh hưởng của cả hai cơ chế này.",
+        "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần "
+        "hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.",
+        "Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không "
+        "thấy (ví dụ đổi đơn vị với hệ số nhỏ) không làm phần dư > 0; khi đó cổng dựa vào mức chắc chắn của "
+        "sự cố (`low` → `pin`).",
+        "Với batch_fn > 0, một lô bị bỏ sót đưa báo cáo về `full` (không nhãn), nên chuỗi giữ liên tục bị cắt và "
+        "bộ đếm hạn giữ tính lại từ đầu; circuit breaker ở lô bỏ sót làm mới ra số sai rồi giữ luôn số đó.",
+        "`wrong_releases` và `wrong_unlabeled` xét tại lô dữ liệu đang hiện (v2): số cũ nhưng đúng ở lô của nó "
+        "khi làm mới thưa không bị tính là thả nhầm; lỗi do độ cũ nằm ở `stale_unlabeled`.",
         "Circuit breaker được dựng lại từ log theo đúng cơ chế (giữ kết quả lần làm mới trước), không chạy "
         "sản phẩm thương mại nào.",
         "Phép thử thay giả thuyết chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) "
@@ -655,13 +689,14 @@ def sec_limits() -> str:
 def write_report(runs: Path, out: Path) -> Path:
     d = Data(runs)
     ids = [c.id for c in variants()]
-    head = ("# Báo cáo benchmark ContractGate: cách ly theo từng báo cáo ở tầng đọc\n\n"
+    head = ("# Báo cáo benchmark ContractGate (v2): cách ly theo từng báo cáo ở tầng đọc\n\n"
             "> Sinh tự động bằng `python -m cg report` từ `runs/`. **Mẫu cố định:** mọi mục, bảng, hàng, cột "
             "luôn có mặt theo cùng thứ tự qua mọi lần đo; ô chưa có dữ liệu ghi `—`. Số dạng "
             "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: "
-            "`SPEC.md`; quyết định: `DECISIONS.md`.")
-    body = [head, sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d), sec_quick(d), sec_ch1(d), sec_ch2(d),
-            sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d), sec_figures(runs, out),
-            sec_limits()]
+            "`SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: "
+            "`BAO_CAO_BENCHMARK_v1.md`.")
+    body = [head, sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d), sec_quick(d), sec_ch1(d),
+            sec_ch2(d), sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d),
+            sec_figures(runs, out), sec_limits()]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")
     return Path(out)

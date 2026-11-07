@@ -1,6 +1,6 @@
-id: new_value__update_frac_0
+id: new_value__fix_after_2
 sf: 0.1
-n_batches: 100
+n_batches: 27
 seeds:
 - 0
 - 1
@@ -24,16 +24,17 @@ seeds:
 - 19
 stream:
   rf_frac: 0.001
-  update_frac: 0.0
+  update_frac: 0.3
 drift:
   type: new_value
   column: l_returnflag
-  start_batch: 20
+  start_batch: 10
   duration: 5
   rate: 0.1
   params:
     new_value: X
     true_value: R
+  fix_after: 2
 detector:
   kind: oracle
   event_precision: 1.0

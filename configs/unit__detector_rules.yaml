@@ -1,6 +1,6 @@
 id: unit__detector_rules
 sf: 0.1
-n_batches: 100
+n_batches: 30
 seeds:
 - 0
 - 1
@@ -28,11 +28,12 @@ stream:
 drift:
   type: unit
   column: l_extendedprice
-  start_batch: 20
+  start_batch: 10
   duration: 5
   rate: 1.0
   params:
     factor: 1000
+  fix_after: 5
 detector:
   kind: rules
   event_precision: 1.0

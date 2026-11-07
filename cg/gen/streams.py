@@ -120,6 +120,33 @@ class StreamGenerator:
             state[stream] = {"lineitem": li, "orders": od}
         return state
 
+    def _fix(self, col: str, state: dict, emit) -> None:
+        """Đội nguồn sửa dữ liệu ở lô F (§5.6): mỗi dòng lineitem đang lệch luồng sạch ở cột drift nhận một
+        sự kiện 'u' đưa cột đó về giá trị sạch. Chạy sau mọi thao tác thường của lô và không dùng Generator
+        nào, nên thao tác thường giống hệt nhau dù có sửa hay không."""
+        touched = state["clean"]["lineitem"].keys() | self._deleted
+        rows = self.con.execute(
+            f"SELECT d.l_orderkey, d.l_linenumber FROM {S.cur_table('dirty', 'lineitem')} d "
+            f"JOIN {S.cur_table('clean', 'lineitem')} c USING (l_orderkey, l_linenumber) "
+            f"WHERE d.{col} IS DISTINCT FROM c.{col}"
+        ).fetchall()
+        stale = sorted({(int(o), int(n)) for o, n in rows} - touched)
+        if stale:
+            keys = pa.table(
+                {
+                    "o": pa.array([k[0] for k in stale], pa.int64()),
+                    "l": pa.array([k[1] for k in stale], pa.int64()),
+                }
+            )
+            on = "t.l_orderkey = k.o AND t.l_linenumber = k.l"
+            for s_ in S.STREAMS:
+                state[s_]["lineitem"].update(self._rows(s_, "lineitem", on, keys))
+        for key in sorted(state["clean"]["lineitem"]):
+            clean = state["clean"]["lineitem"][key]
+            dirty = state["dirty"]["lineitem"].get(key)
+            if dirty is not None and not _same(clean[col], dirty[col]):
+                emit("lineitem", "u", clean, {**dirty, col: clean[col]})
+
     # ---- một lô ------------------------------------------------------------------------------
     def batch(self, b: int) -> BatchEvents:
         cfg, spec = self.cfg, self.cfg.drift
@@ -127,6 +154,7 @@ class StreamGenerator:
             self.con, b, self.rng_ops, self.ctx, cfg.stream.rf_frac, cfg.stream.update_frac
         )
         state = self._load_state(ops)
+        self._deleted: set[tuple] = set()  # khóa lineitem bị xóa trong lô (cho bước sửa §5.6)
         out = {s: {"lineitem": [], "orders": []} for s in S.STREAMS}
         truth: list[dict] = []
 
@@ -140,6 +168,8 @@ class StreamGenerator:
                     if not _same(clean[c], dirty[c]):
                         truth.append({"table_name": table, "_lsn": self.lsn, "column_name": c})
             key = tuple(clean[k] for k in S.KEYS[table])
+            if op == "d" and table == "lineitem":
+                self._deleted.add(key)
             for s, row in (("clean", clean), ("dirty", dirty)):
                 if op == "d":
                     state[s][table].pop(key, None)
@@ -187,6 +217,9 @@ class StreamGenerator:
                     {**state["clean"]["orders"][op.key], **op.values},
                     {**state["dirty"]["orders"][op.key], **op.values},
                 )
+
+        if b == cfg.fix_batch:
+            self._fix(spec.column, state, emit)
 
         events = {
             s: {t: to_arrow(out[s][t], S.log_cols(t)) for t in S.LOGGED_TABLES} for s in S.STREAMS

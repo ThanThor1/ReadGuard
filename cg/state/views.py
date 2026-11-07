@@ -86,8 +86,13 @@ def create_static_views(con) -> None:
     _create(con, "v_drop", drop_select(), dirty_o)
 
 
+def hyp_variant(column: str, name: str) -> str:
+    """Tên biến thể giả thuyết theo cột (v2, C8): `hyp:<cột>:<tên>` → schema `v_hyp_<cột>_<tên>`."""
+    return f"hyp:{column}:{name}"
+
+
 def create_hyp_view(con, name: str, column: str, kind: str, sql_expr: str | None) -> str:
-    schema = hyp_schema(name)
+    schema = schema_of(hyp_variant(column, name))
     _create(
         con,
         schema,

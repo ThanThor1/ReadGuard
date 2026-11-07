@@ -7,9 +7,50 @@ gốc thay cho khung nhìn. Các bảng tĩnh (`part`, `partsupp`, …) nằm l�
 
 from __future__ import annotations
 
+import os
+import shutil
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from cg import schema as S
+
+LOT0_TABLES = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
+_AUTO = object()
+
+
+def default_cache_dir() -> Path | None:
+    """Thư mục cache (§10.4): biến môi trường CG_CACHE_DIR, mặc định `cache/`; giá trị rỗng hoặc `off` = tắt."""
+    v = os.environ.get("CG_CACHE_DIR", "cache")
+    return None if v.strip().lower() in ("", "off", "0", "none") else Path(v)
+
+
+def load_lot0(con, sf: float, cache_dir=_AUTO) -> None:
+    """Nạp 8 bảng TPC-H vào `main`: từ `cache/lot0_sf<sf>/<bảng>.parquet` nếu có, không thì `dbgen` rồi ghi cache.
+
+    Ghi cache vào thư mục tạm rồi đổi tên một lần, nên nhiều tiến trình chạy song song không đọc phải cache dở.
+    """
+    root = default_cache_dir() if cache_dir is _AUTO else cache_dir
+    d = None if root is None else Path(root) / f"lot0_sf{float(sf):g}"
+    if d is not None and all((d / f"{t}.parquet").exists() for t in LOT0_TABLES):
+        for t in LOT0_TABLES:
+            con.execute(
+                f"CREATE TABLE main.{t} AS SELECT * FROM read_parquet('{d / f'{t}.parquet'}')"
+            )
+        return
+    con.execute("INSTALL tpch")
+    con.execute("LOAD tpch")
+    con.execute(f"CALL dbgen(sf={float(sf)})")
+    if d is None:
+        return
+    d.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=d.name + ".", dir=d.parent))
+    try:
+        for t in LOT0_TABLES:
+            con.execute(f"COPY main.{t} TO '{tmp / f'{t}.parquet'}' (FORMAT parquet)")
+        os.rename(tmp, d)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)  # tiến trình khác đã ghi xong cache này
 
 
 @dataclass
@@ -19,10 +60,8 @@ class InitialInfo:
     max_lsn: int
 
 
-def load_initial(con, sf: float) -> InitialInfo:
-    con.execute("INSTALL tpch")
-    con.execute("LOAD tpch")
-    con.execute(f"CALL dbgen(sf={float(sf)})")
+def load_initial(con, sf: float, cache_dir=_AUTO) -> InitialInfo:
+    load_lot0(con, sf, cache_dir)
 
     n_orders = con.execute("SELECT COUNT(*) FROM main.orders").fetchone()[0]
     order_by = {t: ", ".join(S.KEYS[t]) for t in S.LOGGED_TABLES}

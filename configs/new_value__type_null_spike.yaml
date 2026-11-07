@@ -1,6 +1,6 @@
 id: new_value__type_null_spike
 sf: 0.1
-n_batches: 100
+n_batches: 30
 seeds:
 - 0
 - 1
@@ -28,10 +28,11 @@ stream:
 drift:
   type: null_spike
   column: l_discount
-  start_batch: 20
+  start_batch: 10
   duration: 5
   rate: 0.1
   params: {}
+  fix_after: 5
 detector:
   kind: oracle
   event_precision: 1.0

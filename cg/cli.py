@@ -11,6 +11,8 @@ def _gen(a) -> int:
     from cg.gen.streams import generate_logs
 
     cfg = load_config(a.config)
+    if a.sf is not None:
+        cfg.sf = a.sf
     out = Path(a.out or f"runs/{cfg.id}/seed={a.seed}/logs")
     generate_logs(cfg, a.seed, out, a.n_batches)
     print(f"Đã ghi log vào {out}")
@@ -35,6 +37,13 @@ def _run_all(a) -> int:
     from cg.bench.run import run_all
 
     run_all(Path(a.configs), Path(a.runs), a.jobs, a.sf, a.n_batches, a.seeds)
+    return 0
+
+
+def _seeds_needed(a) -> int:
+    from cg.bench.metrics import print_seeds_needed
+
+    print_seeds_needed(Path(a.runs))
     return 0
 
 
@@ -111,6 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--out")
     g.add_argument("--n-batches", type=int)
+    g.add_argument("--sf", type=float, help="ghi đè sf của cấu hình")
     g.set_defaults(fn=_gen)
 
     r = sub.add_parser("run", help="Chạy 1 cấu hình × 1 seed, ghi log parquet (§10)")
@@ -127,8 +137,14 @@ def build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--jobs", type=int, default=4)
     ra.add_argument("--sf", type=float, help="ghi đè sf (chỉ để thử nhanh)")
     ra.add_argument("--n-batches", type=int, help="ghi đè n_batches (chỉ để thử nhanh)")
-    ra.add_argument("--seeds", type=int, help="chỉ chạy N seed đầu (chỉ để thử nhanh)")
+    ra.add_argument(
+        "--seeds", type=int, help="chỉ chạy N seed đầu; lần chạy đã có đủ file được bỏ qua"
+    )
     ra.set_defaults(fn=_run_all)
+
+    sn = sub.add_parser("seeds-needed", help="KTC 95%% hiện tại và số seed n* cần (§12, C12d)")
+    sn.add_argument("--runs", default="runs")
+    sn.set_defaults(fn=_seeds_needed)
 
     gc = sub.add_parser("gen-configs", help="Sinh configs/*.yaml (§12)")
     gc.add_argument("--out", default="configs")
