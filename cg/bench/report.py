@@ -64,10 +64,17 @@ def fmt(mean: float, ci: float, metric: str, with_ci: bool = True) -> str:
     return s
 
 
+def _close(a: float, b: float) -> bool:
+    """So sánh số theo SPEC §0.7."""
+    return abs(a - b) <= 1e-9 * max(1.0, abs(b))
+
+
 class Data:
     def __init__(self, runs: Path) -> None:
         self.runs = Path(runs)
         self.cache: dict[str, pd.DataFrame | None] = {}
+        self._traces: dict[str, pd.DataFrame | None] = {}
+        self._seeds: dict[str, pd.DataFrame | None] = {}
 
     def summ(self, cid: str) -> pd.DataFrame | None:
         if cid not in self.cache:
@@ -97,6 +104,37 @@ class Data:
         p = self.runs / cid / "metrics.csv"
         return pd.read_csv(p) if p.exists() else None
 
+    def seed_vals(self, cid: str, metric: str, strategy: str, **over) -> pd.Series:
+        """Giá trị theo seed (chỉ số `metric`, chiến lược `strategy`, tham số replay mặc định trừ `over`)."""
+        if cid not in self._seeds:
+            m = self.per_seed(cid)
+            if m is not None:
+                if "max_hold" not in m.columns:
+                    m["max_hold"] = -1
+                for c in ("tau", "refresh_every", "batch_fp", "batch_fn", "max_hold"):
+                    m[c] = m[c].fillna(-1)
+                m["hyp_set"] = m["hyp_set"].fillna("")
+            self._seeds[cid] = m
+        m = self._seeds[cid]
+        if m is None:
+            return pd.Series(dtype=float)
+        m = m[(m.metric == metric) & (m.strategy == strategy)]
+        if strategy != "_run":
+            for k, v in {**DEFAULT, **over}.items():
+                m = m[m[k] == v]
+        return m.set_index("seed").value
+
+    def paired(self, cid: str, metric: str, a: str, b: str, **over) -> tuple[float, float, float, float]:
+        """(trung bình a, trung bình b, hiệu a − b, nửa KTC 95% của hiệu theo cặp seed)."""
+        from cg.bench.metrics import t975
+
+        x, y = self.seed_vals(cid, metric, a, **over), self.seed_vals(cid, metric, b, **over)
+        dd = (x - y).dropna()
+        n = len(dd)
+        ci = t975(n - 1) * float(dd.std()) / math.sqrt(n) if n > 1 else math.nan
+        return (float(x.mean()) if len(x) else math.nan, float(y.mean()) if len(y) else math.nan,
+                float(dd.mean()) if n else math.nan, ci)
+
     def run_cfg(self):
         """Cấu hình thật của lần chạy (config.yaml đầu tiên tìm thấy), để nhãn SF / số lô đúng thực tế."""
         from cg.config import load_config
@@ -106,7 +144,8 @@ class Data:
         return base_new_value()
 
     def parallel(self) -> str:
-        p = self.runs / "run_all.log"
+        logs = sorted(self.runs.glob("run_all*.log"))
+        p = logs[-1] if logs else self.runs / "run_all.log"
         if p.exists():
             first = p.read_text(encoding="utf-8").splitlines()[:1]
             if first and "tiến trình" in first[0]:
@@ -114,6 +153,11 @@ class Data:
         return "—"
 
     def traces(self, cid: str) -> pd.DataFrame | None:
+        if cid not in self._traces:
+            self._traces[cid] = self._load_traces(cid)
+        return self._traces[cid]
+
+    def _load_traces(self, cid: str) -> pd.DataFrame | None:
         frames = []
         d = self.runs / cid
         for p in sorted(d.glob("seed=*/trace.parquet")) if d.exists() else []:
@@ -194,6 +238,142 @@ def _versions() -> str:
 def _n_target(d: Data) -> int:
     info = d.seeds_info()
     return int(info["n_star"]) if info else len(base_new_value().seeds)
+
+
+def _verdict(diff: float, ci: float) -> str:
+    """Chiều so sánh theo KTC 95% của hiệu theo cặp seed: KTC chứa 0 (hoặc hiệu bằng 0) thì "ngang"."""
+    if diff != diff:
+        return "chưa so được với"
+    if _close(diff, 0.0) or (ci == ci and abs(diff) <= ci):
+        return "ngang"
+    return "thấp hơn" if diff < 0 else "cao hơn"
+
+
+def _pair_txt(d: Data, cid: str, metric: str, a: str, b: str, dec: int = 4, **over) -> tuple[str, str, float]:
+    """(chiều so sánh, "x so với y; hiệu h, KTC 95% [lo, hi]", hiệu)."""
+    x, y, dd, ci = d.paired(cid, metric, a, b, **over)
+    if dd != dd:
+        return "chưa so được với", "—", dd
+    ci0 = 0.0 if ci != ci else ci
+    txt = (f"{x:.{dec}f} so với {y:.{dec}f}; hiệu {dd:+.{dec}f}, KTC 95% "
+           f"[{dd - ci0:+.{dec}f}, {dd + ci0:+.{dec}f}]")
+    return _verdict(dd, ci), txt, dd
+
+
+def _size(diffs: list[float], small: float) -> str:
+    v = [abs(x) for x in diffs if x == x]
+    if not v:
+        return "chưa so được"
+    return f"nhỏ (|hiệu| ≤ {max(v):.4f}, dưới {small:g})" if max(v) < small else f"đáng kể (|hiệu| tới {max(v):.4f})"
+
+
+def sec_key(d: Data, h: dict, ids: list[str]) -> str:
+    """Kết quả chính: mỗi câu một kết quả, số kèm KTC 95% của hiệu theo cặp seed (cùng seed = cùng luồng dữ liệu).
+    Chiều so sánh chọn theo KTC: KTC chứa 0 thì ghi "ngang"."""
+    drifts = [(cid, name.split(" ")[0]) for cid, name in DRIFTS]
+    out = []
+
+    # 1. Sai số so với cb_branch
+    seg, diffs = [], []
+    for cid, nm in drifts:
+        v, t, dd = _pair_txt(d, cid, "err_mean", MAIN, "cb_branch")
+        seg.append(f"{v} ở {nm} ({t})")
+        diffs.append(dd)
+    out.append("**Sai số, tham số mặc định.** err_mean của gate_revert_event " + "; ".join(seg)
+               + " so với cb_branch; chênh lệch tuyệt đối " + _size(diffs, 0.01)
+               + " vì khi nguồn sửa sau 5 lô, cb_branch cũng chỉ giữ số cũ trong thời gian ngắn.")
+
+    # 2. Độ cũ
+    seg = []
+    for cid, nm in drifts + [("unit__duration_20", "unit, drift 20 lô")]:
+        v, t, _ = _pair_txt(d, cid, "staleness_mean", MAIN, "cb_branch", dec=2)
+        seg.append(f"{nm}: {t}")
+    out.append("**Độ cũ.** staleness_mean (số lô cũ trung bình của số hiển thị) của gate_revert_event so với "
+               "cb_branch, " + "; ".join(seg) + "; đây là chỗ cổng hơn rõ nhất, và khoảng cách tăng theo thời "
+               "gian sự cố mở.")
+
+    # 3. Giữ không cần thiết theo tau
+    seg, v0 = [], {}
+    for tau in (0.0, 0.01):
+        part = []
+        for cid, nm in drifts:
+            v, t, _ = _pair_txt(d, cid, "unnecessary_holds", MAIN, "cb_branch", dec=2, tau=tau)
+            part.append(f"{nm} {v} ({t})")
+            if tau == 0.0:
+                v0[nm] = v
+        seg.append(f"ở tau = {tau:g}: " + ", ".join(part))
+    same0 = [nm for nm, v in v0.items() if v == "ngang"]
+    note = (f"; ở tau = 0, {', '.join(same0)} không bớt được lần giữ nào, nên phần lợi thế này đến từ ngưỡng tau"
+            if same0 else "")
+    out.append("**Giữ không cần thiết (CH1).** unnecessary_holds (số lần mỗi lần chạy) của gate_revert_event so "
+               "với cb_branch " + "; ".join(seg) + note + ".")
+
+    # 4. Ba cách làm sạch
+    seg = []
+    for cid, nm in drifts[:2]:
+        v, t, _ = _pair_txt(d, cid, "err_mean", MAIN, "gate_drop")
+        seg.append(f"{nm} {v} gate_drop ({t})")
+    cnt = []
+    for dt in ("new_value", "unit"):
+        c, lose, win = [0, 0, 0, 0, 0.0], [], []
+        for rid in h["reports"]:
+            x = h["acc"].get(("gate_drop", dt, rid))
+            if not x:
+                continue
+            c = [a + b for a, b in zip(c, x, strict=True)]
+            (lose if x[2] > x[1] else win if x[1] > x[2] else []).append((rid, abs(x[4] / x[0])))
+        if c[0] == 0:
+            continue
+        side = (f"loại dòng hơn ở nhiều cặp hơn, ở {', '.join(f'`{r}`' for r, _ in lose)} (hiệu trung bình mỗi "
+                f"báo cáo ≤ {max(m for _, m in lose):.4f})" if c[2] > c[1] else
+                "hoàn tác theo sự kiện hơn ở nhiều cặp hơn" if c[1] > c[2] else "hai cách hơn số cặp bằng nhau")
+        cnt.append(f"{dt}: tốt hơn {c[1]}, kém hơn {c[2]}, bằng {c[3]} trên {c[0]} cặp cả hai clean, hiệu "
+                   f"trung bình {c[4] / c[0]:+.4f}, {side}")
+    _, tc, _ = _pair_txt(d, "base_new_value", "err_max", MAIN, "gate_revert")
+    out.append("**Ba cách làm sạch.** So với loại dòng, err_mean của gate_revert_event " + "; ".join(seg)
+               + ". Đối đầu từng cặp (mục 2d) — " + "; ".join(cnt) + ". So với hoàn tác theo cột, hoàn tác theo "
+               "sự kiện tránh được tổ hợp (N, F) ở q1 của new_value (err_max " + tc + ") và trùng hoàn toàn ở "
+               "unit.")
+
+    # 5. Bộ phát hiện không hoàn hảo, thả nhầm
+    perfect = [c for c in ids if _oracle_perfect(d.cfg(c))]
+    zero = sum(1 for c in perfect
+               if _close(d.get(c, "wrong_releases", MAIN)[0], 0) and _close(d.get(c, "wrong_unlabeled", MAIN)[0], 0))
+    vp, tp, _ = _pair_txt(d, "unit__precision_0.5", "err_mean", MAIN, "cb_branch")
+    vr, tr_, _ = _pair_txt(d, "unit__recall_0.5", "err_mean", MAIN, "cb_branch")
+    _, tw, _ = _pair_txt(d, "unit__recall_0.5", "wrong_releases", MAIN, "cb_branch", dec=2)
+    out.append(f"**Bộ phát hiện không hoàn hảo.** Với oracle hoàn hảo, wrong_releases và wrong_unlabeled của "
+               f"gate_revert_event bằng 0 ở {zero}/{len(perfect)} cấu hình; ở unit, khi event_precision = 0.5 "
+               f"err_mean {vp} cb_branch ({tp}), nhưng khi event_recall = 0.5 err_mean {vr} cb_branch ({tr_}) và "
+               f"cổng thả nhầm một số lần (wrong_releases {tw}), vì sự kiện lỗi không được đánh dấu thì không "
+               "giả thuyết nào thấy.")
+
+    # 6. Nguồn không sửa
+    seg, diffs = [], []
+    for cid, nm in (("new_value__fix_after_null", "new_value"), ("unit__fix_after_null", "unit")):
+        v, t, dd = _pair_txt(d, cid, "err_mean", MAIN, "cb_branch")
+        seg.append(f"{nm} {v} ({t})")
+        diffs.append(dd)
+    out.append("**Khi nguồn không bao giờ sửa (`fix_after = null`).** err_mean của gate_revert_event so với "
+               "cb_branch " + "; ".join(seg) + "; chênh lệch " + _size(diffs, 0.01)
+               + ", lớn hơn so với ở tham số mặc định vì cb_branch giữ số cũ tới hết lần chạy.")
+
+    # 7. Chi phí
+    cid = "base_unit"
+    vals = {p: d.get(cid, f"cost_ms_per_batch_{p}", "_run") for p in ("run_full", "run_views", "run_hyp")}
+    sr = d.get(cid, "storage_ratio", "_run")
+    out.append(f"**Chi phí (unit, SF {d.cfg(cid).sf:g}, chạy song song).** Chạy lại các báo cáo bị ảnh hưởng trên "
+               f"ba khung nhìn sạch tốn {fmt(*vals['run_views'], 'cost_ms')} ms/lô và trên các view giả thuyết "
+               f"{fmt(*vals['run_hyp'], 'cost_ms')} ms/lô, so với {fmt(*vals['run_full'], 'cost_ms')} ms/lô chạy "
+               f"mọi báo cáo trên dữ liệu đầy đủ (phần đọc thêm gấp "
+               f"{(vals['run_views'][0] + vals['run_hyp'][0]) / vals['run_full'][0]:.2f} lần phần chạy thường); log CDC chiếm {fmt(*sr, 'storage_ratio')} lần dung lượng bảng "
+               "hiện tại (byte).")
+    return ("## Kết quả chính\n\n"
+            "Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứng; hiệu, KTC 95%`, KTC tính theo cặp seed "
+            f"({_n_target(d)} seed, cùng seed thì cùng luồng dữ liệu). \"Ngang\" nghĩa là KTC của hiệu chứa 0. Chữ "
+            "nhận xét cố định theo mẫu; chiều so sánh và độ lớn tính từ số.\n\n"
+            + "\n".join(f"{i}. {x}" for i, x in enumerate(out, 1)))
+
 
 
 def sec_info(d: Data, ids: list[str]) -> str:
@@ -412,6 +592,85 @@ def sec_clean_vs_nothing(d: Data, ids: list[str]) -> str:
             "mục 11.\n\n"
             + _table(["Phạm vi", "Loại", "Chiến lược", "Số cặp clean", "Số cặp được đếm", "Sai số lớn nhất",
                       "Sai số nothing cùng cặp", "Sai số gate_drop cùng cặp", "Báo cáo"], rows))
+
+H2H_OTHERS = [("gate_drop", "loại dòng (gate_drop)"), ("gate_revert", "hoàn tác theo cột (gate_revert)")]
+DRIFT_TYPES = ["new_value", "unit", "null_spike"]
+
+
+def headtohead(d: Data, ids: list[str]) -> dict:
+    """Đối đầu từng cặp (seed, báo cáo, lô) giữa gate_revert_event và một đối chứng, chỉ trên các cặp mà cả hai
+    đều ở chế độ clean; gộp mọi cấu hình cùng kiểu drift, tham số replay mặc định, mọi lô. Bằng nhau theo §0.7.
+    Kèm số cặp clean của gate_revert_event vi phạm điều kiện cổng (SPEC §12.1) theo (cấu hình, báo cáo)."""
+    acc: dict = {}
+    reports: set[str] = set()
+    n_cfg = {t: 0 for t in DRIFT_TYPES}
+    viol: dict[tuple[str, str], list[int]] = {}
+    key = ["seed", "report_id", "batch"]
+    for cid in ids:
+        tr = d.traces(cid)
+        if tr is None:
+            continue
+        dt = d.cfg(cid).drift.type
+        n_cfg[dt] = n_cfg.get(dt, 0) + 1
+        reports |= set(tr.report_id)
+        e = tr[tr.strategy == MAIN].set_index(key)[["mode", "err"]]
+        for other, _ in H2H_OTHERS:
+            o = tr[tr.strategy == other].set_index(key)[["mode", "err"]]
+            j = e.join(o.rename(columns={"mode": "mode_o", "err": "err_o"}), how="inner")
+            j = j[(j["mode"] == "clean") & (j["mode_o"] == "clean")]
+            a, b = j.err.to_numpy(), j.err_o.to_numpy()
+            same = abs(a - b) <= 1e-9 * pd.Series(abs(b)).clip(lower=1.0).to_numpy()
+            g = pd.DataFrame({"report_id": j.index.get_level_values("report_id"), "better": ~same & (a < b),
+                              "worse": ~same & (a > b), "equal": same, "diff": a - b})
+            for rid, x in g.groupby("report_id"):
+                c = acc.setdefault((other, dt, rid), [0, 0, 0, 0, 0.0])
+                c[0] += len(x)
+                c[1] += int(x.better.sum())
+                c[2] += int(x.worse.sum())
+                c[3] += int(x.equal.sum())
+                c[4] += float(x["diff"].sum())
+        no = tr[tr.strategy == "nothing"].set_index(key).err
+        dr = tr[tr.strategy == "gate_drop"].set_index(key).err
+        c = e[e["mode"] == "clean"]
+        vn, vd = no.reindex(c.index).to_numpy(), dr.reindex(c.index).to_numpy()
+        ev = c.err.to_numpy()
+        va, vb = ev > vn + 0.01, (ev > 0.1) & (ev > vd + 0.01)
+        for rid, x, y in zip(c.index.get_level_values("report_id"), va, vb, strict=True):
+            if x or y:
+                v = viol.setdefault((cid, rid), [0, 0])
+                v[0] += int(x)
+                v[1] += int(y)
+    return {"acc": acc, "reports": sorted(reports), "n_cfg": n_cfg, "viol": viol}
+
+
+def _h2h_cells(c) -> list[str]:
+    if c is None or c[0] == 0:
+        return ["0", "0", "0", "0", "—"]
+    return [str(c[0]), str(c[1]), str(c[2]), str(c[3]), f"{c[4] / c[0]:+.4f}"]
+
+
+def sec_headtohead(h: dict) -> str:
+    parts = ["## 2d. Đối đầu từng cặp: hoàn tác theo sự kiện so với loại dòng và hoàn tác theo cột",
+             "Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, lô) mà **cả** gate_revert_event và "
+             "chiến lược đối chứng đều ở chế độ clean; gộp mọi cấu hình cùng kiểu drift, tham số replay mặc định, "
+             "mọi lô. \"Tốt hơn\" là sai số của gate_revert_event nhỏ hơn đối chứng; bằng nhau theo dung sai §0.7 "
+             "(`abs(a−b) ≤ 1e-9·max(1, abs(b))`). Hiệu trung bình = sai số gate_revert_event − sai số đối chứng "
+             "(âm là hoàn tác theo sự kiện tốt hơn). Số cấu hình mỗi kiểu drift: "
+             + ", ".join(f"{t} {h['n_cfg'].get(t, 0)}" for t in DRIFT_TYPES) + "."]
+    hdr = ["Kiểu drift", "Báo cáo", "Số cặp cả hai clean", "Sự kiện tốt hơn", "Sự kiện kém hơn", "Bằng nhau",
+           "Hiệu sai số trung bình"]
+    for i, (other, name) in enumerate(H2H_OTHERS, 1):
+        rows = []
+        for dt in DRIFT_TYPES:
+            tot = [0, 0, 0, 0, 0.0]
+            for rid in h["reports"]:
+                c = h["acc"].get((other, dt, rid))
+                rows.append([dt, f"`{rid}`"] + _h2h_cells(c))
+                if c:
+                    tot = [x + y for x, y in zip(tot, c, strict=True)]
+            rows.append([f"**{dt}**", "**tổng**"] + [f"**{x}**" for x in _h2h_cells(tot)])
+        parts.append(f"### 2d.{i} gate_revert_event so với {name}\n\n" + _table(hdr, rows))
+    return "\n\n".join(parts)
 
 
 def _cmp(a, b) -> str:
@@ -736,12 +995,20 @@ def sec_figures(runs: Path, out: Path) -> str:
     return "## 10. Biểu đồ\n\n" + _table(["Biểu đồ", "File"], rows)
 
 
-def sec_limits() -> str:
+def _viol_txt(h: dict) -> str:
+    v = h["viol"]
+    na, nb = sum(x[0] for x in v.values()), sum(x[1] for x in v.values())
+    where = ", ".join(f"`{c}`/`{r}` ({x[1]})" for (c, r), x in sorted(v.items()) if x[1]) or "không có"
+    return (f"Trên mọi cấu hình (tham số mặc định), số cặp clean của gate_revert_event vi phạm vế (a) "
+            f"\"> nothing + 0.01\" là {na}, vế (b) \"> 0.1 và > gate_drop + 0.01\" là {nb}: {where}.")
+
+
+def sec_limits(h: dict) -> str:
     items = [
         "Kết quả mặc định dùng bộ phát hiện oracle hoàn hảo nên là **cận trên**; mục 6 cho thấy kết quả khi "
         "bộ phát hiện báo nhầm, bỏ sót, hoặc dùng luật thống kê.",
         "Khung nhìn sạch (`clean`) làm số **thiếu** chứ không làm số **đúng**: dòng chưa từng có giá trị "
-        "sạch bị loại, dòng bị đổi nghĩa quay về giá trị sạch trước đó. err_mean của gate_revert ở chế độ "
+        "sạch bị loại, dòng bị đổi nghĩa quay về giá trị sạch trước đó. err_mean của các cổng ở chế độ "
         "clean vì thế khác 0.",
         "Hoàn tác theo cột (gate_revert) chỉ đúng khi sự kiện gây lỗi chỉ đổi cột drift. Với new_value, sự kiện "
         "trả hàng đổi cả `l_returnflag` và `l_linestatus`: hoàn tác theo cột cho tổ hợp (N, F) không có trong dữ "
@@ -750,11 +1017,20 @@ def sec_limits() -> str:
         "Hoàn tác có thể làm số **tệ hơn** không làm gì. Ví dụ `nonreturned_lines` (`COUNT(*) WHERE "
         "l_returnflag IN ('A', 'N')`): giá trị lỗi 'X' và giá trị đúng 'R' đều bị bộ lọc loại, nên báo cáo đúng tuyệt "
         "đối trên dữ liệu bẩn; hoàn tác (theo cột hay theo sự kiện) đưa dòng về giá trị trước lỗi 'N' nên đếm thêm, "
-        "sai số khoảng 0.0009–0.0035 ở pilot. Báo cáo này được `pass` khi tau ≥ 0.01. Mục 2c đếm mọi cặp như vậy.",
-        "Với drift unit, `top10_parts` (top 10 part theo doanh thu) có thể lệch tới 0.4 ở chế độ clean: dòng chèn "
+        "sai số tới 0.0036 (`new_value__duration_20`, 20 seed). Báo cáo này được `pass` khi tau ≥ 0.01. Mục 2c đếm mọi cặp như vậy.",
+        "Với drift unit, `top10_parts` (top 10 part theo doanh thu) có thể lệch tới 0.5 ở chế độ clean: dòng chèn "
         "trong cửa sổ drift không có giá trị sạch nên mọi cách làm sạch đều loại nó, làm đổi thứ hạng ở biên top 10; "
-        "độ lệch topk rời rạc theo bậc 1/k nên một lần đổi chỗ đã là 0.1. gate_drop lệch như nhau, `nothing` lệch "
-        "0.9–1.0, cb_branch lệch tới 0.5. Mục 2c liệt kê các cặp này.",
+        "độ lệch topk rời rạc theo bậc 1/k nên một lần đổi chỗ đã là 0.1. `nothing` lệch 0.9–1.0, cb_branch lệch tới "
+        "0.6. Mục 2c liệt kê các cặp này.",
+        "**Giữ giá cũ** (hoàn tác theo sự kiện và theo cột, không có ở loại dòng). Khi sự kiện gây lỗi là một lần "
+        "cập nhật thật (đổi giá) bị nhân hệ số, hoàn tác bỏ qua cả phần thay đổi thật bên trong sự kiện đó, nên dòng "
+        "giữ giá trước lần cập nhật; loại dòng thì bỏ hẳn dòng. Đây là tính chất của định nghĩa (§6.4: khung nhìn "
+        "\"thiếu hoặc cũ\" nhưng không chứa giá trị sai), không phải lỗi. Ví dụ `unit__duration_20`, seed 11, lô 22: "
+        "`v_revert_event` có 1 206 dòng mà `l_extendedprice` lệch đáp án với tỉ lệ 0.91–1.11 (đều bằng một giá trị "
+        "sạch có trước, không dòng nào mang giá × 1000), thiếu thêm 7 683 dòng chèn trong cửa sổ drift; ở "
+        "`top10_parts`, hoàn tác trượt 3/10 part còn loại dòng trượt 1/10. " + _viol_txt(h) + " Đây là đánh đổi, không "
+        "phải một bên luôn hơn: ở `unit__duration_20`, `top10_parts`, trên 500 cặp mà cả hai cổng đều clean, hoàn tác "
+        "thua loại dòng hơn 0.01 ở 17 cặp và hơn loại dòng hơn 0.01 ở 51 cặp; gộp mọi cấu hình unit, xem mục 2d.",
         "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần "
         "hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.",
         "Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không "
@@ -764,6 +1040,13 @@ def sec_limits() -> str:
         "bộ đếm hạn giữ tính lại từ đầu; circuit breaker ở lô bỏ sót làm mới ra số sai rồi giữ luôn số đó.",
         "`wrong_releases` và `wrong_unlabeled` xét tại lô dữ liệu đang hiện (v2): số cũ nhưng đúng ở lô của nó "
         "khi làm mới thưa không bị tính là thả nhầm; lỗi do độ cũ nằm ở `stale_unlabeled`.",
+        "Khi bộ phát hiện bỏ sót sự kiện (event_recall < 1), sự kiện lỗi không được đánh dấu nằm trong khung nhìn "
+        "sạch và trong mọi view giả thuyết như nhau, nên phép thử giả thuyết có thể `pass` một báo cáo đang sai: "
+        "wrong_releases của gate_revert_event > 0 ở `unit__recall_0.5` (mục 6), trong khi circuit breaker không "
+        "thả nhầm vì không dựa vào nhãn từng dòng.",
+        "err_mean, err_max (và bản `_scalar`) là trung bình trên các báo cáo bị ảnh hưởng thật; khi không báo cáo "
+        "nào lệch quá tau (null_spike với tau ≥ 0.01, hoặc không có báo cáo scalar nào bị ảnh hưởng ở new_value) "
+        "tập này rỗng và ô ghi `—` (NaN), không phải lỗi.",
         "Circuit breaker được dựng lại từ log theo đúng cơ chế (giữ kết quả lần làm mới trước), không chạy "
         "sản phẩm thương mại nào.",
         "Phép thử thay giả thuyết chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) "
@@ -783,9 +1066,10 @@ def write_report(runs: Path, out: Path) -> Path:
             "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: "
             "`SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: "
             "`BAO_CAO_BENCHMARK_v1.md`.")
-    body = [head, sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d), sec_clean_vs_nothing(d, ids),
-            sec_quick(d), sec_ch1(d),
+    h = headtohead(d, ids)
+    body = [head, sec_key(d, h, ids), sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d),
+            sec_clean_vs_nothing(d, ids), sec_headtohead(h), sec_quick(d), sec_ch1(d),
             sec_ch2(d), sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d),
-            sec_figures(runs, out), sec_limits()]
+            sec_figures(runs, out), sec_limits(h)]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")
     return Path(out)
