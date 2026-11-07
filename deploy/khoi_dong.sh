@@ -1,0 +1,24 @@
+#!/bin/bash
+# Dựng hạ tầng M7 rồi đợi mọi container `healthy` (SPEC §14). Chạy từ bất kỳ đâu: deploy/khoi_dong.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+[ -f .env ] || cp .env.example .env
+set -a; . ./.env; set +a
+docker compose up -d --build
+echo "Đợi các container healthy..."
+for i in $(seq 1 120); do
+  st=$(docker compose ps --format '{{.Service}} {{.Health}}')
+  if ! echo "$st" | grep -qv ' healthy$'; then
+    echo "$st"
+    echo "Tất cả healthy sau $((i * 5)) giây."
+    break
+  fi
+  if [ "$i" = 120 ]; then echo "$st"; echo "LỖI: quá 10 phút chưa healthy" >&2; exit 1; fi
+  sleep 5
+done
+cat <<MSG
+Trino:        http://localhost:${TRINO_PORT}        (python -m cg load-trino / serve-trino)
+Iceberg REST: http://localhost:${ICEBERG_REST_PORT}
+MinIO:        http://localhost:${MINIO_CONSOLE_PORT}  (${MINIO_USER} / mật khẩu trong .env)
+Superset:     http://localhost:${SUPERSET_PORT}/superset/dashboard/contractgate/  (admin / mật khẩu trong .env)
+MSG

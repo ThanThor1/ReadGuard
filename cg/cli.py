@@ -93,18 +93,28 @@ def _demo(a) -> int:
     return 0
 
 
+def _check_trino(a) -> int:
+    from cg.engines.trino import check_variants
+
+    out = check_variants(Path(a.run), [int(x) for x in a.batches.split(",")])
+    print(f"Lệch {len(out['mismatch'])}: {out['mismatch'][:10]}")
+    return 0 if not out["mismatch"] else 1
+
+
 def _load_trino(a) -> int:
     from cg.engines.trino import load_trino
 
-    load_trino(Path(a.run))
+    load_trino(Path(a.run), a.until, a.next, a.reset)
     return 0
 
 
 def _serve_trino(a) -> int:
     from cg.engines.trino import serve_trino
 
-    serve_trino(Path(a.run), a.until_batch)
-    return 0
+    s = serve_trino(Path(a.run), a.until, a.next, a.reset, not a.no_compare)
+    print(f"Đã xử lý tới lô {max(s['batches'], default=-1)}; so khớp {s['n_checked']} kết quả, lệch "
+          f"{len(s['mismatch'])}; quyết định lệch {len(s['decision_mismatch'])}")
+    return 0 if not s["mismatch"] and not s["decision_mismatch"] else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -180,14 +190,27 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--sf", type=float, default=0.01)
     d.set_defaults(fn=_demo)
 
-    lt = sub.add_parser("load-trino", help="Ghi log của một lần chạy vào Iceberg (M7)")
-    lt.add_argument("--run", required=True)
+    lt = sub.add_parser("load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot (M7)")
+    lt.add_argument("--run", required=True, help="thư mục lần chạy, ví dụ runs/base_new_value/seed=0")
+    g1 = lt.add_mutually_exclusive_group()
+    g1.add_argument("--until", type=int, help="nạp tới lô B (mặc định: lô cuối)")
+    g1.add_argument("--next", action="store_true", help="nạp thêm đúng một lô")
+    lt.add_argument("--reset", action="store_true", help="sinh lại và nạp lại từ đầu")
     lt.set_defaults(fn=_load_trino)
 
-    st = sub.add_parser("serve-trino", help="Tạo view v_* trên Trino và ghi report_results (M7)")
+    st = sub.add_parser("serve-trino", help="Vòng chạy của ContractGate trên Trino: view, báo cáo, quyết định (M7)")
     st.add_argument("--run", required=True)
-    st.add_argument("--until-batch", type=int, required=True)
+    g2 = st.add_mutually_exclusive_group()
+    g2.add_argument("--until", type=int, help="xử lý tới lô B (mặc định: lô đã nạp cuối)")
+    g2.add_argument("--next", action="store_true", help="xử lý đúng một lô mới")
+    st.add_argument("--reset", action="store_true", help="bỏ trạng thái và bảng đầu ra, chạy lại từ lô 0")
+    st.add_argument("--no-compare", action="store_true", help="không so với results.parquet / trace.parquet")
     st.set_defaults(fn=_serve_trino)
+
+    ck = sub.add_parser("check-trino", help="T2: mọi biến thể × 16 báo cáo trên Trino so với SQL tham chiếu DuckDB (M7)")
+    ck.add_argument("--run", required=True)
+    ck.add_argument("--batches", default="5,12,15,20,30")
+    ck.set_defaults(fn=_check_trino)
     return p
 
 

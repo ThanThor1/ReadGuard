@@ -27,6 +27,9 @@ include = ["cg*"]
 [tool.pytest.ini_options]
 # Chỉ test của hệ thống mới; các folder cũ (contractgate/, demo/, bench/, cdc/) có pytest riêng.
 testpaths = ["tests"]
+# Test integration (M7) cần hạ tầng deploy/ đang chạy: mặc định bỏ qua; chạy bằng `pytest -m integration`.
+markers = ["integration: cần Trino + Iceberg của deploy/ (M7)"]
+addopts = "-m 'not integration'"
 
 [tool.ruff]
 line-length = 100

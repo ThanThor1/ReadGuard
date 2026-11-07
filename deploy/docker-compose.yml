@@ -1,0 +1,103 @@
+# Hạ tầng M7 (SPEC §14): MinIO + Iceberg REST catalog + Trino + Superset. Không có Postgres nguồn, không Debezium.
+# Image, phiên bản và cấu hình chép từ demo/ (đã chạy thật, NOTES.md). Project riêng `cg-m7`, cổng riêng (.env),
+# nên chạy song song được với stack cũ `contractgate-demo`.
+# Dựng: cd deploy && cp .env.example .env && ./khoi_dong.sh
+name: cg-m7
+
+x-s3-env: &s3-env
+  AWS_ACCESS_KEY_ID: ${MINIO_USER:-minioadmin}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:-minioadmin}
+  AWS_REGION: us-east-1
+
+services:
+  minio:
+    image: minio/minio:RELEASE.2024-06-13T22-53-53Z
+    # Tạo sẵn thư mục = bucket `warehouse` (MinIO một ổ đĩa), khỏi cần container mc.
+    entrypoint: ["sh", "-c", "mkdir -p /data/warehouse && exec minio server /data --console-address :9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-minioadmin}
+    ports: ["127.0.0.1:${MINIO_PORT:-19000}:9000", "127.0.0.1:${MINIO_CONSOLE_PORT:-19001}:9001"]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 3s
+      retries: 30
+    mem_limit: 512m
+
+  # Kho lưu của REST catalog: Postgres riêng (catalog JDBC). File SQLite mặc định bị khóa khi ghi đồng thời (L12,
+  # NOTES.md). Đây không phải Postgres nguồn của hệ thống cũ.
+  catalog-db:
+    image: postgres:16.14
+    environment:
+      POSTGRES_USER: iceberg
+      POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:-iceberg}
+      POSTGRES_DB: iceberg_catalog
+    volumes: [catalogpg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "iceberg", "-d", "iceberg_catalog"]
+      interval: 3s
+      retries: 30
+    mem_limit: 256m
+
+  iceberg-rest:
+    build: ./iceberg-rest
+    image: contractgate-iceberg-rest:1.10.1-pg
+    environment:
+      <<: *s3-env
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      CATALOG_URI: jdbc:postgresql://catalog-db:5432/iceberg_catalog
+      CATALOG_JDBC_USER: iceberg
+      CATALOG_JDBC_PASSWORD: ${CATALOG_DB_PASSWORD:-iceberg}
+    ports: ["127.0.0.1:${ICEBERG_REST_PORT:-18181}:8181"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8181/v1/config"]
+      interval: 3s
+      retries: 60
+    depends_on:
+      minio: {condition: service_healthy}
+      catalog-db: {condition: service_healthy}
+    # demo/ dùng 512m; với M7 (nhiều view tạo lại mỗi lô, truy vấn song song) bị OOM-kill ở 512m.
+    mem_limit: 1g
+
+  trino:
+    image: trinodb/trino:480
+    environment:
+      MINIO_USER: ${MINIO_USER:-minioadmin}
+      MINIO_PASSWORD: ${MINIO_PASSWORD:-minioadmin}
+    ports: ["127.0.0.1:${TRINO_PORT:-18080}:8080"]
+    volumes:
+      - ./trino/catalog:/etc/trino/catalog:ro
+      # jvm.config của image, chỉ hạ heap từ 80% xuống 60% giới hạn bộ nhớ: ở 80% phần ngoài heap (code cache,
+      # direct buffer) vượt giới hạn và container bị OOM-kill khi chạy báo cáo trên log SF 0.1.
+      - ./trino/jvm.config:/etc/trino/jvm.config:ro
+    depends_on:
+      iceberg-rest: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/v1/info"]
+      interval: 5s
+      retries: 40
+    mem_limit: ${TRINO_MEM:-4g}
+
+  superset:
+    build: ./superset
+    image: cg-m7-superset:6.0.0
+    environment:
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-admin}
+    ports: ["127.0.0.1:${SUPERSET_PORT:-18088}:8088"]
+    volumes: [supersetdata:/app/superset_home]
+    depends_on:
+      trino: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8088/health"]
+      interval: 5s
+      retries: 60
+    mem_limit: 1200m
+
+volumes:
+  miniodata:
+  catalogpg:
+  supersetdata:

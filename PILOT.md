@@ -598,3 +598,69 @@ Kiểm tra đạt: ở tau = 0 mọi ô của 10 chiến lược giống hệt b
 - unit: unnecessary_holds ≈ 0 ở mọi tau; err_mean_fixed tăng nhẹ 0.0062 → 0.0063 (tau 0.05) → 0.0066 (tau 0.1),
   err_mean_scalar_fixed 0.0016 → 0.0027: đánh đổi duy nhất trong ba kiểu drift.
 - cb_branch (một điểm): err_mean_fixed 0.0019 (new_value), 0.0122 (unit), 0.0021 (null_spike).
+
+## M7: demo trên Iceberg + Trino + Superset (2026-11-07)
+
+Chạy `base_new_value` và `base_unit`, seed 0, SF 0.1, 30 lô (namespace `cg` và `cg_unit`). Nhật ký:
+`runs/m7/*.log`, `runs/<cfg>/seed=0/m7/<ns>/serve_log.jsonl`, `serve_summary.json`, `check_variants.json`.
+
+| Mã | Kết quả |
+|---|---|
+| T1 | **Đạt**: `deploy/khoi_dong.sh` trên volume rỗng đưa 5 container về `healthy` sau 60 giây. Image đã có sẵn trên máy, không phải tải. Sau hai lần sửa cấu hình (Trino, REST catalog; xem dưới), dựng lại bằng cùng script đều healthy sau 30–50 giây, nhưng chưa thử lại trên volume rỗng với cấu hình cuối. |
+| T2 | **Đạt**: 0 lệch. (a) Trong vòng chạy, mọi kết quả Trino mà `results.parquet` cũng có, ở **mọi** lô: 1 412 kết quả (new_value), 1 292 (unit). (b) `cg check-trino` ở B ∈ {5, 12, 15, 20, 30}, mọi biến thể × 16 báo cáo, so với SQL tham chiếu chạy trên DuckDB: new_value 9 biến thể (full, truth, revert, drop, revert_event, 4 giả thuyết) → 720 kết quả; unit 7 biến thể → 560 kết quả. |
+| T3 | **Đạt**: chế độ và `read_batch` của gate_revert_event trên Trino giống `trace.parquet` ở 496/496 cặp (báo cáo, lô) mỗi cấu hình. |
+| T4 | Đo ở SF 0.1 (dưới). SF 1: **không chạy, vì không đủ RAM** (dưới). |
+| T5 | **Đạt**: dashboard "ContractGate" hiện đủ ba phần, không lỗi; ảnh ở `docs/anh/` (lô 9, 12, 20, 25). |
+
+Test integration (`pytest -m integration tests/integration`, 5 lô đầu, namespace `cg_test`): 2 đạt.
+
+**T4, ms/lô trên Trino, SF 0.1** (trung bình; làm sạch và giả thuyết chỉ tính 10 lô có sự cố mở, 6 báo cáo đọc cột drift):
+
+| Phần | new_value | unit |
+|---|---|---|
+| 16 báo cáo trên `full` (31 lô) | 3 598 | 4 738 |
+| Biến thể làm sạch: revert, drop, revert_event × 6 báo cáo (18 truy vấn) | 6 508 | 13 274 |
+| Giả thuyết × 6 báo cáo (24 truy vấn new_value, 12 unit) | 5 617 | 5 790 |
+| Cập nhật `revert_event_lineitem` (áp lô + ghi đè bảng Iceberg + tag) | 721 | 714 |
+| Tạo view của lô | 393 | 236 |
+| 16 báo cáo trên `truth` (chỉ cho demo) | 873 | 816 |
+
+4 truy vấn song song (`CG_TRINO_WORKERS=4`), Trino một nút, heap 2,4 GB. Số của unit đo khi máy đang làm việc khác
+(dựng dashboard), nên chỉ để tham khảo. So với DuckDB của cùng lần chạy (`timing.parquet` của
+`base_new_value` seed 0, chạy song song 4 tiến trình; làm sạch và giả thuyết chỉ tính 10 lô có sự cố): truth + full
+254 ms/lô so với 4 471 ms trên Trino (≈ 18 lần), ba khung nhìn sạch 605 so với 6 508 (≈ 11 lần), giả thuyết 251 so
+với 5 617 (≈ 22 lần). Không lấy số của mục 7 trong báo cáo: ở đó `run_views`, `run_hyp` là trung bình trên mọi lô,
+kể cả các lô không có sự cố (bằng 0). Lý do: mỗi truy vấn tính lại trạng thái hiện tại từ toàn bộ log bằng hàm
+cửa sổ (SQL tham chiếu §6.1), còn DuckDB đọc bảng `cur` duy trì tăng dần.
+
+**SF 1 không chạy, vì không đủ RAM.** Ở SF 0.1, Trino đã dùng 3,79/4 GiB. SF 1 có log khoảng 6 triệu dòng, mỗi lô phải
+ghi đè `revert_event_lineitem` 6 triệu dòng, và bước stage dựng DuckDB của cả lần chạy SF 1. Máy này có 14,6 GB, đã
+treo một lần vì hết RAM ở SF 0.1 (dưới), nên không thử.
+
+**RAM:** stack M7 lúc nghỉ dùng khoảng 5,4 GiB: Trino 3,79, REST catalog 0,64, MinIO 0,48, Superset 0,43, catalog-db
+0,03. Lúc chạy kiểm, RAM khả dụng của máy thấp nhất 3,1–3,9 GB. Ngoài stack, máy còn VS Code, trình duyệt, stack
+`contractgate-demo` cũ và một stack khác.
+
+**Bất thường đã gặp, đã sửa, rồi đi tiếp:**
+
+- **Lần chạy đầu (lô 0–5) lệch 10/32 kết quả mỗi lô.** Cả 10 là báo cáo dùng `AVG`. Trino `avg(decimal)` trả DECIMAL
+  cùng scale (0.0500817 → 0.05), còn DuckDB trả DOUBLE. Đây là lỗi của lớp dịch SQL viết mới cho M7, không phải khác
+  biệt logic của `cg/`. Sửa: `AVG(x)` → `AVG(CAST(x AS DOUBLE))` khi dịch. Sau đó chạy lại từ lô 0, mọi số liệu ở bảng
+  trên lấy từ lần chạy sau khi sửa. Ghi lại vì tiêu chí dừng có "kết quả Trino khác DuckDB": kết quả khác do lớp dịch,
+  không còn khác sau khi sửa.
+- **Trino bị OOM-kill** ở 3 GB với heap 80% của image. Sửa: heap 60%, giới hạn 4 GB.
+- **REST catalog bị OOM-kill** ở 512 MB (mức của `demo/`) khi kiểm nhiều view song song. Sửa: 1 GB.
+- **Máy treo vì hết RAM (cả máy, phải khởi động lại).** Lệnh `cg check-trino` bản đầu dựng đáp án `revert_event` bằng
+  cài đặt tham chiếu Python (`revert_event_rows`): nó giữ cả log trong dict Python, cỡ vài GB. Lệnh này chạy cùng lúc
+  với Trino 4 GB, REST catalog 1 GB, Superset và các ứng dụng khác của máy. Không mất dữ liệu hay mã. Sửa: dựng đáp án
+  tăng dần trong DuckDB (`apply_batch`, `memory_limit` 2 GB), tắt Superset khi kiểm, chạy mỗi lần một việc nặng dưới
+  một watchdog dừng lệnh khi RAM khả dụng < 3 GB (< 2 GB khi chụp ảnh).
+- **Ảnh chụp có lúc chỉ có chữ "Waiting on trino_iceberg"**, vì Chrome headless không đợi truy vấn thật. Sửa: chụp lại
+  tới khi ảnh ≥ 100 KB; cả bốn ảnh đã xem lại bằng mắt.
+
+**Điều cần biết khi trình bày:**
+
+- Với new_value, đường "Cổng" của `rev_total` và `return_rate` trùng đường "Không làm gì". Hoàn tác sự kiện trả hàng
+  đưa dòng về 'N', và hai báo cáo này đếm 'N' như 'X'. Lợi thế của cổng ở hai biểu đồ này là độ mới so với circuit
+  breaker (giữ số lô 9 suốt lô 10–19), không phải độ chính xác.
+- Ở lô 12 không có báo cáo `pass` (6 `clean`, 10 `full`), vì τ = 0 với mọi báo cáo; không đổi τ để có `pass`.
