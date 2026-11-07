@@ -298,3 +298,47 @@ Ghi thêm: script vẫn báo `staleness_mean` của gate_revert = 0 ở mọi m�
    trị lỗi và giá trị đúng có cùng tác động lên báo cáo".
 
 **Cổng bậc 2 (lần 3): KHÔNG ĐẠT. Dừng; chưa chạy lại bậc 3, bậc 4 và Phần E.**
+
+## Bậc 2 lần 4: pilot sau quyết định về điều kiện clean (2026-11-07) — ĐẠT
+
+Quyết định (DECISIONS.md, "quyết định sau pilot lần 3"): dừng ở chế độ clean của gate_revert_event khi sai số >
+`nothing` + 0.01 hoặc > 0.1; đánh đổi giữa các chiến lược thì ghi lại, không dừng. `runs/` và `cache/streams/` xóa,
+pilot chạy lại (12 cấu hình, SF 0.1, seed 0, 153 giây cả replay, không lỗi).
+
+| Mã | Kết quả | Số đo |
+|---|---|---|
+| P1 | ĐẠT | 8/8 cấu hình oracle hoàn hảo đóng đúng F |
+| P2 | ĐẠT | staleness_mean cb_branch 3.9315 > 1.2891 > 0.6562 |
+| P3 | ĐẠT | 3.9315 > 1.2891 > 0.8077 |
+| P4 | ĐẠT | q1 `truth` không có (R, O)/(A, O) |
+| P5 | ĐẠT | hold_recall gate_revert_event = 1.0 |
+| P6 | ĐẠT | bất biến 16/16, 16/16, 8/8, 16/16, 5/5 |
+| P7 | ĐẠT | factor 2 + rules: mark_recall = 0; factor 1000 + rules: 1.0 / 1.0 |
+| P8 | ĐẠT | unit__recall_0.7: pin_fallback_rate gate_revert_event = 1.0, wrong_unlabeled = 0 |
+| P9 | ghi lại | 32.3 s/lần chạy trung bình (4 song song) |
+| P10 | ĐẠT | precision 0.7 và recall 0.7 đóng ở lô 20 = F |
+| P11 | ĐẠT | new_value gốc 396, duration 1 → 72; unit 3572; null_spike 309 |
+
+Điều bất thường phải dừng: **không có** (gate_revert_event không có cặp clean nào sai hơn `nothing` quá 0.01 hay sai
+số > 0.1).
+
+**Đánh đổi ghi lại (không dừng): cặp clean sai hơn "không làm gì"**
+
+| Cấu hình | Chiến lược | Số cặp | Sai số lớn nhất | Báo cáo |
+|---|---|---|---|---|
+| base_new_value | gate_revert, gate_revert_event | 10 mỗi chiến lược | 0.0009 | `nonreturned_lines` |
+| new_value__duration_1 | gate_revert, gate_revert_event | 6 | 0.0002 | `nonreturned_lines` |
+| new_value__duration_20 | gate_revert, gate_revert_event | 25 | 0.0035 | `nonreturned_lines` |
+| new_value__fix_after_2 | gate_revert, gate_revert_event | 7 | 0.0009 | `nonreturned_lines` |
+| new_value__fix_after_20 | gate_revert, gate_revert_event | 25 | 0.0009 | `nonreturned_lines` |
+| new_value__precision_0.7 | gate_revert, gate_revert_event | 10 | 0.0006 | `nonreturned_lines` |
+| new_value__precision_0.7 | gate_drop | 19 | 0.0027 | `nonreturned_lines`, `returned_qty` |
+
+`nonreturned_lines` không phải lỗi: báo cáo đúng tuyệt đối trên dữ liệu bẩn vì bộ lọc `IN ('A', 'N')` loại cả giá trị
+lỗi 'X' lẫn giá trị đúng 'R'; hoàn tác đưa dòng về giá trị trước lỗi 'N' nên đếm thêm; sai số 0.0009–0.0035; báo cáo
+được `pass` khi tau ≥ 0.01. Với precision 0.7, gate_drop loại cả dòng bị đánh dấu nhầm nên lệch ở `returned_qty`.
+
+**Sai số clean lớn nhất của ba cách làm sạch (seed 0):** như bảng ở lần 3 (không đổi): ví dụ base_new_value gate_drop
+0.0027, gate_revert 0.1080, gate_revert_event 0.0027 (q1, lô 17); duration 20: 0.0110 / 0.4507 / 0.0110 (q1, lô 29).
+
+**Cổng bậc 2: ĐẠT.** Cấu hình tạm `unit__factor_2__rules` xóa khỏi `runs/` sau khi ghi kết quả.
