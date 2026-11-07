@@ -174,3 +174,55 @@ base_unit:
 
 **Cổng bậc 2: ĐẠT.** Cấu hình tạm `unit__factor_2__rules` được xóa khỏi `runs/` sau khi ghi kết quả (không thuộc
 `configs/`, không vào báo cáo và `seeds-needed`).
+
+## Bậc 3: vừa, 5 seed (2026-11-07) — KHÔNG ĐẠT, đã dừng
+
+Lệnh: `python -m cg run-all --configs configs --runs runs --jobs 4 --seeds 5` (37 cấu hình × 5 seed = 185 lần chạy,
+11 lần đã có từ pilot được bỏ qua), rồi `python -m cg seeds-needed`. Thời gian: 1107 giây (18,5 phút) cả replay.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Không lần chạy nào lỗi | ĐẠT (185/185, đủ 5 seed ở mọi cấu hình) |
+| Bất biến §11.5 trên mọi cấu hình oracle hoàn hảo, refresh 1 và 3 | ĐẠT: wrong_unlabeled 230/230, wrong_releases 230/230, pass khớp đáp án 115/115, giữ oan ≤ cb_branch 230/230, line_count/orders_total không bị giữ 45/45 |
+| Không có sự cố widespread ở cấu hình new_value | ĐẠT |
+| Không có `wrong_releases > 0` của gate_revert ở oracle hoàn hảo; không có `err_mean` NaN | ĐẠT |
+| Không có chỉ số giống hệt nhau ở mọi mức của tham số lẽ ra phải ảnh hưởng tới nó | ĐẠT |
+| Không có sai số > 0.5 ở chế độ `clean` | **KHÔNG ĐẠT**: `new_value__update_frac_0.7`, cả 5 seed, 6–7 cặp mỗi seed, đều là gate_revert / `q1` (lớn nhất 0.636) |
+
+### Nguyên nhân
+
+Cùng cơ chế đã ghi ở bậc 2 lần 2, nhưng lớn hơn khi có nhiều cập nhật. Drift new_value đi qua cập nhật "trả hàng":
+dòng đang `('N', 'O')` được ghi thành `('X', 'F')` thay vì `('R', 'F')`. Khung nhìn sạch (V_revert, §6) chỉ hoàn tác cột
+nghi lỗi về giá trị sạch gần nhất của chính cột đó, tức 'N' trước lần trả hàng, còn `l_linestatus` giữ 'F' của sự kiện
+mới nhất. Dòng vì vậy rơi vào nhóm `('N', 'F')`, vốn rất nhỏ trong TPC-H. Ví dụ seed 0, lô 14, cột `count_order` của q1:
+
+| Nhóm | truth | full (bẩn) | revert | drop |
+|---|---|---|---|---|
+| (N, F) | 3 562 | 3 562 | **5 764** (+62%) | 3 562 |
+| (R, F) | 152 234 | 150 032 | 150 032 | 150 032 |
+| (X, F) | — | 2 202 | — | — |
+
+Với `update_frac = 0.7` số lần trả hàng gấp khoảng 5 lần cấu hình gốc, nên nhóm (N, F) lệch hơn 50% (cấu hình gốc:
+lớn nhất 0.108). `gate_drop` không bị (loại dòng thì (N, F) giữ đúng). Đây không phải lỗi cài đặt: V_revert làm đúng §6.
+Đây là giới hạn của ngữ nghĩa "hoàn tác về giá trị sạch trước đó" khi lỗi đi vào qua UPDATE và cột lỗi có liên hệ
+với cột khác cùng bị cập nhật (`l_returnflag` và `l_linestatus`): kết quả là một tổ hợp giá trị không bao giờ có trong
+dữ liệu sạch.
+
+### `seeds-needed` (5 seed)
+
+208 dòng (cấu hình × chỉ số × chiến lược) có chênh lệch khác 0. n* (kẹp vào [5, 20]): 107 dòng cần 5, 18 dòng cần
+7–19, 83 dòng cần 20. n* thô lớn nhất = 480 994 (`unit__recall_0.7/0.5`, err_mean: chênh lệch gate_revert − cb_branch
+chỉ 0.00016 trong khi nửa KTC là 0.0049). **n* = 20.** Lý do: nhiều cặp có chênh lệch giữa hai chiến lược rất nhỏ so
+với độ dao động giữa seed, nên tiêu chí "nửa KTC < 10% chênh lệch" không đạt được với số seed hợp lý; kẹp ở 20.
+Bảng đầy đủ: `runs/seeds_needed.json`.
+
+### Hướng xử lý (chưa làm)
+
+1. Chấp nhận đây là kết quả thật của đề tài và bỏ (hoặc giới hạn) điều kiện dừng "sai số > 0.5 ở chế độ clean":
+   ghi vào báo cáo như một giới hạn của V_revert khi lỗi đi qua UPDATE. Có thể giữ điều kiện cho gate_drop, hoặc chỉ
+   dừng khi sai số ở `clean` vượt sai số của "không làm gì" cùng cặp.
+2. Đổi ngữ nghĩa V_revert (hoàn tác cả dòng về sự kiện sạch gần nhất thay vì từng cột): đổi lõi và §6, trái với yêu
+   cầu "giữ nguyên lõi".
+3. Bỏ mức `update_frac = 0.7` của new_value.
+
+**Cổng bậc 3: KHÔNG ĐẠT (sai số > 0.5 ở chế độ clean). Dừng ở bậc 3; chưa chạy bậc 4 và Phần E.**
