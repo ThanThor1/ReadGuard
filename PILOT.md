@@ -416,3 +416,66 @@ dữ liệu bậc 3 lần 2.
 - Không có sự cố widespread ở new_value.
 
 **Cổng bậc 3: ĐẠT.** n* = 20 (chốt; `seeds-needed` thô 480 994, tiêu chí suy biến khi chênh lệch gần 0).
+
+## Bậc 4 (20 seed) — KHÔNG ĐẠT (2026-11-07)
+
+Lệnh: `python -m cg run-all --configs configs --runs runs --jobs 4 --seeds 20`. 740 lần chạy (185 có sẵn từ bậc 3,
+555 mới), 0 lỗi, 4332 giây phần chạy, khoảng 83 phút tính cả replay và metrics. Kiểm cổng (`runs/gate_tier4.txt`):
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Lần chạy lỗi, đủ 20 seed | ĐẠT (0 lỗi, 37/37 cấu hình đủ seed) |
+| Bất biến §11.5 (refresh 1 và 3) | ĐẠT: 920/920, 920/920, 460/460, 920/920, 180/180 |
+| Sự cố có lô sửa mà không đóng | ĐẠT (không có) |
+| Cache = không cache | ĐẠT (`unit__precision_0.7`, `new_value__recall_0.7`, seed 0 giống hệt) |
+| NaN | ĐẠT (không có) |
+| Điều kiện clean của gate_revert_event (điều kiện 1) | **KHÔNG ĐẠT**: vế (b), 15 cặp |
+
+**Các cặp vi phạm** (đều ở `unit__duration_20`, báo cáo `top10_parts`; không cặp nào chạm vế (a); seed 0–4 của bậc 3
+không có cặp nào):
+
+| Seed | Lô | gate_revert_event | gate_drop | nothing | cb_branch |
+|---|---|---|---|---|---|
+| 5 | 19 | 0.2 | 0.1 | 1.0 | 0.2 |
+| 7 | 33, 34 | 0.4 | 0.3 | 1.0 | 0.6, 0.5 |
+| 11 | 22 | 0.3 | 0.1 | 1.0 | 0.3 |
+| 11 | 23–26 | 0.3 | 0.2 | 1.0 | 0.3 |
+| 11 | 31–34 | 0.2 | 0.1 | 1.0 | 0.2 |
+| 15 | 29–31 | 0.3 | 0.2 | 1.0 | 0.3 |
+
+gate_revert (theo cột) có đúng các sai số này (với unit hai cách hoàn tác trùng nhau). Ở mọi cặp vi phạm,
+gate_revert_event không tệ hơn cb_branch.
+
+### Nguyên nhân (đã kiểm từng dòng, seed 11 lô 22)
+
+Dựng lại trạng thái tới lô 22 không dùng cache (`diag_top10.py` ở scratchpad), so từng dòng với `v_truth`:
+
+- `v_revert_event` thiếu 7 683 dòng: các dòng chèn trong cửa sổ drift, không có giá trị sạch. `v_drop` cũng thiếu
+  đúng các dòng này. Đây là cơ chế đã ghi ở bậc 3.
+- **Cơ chế mới:** `v_revert_event` có 1 206 dòng mà `l_extendedprice` khác đáp án, tỉ lệ 0.91–1.11 (không phải × 1000).
+  Mỗi dòng trong số đó đều có một sự kiện `'u'` bị đánh dấu ở `l_extendedprice` và bị bỏ qua (sự kiện gây lỗi), và
+  giữ đúng giá trị sạch có trước sự kiện đó, tức là **giá trị cũ**. `v_drop` loại hẳn 1 206 dòng này (thiếu 8 889 =
+  7 683 + 1 206).
+- Không có giá trị bẩn nào trong `v_revert_event` (0 dòng có tỉ lệ > 100), và `v_revert_event` = `v_revert` từng dòng.
+
+Ở lô 22, giá cũ đẩy part 10955 và 13973 vào top 10, đẩy 10991, 11931, 16774 ra (chênh nhau ở biên chỉ vài nghìn
+trên tổng khoảng 2.2–2.3 triệu). Kết quả: hoàn tác trượt 3/10, drop trượt 1/10.
+
+**Đây không phải lỗi code.** Cài đặt đúng §6.4: hệ quả của mệnh đề đã nói khung nhìn "không bằng đáp án: thao tác bị
+bỏ qua không được phản ánh, nên số liệu thiếu hoặc **cũ**". Đây là một đánh đổi giữa giữ giá trị cũ (hoàn tác) và loại
+dòng (drop) trên một báo cáo topk có độ lệch rời rạc. Ở `unit__duration_20`, `top10_parts`, trên 500 cặp mà cả hai cổng
+đều clean, hoàn tác thua drop hơn 0.01 ở 17 cặp, drop thua hoàn tác ở 51 cặp. Tính trung bình cả cấu hình (mặc định,
+20 seed): err_mean gate_revert_event 0.0251, gate_drop 0.0273, cb_branch 0.0286, nothing 0.788.
+
+Vì sao chỉ thấy ở 20 seed: drift 20 lô thì có nhiều sự kiện cập nhật giá bị bỏ qua hơn. Ở 5 seed đầu, hai cơ chế cho
+cùng thứ hạng với drop ở mọi lô.
+
+Ghi lại khác (không dừng; cùng loại đã ghi ở bậc 3):
+- clean sai hơn `nothing`: chỉ `nonreturned_lines` ở new_value (≤ 0.0036, ở `duration_20`) và q1/rev_* ở unit
+  precision < 1 (≤ 0.0001). gate_drop với unit precision 0.5/0.7 tới 0.1 (`top10_parts`).
+- clean > 0.1: gate_revert (theo cột) ở q1 của new_value, lớn nhất 0.653 (`update_frac_0.7`), gate_drop cùng cặp
+  ≤ 0.015; `top10_parts` ở unit cho cả ba cổng, ≤ 0.5.
+- Không có sự cố widespread ở new_value.
+
+**Cổng bậc 4: KHÔNG ĐẠT** theo luật "vi phạm điều kiện 1 thì dừng". Dữ liệu 20 seed đã đủ và qua mọi kiểm tra lỗi
+code. Chưa làm Phần E; chưa quyết định.
