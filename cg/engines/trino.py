@@ -59,6 +59,8 @@ COMPARE_SCHEMA = pa.schema([
     ("drift_start", pa.int32()), ("drift_end", pa.int32()), ("fix_batch", pa.int32()),
 ])
 CLEAN_VARIANTS = ["revert", "drop", "revert_event"]
+VARIANTS_SCHEMA = pa.schema([("report_id", pa.string()), ("batch", pa.int32()), ("variant", pa.string()),
+                             ("result_json", pa.string())])
 WORKERS = int(os.environ.get("CG_TRINO_WORKERS", "4"))
 
 
@@ -395,11 +397,31 @@ def _same(a: list[dict], b: list[dict]) -> bool:
 
 
 def serve_trino(run: Path, until: int | None = None, next_: bool = False, reset: bool = False,
-                compare: bool = True) -> dict:
-    """Vòng chạy của ContractGate trên Trino (xem docstring module). Trả tóm tắt (so khớp, thời gian)."""
+                compare: bool = True, production: bool = False, demo_config: Path | None = None,
+                clean_variants: list[str] | None = None) -> dict:
+    """Vòng chạy của ContractGate trên Trino (xem docstring module). Trả tóm tắt (so khớp, thời gian).
+
+    `production`: chỉ chạy những gì sản phẩm cần để quyết định và hiển thị: `full`, `revert_event` và giả thuyết; bỏ
+    `revert` theo cột, `drop`, `truth`, `report_compare`, `report_variants` (chỉ phục vụ so sánh và demo).
+    `demo_config`: file YAML `threshold: {report_id: tau}` đổi ngưỡng của vài báo cáo cho demo (không phải của
+    benchmark); quyết định của các báo cáo đó không so với `trace.parquet` (vết tính ở tau của benchmark).
+    `clean_variants`: khung nhìn sạch chạy ở chế độ không production (mặc định cả ba; demo chỉ cần `revert_event`, thêm
+    `revert` khi muốn so hoàn tác theo cột). `revert_event` luôn chạy vì cổng hiển thị nó ở chế độ clean."""
+    import dataclasses
+
+    import yaml
+
     run = Path(run)
     cfg = load_config(run / "config.yaml")
     reports = load_reports(cfg.reports)
+    overridden: set[str] = set()
+    if demo_config is not None:
+        thr = (yaml.safe_load(Path(demo_config).read_text(encoding="utf-8")) or {}).get("threshold") or {}
+        unknown = set(thr) - {r.id for r in reports}
+        if unknown:
+            raise ValueError(f"{demo_config}: báo cáo không có: {sorted(unknown)}")
+        reports = [dataclasses.replace(r, threshold=float(thr[r.id])) if r.id in thr else r for r in reports]
+        overridden = set(thr)
     schema = {t: dict(S.COLS[t]) for t in S.LOGGED_TABLES}
     reads = {r.id: columns_read(r.sql, schema) for r in reports}
     true_value = cfg.drift.true_value if cfg.drift.type == "new_value" else None
@@ -408,7 +430,7 @@ def serve_trino(run: Path, until: int | None = None, next_: bool = False, reset:
     out_dir = m7_dir(run) / ns()  # sổ sách và nhật ký theo namespace (test integration dùng namespace riêng)
     state = ServeState(out_dir / "serve_state.duckdb", reset)
     if reset:
-        for t in ("revert_event_lineitem", "report_results", "report_compare"):
+        for t in ("revert_event_lineitem", "report_results", "report_compare", "report_variants"):
             if cat.table_exists(f"{ns()}.{t}"):
                 cat.drop_table(f"{ns()}.{t}")
         (out_dir / "serve_log.jsonl").unlink(missing_ok=True)
@@ -421,14 +443,15 @@ def serve_trino(run: Path, until: int | None = None, next_: bool = False, reset:
         duck = {(r.report_id, int(r.batch), r.variant): json.loads(r.result_json) for r in d.itertuples()}
         tr = pd.read_parquet(run / "trace.parquet")
         tr = tr[tr.strategy == "gate_revert_event"]
-        trace = {(r.report_id, int(r.batch)): (r.mode, int(r.read_batch)) for r in tr.itertuples()}
+        trace = {(r.report_id, int(r.batch)): (r.mode, int(r.read_batch)) for r in tr.itertuples()
+                 if r.report_id not in overridden}
     conn = trino_conn()
     cur = conn.cursor()
     made: set[str] = set()
     pool = ThreadPoolExecutor(WORKERS)
     for b in range(done + 1, target + 1):
         rec = _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, cur, state, made, pool,
-                           duck, trace)
+                           duck, trace, production, clean_variants)
         with open(out_dir / "serve_log.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
         print(f"serve-trino: lô {b}: " + ", ".join(f"{k} {v:.0f} ms" for k, v in rec["ms"].items())
@@ -441,7 +464,7 @@ def serve_trino(run: Path, until: int | None = None, next_: bool = False, reset:
 
 
 def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, cur, state, made, pool, duck,
-                 trace) -> dict:
+                 trace, production=False, clean_variants=None) -> dict:
     ms: dict[str, float] = {}
     p = prefix()
     con = state.con
@@ -463,12 +486,18 @@ def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, c
     t = time.perf_counter()
     incs, stats = _incidents_at(cat, b)
     cols = ", ".join(S.names("lineitem"))
-    variants = {"full": R.current_sql("dirty", "lineitem", b, p, "trino"),
-                "truth": f"SELECT {cols} FROM {p}truth_lineitem FOR VERSION AS OF 'b{b}'"}
+    variants = {"full": R.current_sql("dirty", "lineitem", b, p, "trino")}
+    if not production:
+        variants["truth"] = f"SELECT {cols} FROM {p}truth_lineitem FOR VERSION AS OF 'b{b}'"
     cand: dict[str, list[str]] = {}
+    clean_vars = ["revert_event"] if production else [v for v in CLEAN_VARIANTS
+                                                      if clean_variants is None or v in clean_variants
+                                                      or v == "revert_event"]
     if b > 0 and incs:
-        variants["revert"] = R.revert_sql(b, p, "trino")
-        variants["drop"] = R.drop_sql(b, p, "trino")
+        if "revert" in clean_vars:
+            variants["revert"] = R.revert_sql(b, p, "trino")
+        if "drop" in clean_vars:
+            variants["drop"] = R.drop_sql(b, p, "trino")
         variants["revert_event"] = f"SELECT {cols} FROM {p}revert_event_lineitem FOR VERSION AS OF 'b{b}'"
         for inc in incs:
             hs = default_hypotheses(inc)
@@ -492,10 +521,12 @@ def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, c
     rep_of = {r.id: r for r in reports}
     for phase, jobs in (
         ("full", [(r.id, "full") for r in reports]),
-        ("clean_views", [(rid, v) for rid in cand for v in CLEAN_VARIANTS]),
+        ("clean_views", [(rid, v) for rid in cand for v in clean_vars]),
         ("hyp", [(rid, v) for rid, vs in cand.items() for v in dict.fromkeys(vs)]),
-        ("truth", [(r.id, "truth") for r in reports]),
+        ("truth", [] if production else [(r.id, "truth") for r in reports]),
     ):
+        if not jobs and phase == "truth":
+            continue
         t = time.perf_counter()
         run_all(jobs)
         ms[phase] = (time.perf_counter() - t) * 1000
@@ -526,7 +557,7 @@ def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, c
         rows.append({"report_id": rep.id, "batch": b, "mode": d.mode, "read_batch": d.read_batch,
                      "result_json": dv.to_json(shown), "value": _scalar(shown) if rep.kind == "scalar" else None,
                      "range_min": lo, "range_max": hi, "max_dev": d.max_dev, "label": d.label})
-        if rep.kind == "scalar":
+        if rep.kind == "scalar" and not production:
             comp.append({"report_id": rep.id, "batch": b, "value_gate": _scalar(shown),
                          "value_nothing": _scalar(res[(rep.id, "full")]), "value_cb_branch": _scalar(json.loads(cb_js)),
                          "value_truth": _scalar(res[(rep.id, "truth")]), "drift_start": cfg.drift.start_batch,
@@ -537,7 +568,12 @@ def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, c
 
     t = time.perf_counter()
     _table(cat, "report_results", RESULT_SCHEMA).append(pa.Table.from_pylist(rows, schema=RESULT_SCHEMA))
-    _table(cat, "report_compare", COMPARE_SCHEMA).append(pa.Table.from_pylist(comp, schema=COMPARE_SCHEMA))
+    if not production:
+        _table(cat, "report_compare", COMPARE_SCHEMA).append(pa.Table.from_pylist(comp, schema=COMPARE_SCHEMA))
+        # Kết quả của mọi biến thể đã chạy (demo: so hoàn tác theo cột với theo sự kiện trên q1).
+        var_rows = [{"report_id": rid, "batch": b, "variant": v, "result_json": dv.to_json(r)}
+                    for (rid, v), r in res.items()]
+        _table(cat, "report_variants", VARIANTS_SCHEMA).append(pa.Table.from_pylist(var_rows, schema=VARIANTS_SCHEMA))
     ms["write"] = (time.perf_counter() - t) * 1000
     con.executemany("INSERT INTO shown VALUES (?, ?, ?, ?)", shown_rows)
     con.execute("INSERT INTO served VALUES (?)", [b])
@@ -553,7 +589,8 @@ def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, c
             if not _same(rows_t, ref):
                 mism.append([rid, var])
     return {"batch": b, "ms": ms, "n_checked": n_checked, "variants": sorted({v for _, v in res}),
-            "mismatch": mism, "decision_mismatch": dec_bad, "n_reports_variants": len(cand)}
+            "mismatch": mism, "decision_mismatch": dec_bad, "n_reports_variants": len(cand),
+            "production": production, "incident": bool(b > 0 and incs)}
 
 
 def summarize(run: Path) -> dict:
@@ -565,9 +602,19 @@ def summarize(run: Path) -> dict:
         v = [r["ms"][ph] for r in recs if ph in r["ms"] and (ph not in ("clean_views", "hyp")
                                                              or r["n_reports_variants"])]
         ms[ph] = {"mean": sum(v) / len(v) if v else None, "n": len(v)}
+    # Tách lô có sự cố mở (chạy thêm khung nhìn sạch, giả thuyết) và lô không có; "total" là tổng mọi phần của lô.
+    by_kind = {}
+    for kind, sel in (("co_su_co", True), ("khong_su_co", False)):
+        rs = [r for r in recs if r.get("incident", r["n_reports_variants"] > 0) == sel]
+        if not rs:
+            continue
+        keys = sorted({k for r in rs for k in r["ms"]})
+        by_kind[kind] = {"n": len(rs), **{k: sum(r["ms"].get(k, 0.0) for r in rs) / len(rs) for k in keys},
+                         "total": sum(sum(r["ms"].values()) for r in rs) / len(rs)}
     out = {"batches": [r["batch"] for r in recs], "n_checked": sum(r["n_checked"] for r in recs),
            "mismatch": [[r["batch"], *m] for r in recs for m in r["mismatch"]],
-           "decision_mismatch": [m for r in recs for m in r["decision_mismatch"]], "ms_per_batch": ms}
+           "decision_mismatch": [m for r in recs for m in r["decision_mismatch"]], "ms_per_batch": ms,
+           "ms_by_kind": by_kind, "production": any(r.get("production") for r in recs)}
     (m7_dir(run) / ns() / "serve_summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                                      encoding="utf-8")
     return out

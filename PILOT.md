@@ -610,7 +610,7 @@ Chạy `base_new_value` và `base_unit`, seed 0, SF 0.1, 30 lô (namespace `cg` 
 | T2 | **Đạt**: 0 lệch. (a) Trong vòng chạy, mọi kết quả Trino mà `results.parquet` cũng có, ở **mọi** lô: 1 412 kết quả (new_value), 1 292 (unit). (b) `cg check-trino` ở B ∈ {5, 12, 15, 20, 30}, mọi biến thể × 16 báo cáo, so với SQL tham chiếu chạy trên DuckDB: new_value 9 biến thể (full, truth, revert, drop, revert_event, 4 giả thuyết) → 720 kết quả; unit 7 biến thể → 560 kết quả. |
 | T3 | **Đạt**: chế độ và `read_batch` của gate_revert_event trên Trino giống `trace.parquet` ở 496/496 cặp (báo cáo, lô) mỗi cấu hình. |
 | T4 | Đo ở SF 0.1 (dưới). SF 1: **không chạy, vì không đủ RAM** (dưới). |
-| T5 | **Đạt**: dashboard "ContractGate" hiện đủ ba phần, không lỗi; ảnh ở `docs/anh/` (lô 9, 12, 20, 25). |
+| T5 | **Đạt**: dashboard "ContractGate" hiện đủ ba phần, không lỗi; ảnh bản đầu (lô 9, 12, 20, 25) đã thay bằng ảnh của hai màn demo (mục "M7: hoàn thiện"). |
 
 Test integration (`pytest -m integration tests/integration`, 5 lô đầu, namespace `cg_test`): 2 đạt.
 
@@ -664,3 +664,76 @@ treo một lần vì hết RAM ở SF 0.1 (dưới), nên không thử.
   đưa dòng về 'N', và hai báo cáo này đếm 'N' như 'X'. Lợi thế của cổng ở hai biểu đồ này là độ mới so với circuit
   breaker (giữ số lô 9 suốt lô 10–19), không phải độ chính xác.
 - Ở lô 12 không có báo cáo `pass` (6 `clean`, 10 `full`), vì τ = 0 với mọi báo cáo; không đổi τ để có `pass`.
+
+## M7: hoàn thiện (2026-11-07)
+
+**T1 chạy lại với cấu hình cuối trên volume rỗng (đạt).** `cd deploy && docker compose down -v` xóa hết volume của
+`cg-m7` (MinIO, catalog-db, Superset), rồi chạy `deploy/khoi_dong.sh`. Cả 5 container `healthy` sau **35 giây** chờ;
+cả script, gồm build image từ cache và tạo container, hết **45 giây**. Image đã có sẵn trên máy, không phải tải.
+
+**RAM lúc nghỉ** (`docker stats`, 1 phút sau khi healthy, chưa có dữ liệu): Trino 693 MiB, Superset 404 MiB, REST
+catalog 125 MiB, MinIO 108 MiB, catalog-db 48 MiB → **≈ 1,4 GiB**. Sau khi chạy các vòng `serve-trino`, Trino giữ heap
+đã cấp nên cả stack khoảng 5,4 GiB lúc nghỉ (mục M7 ở trên).
+
+**Chế độ `--production` của `serve-trino`** chỉ chạy những gì sản phẩm cần để quyết định và hiển thị: 16 báo cáo trên
+`full`; `revert_event` và các giả thuyết cho báo cáo đọc cột của sự cố đang mở. Bỏ revert theo cột, drop, truth,
+`report_compare`, `report_variants`. Chạy đủ 31 lô cho mỗi cấu hình, có so với DuckDB:
+
+| | Kết quả so khớp `results.parquet` | Lệch | Quyết định lệch `trace.parquet` |
+|---|---|---|---|
+| base_unit | 676 | 0 | 0 / 496 |
+| base_new_value | 796 | 0 | 0 / 496 |
+
+**Bảng chi phí ở chế độ production** (Trino một nút, 4 truy vấn song song, SF 0.1; ms/lô trung bình; "÷ full" là tỉ lệ
+so với chạy 16 báo cáo trên `full` của cùng loại lô). Lô có sự cố: 10 lô (10–19), 6 báo cáo đọc cột drift. Lô không có
+sự cố: 21 lô.
+
+| Phần | base_unit, có sự cố | ÷ full | base_unit, không có | ÷ full | base_new_value, có sự cố | ÷ full | base_new_value, không có | ÷ full |
+|---|---|---|---|---|---|---|---|---|
+| 16 báo cáo trên `full` | 3 054 | 1.00 | 3 511 | 1.00 | 3 705 | 1.00 | 3 616 | 1.00 |
+| `revert_event` × 6 báo cáo | 604 | 0.20 | 0 | 0 | 149 | 0.04 | 0 | 0 |
+| Giả thuyết × 6 báo cáo (12 truy vấn unit, 24 new_value) | 3 656 | 1.20 | 0 | 0 | 6 184 | 1.67 | 0 | 0 |
+| Cập nhật `revert_event_lineitem` | 670 | 0.22 | 707 | 0.20 | 673 | 0.18 | 695 | 0.19 |
+| Tạo view của lô | 345 | 0.11 | 137 | 0.04 | 407 | 0.11 | 82 | 0.02 |
+| `decide_core` | 9 | 0.00 | 9 | 0.00 | 9 | 0.00 | 10 | 0.00 |
+| Ghi `report_results` | 71 | 0.02 | 65 | 0.02 | 65 | 0.02 | 64 | 0.02 |
+| **Tổng một lô** | **8 411** | **2.75** | **4 428** | **1.26** | **11 192** | **3.02** | **4 467** | **1.24** |
+
+- Lô không có sự cố: ContractGate tốn thêm khoảng 25% so với chỉ chạy báo cáo, chủ yếu do ghi đè
+  `revert_event_lineitem` (0.2 lần full).
+- Lô có sự cố: gấp 2,75–3,0 lần, gần hết do các giả thuyết. Mỗi giả thuyết là một view dựng lại trạng thái từ log bằng
+  hàm cửa sổ; new_value có 4 giả thuyết, unit có 2. Báo cáo trên `revert_event` rẻ (0.04–0.2 lần) vì chỉ đọc một bảng
+  đã duy trì sẵn.
+- Bảng này không đưa vào `BAO_CAO_BENCHMARK.md`: báo cáo đó sinh tự động bằng `cg/bench/report.py`, mà yêu cầu lần này
+  không cho đổi gì trong `cg/` ngoài `engines/trino.py` và `cli.py` (DECISIONS.md, M7).
+- Nhật ký: `runs/m7/base_unit_production.log`, `runs/m7/base_new_value_production.log`,
+  `runs/<cfg>/seed=0/m7/<ns>/serve_summary.json` (mục `ms_by_kind`).
+
+**Kịch bản demo hai màn** (`docs/KICH_BAN_DEMO.md`). Màn 1 dùng `base_unit` (ngưỡng của benchmark). Màn 2 dùng
+`base_new_value` với ngưỡng của demo (`deploy/demo/nguong_demo_man2.yaml`: `rev_total`, `nonreturned_lines`,
+`return_rate` = 0.01) và bảng q1 theo nhóm. Ảnh: `docs/anh/man1_*`, `docs/anh/man2_*`, đã xem lại từng ảnh. Diễn tập
+đúng các lệnh của kịch bản (thời gian chờ):
+
+| Bước | Thời gian |
+|---|---|
+| Chuẩn bị màn 1 (`--reset --until 9`) / màn 2 (`--reset --until 11`) | 55 s / 131 s |
+| Màn 1: lô 10 / lô 11–14 / lô 15–19 / lô 20 | 13 s / 49 s / 65 s / 9 s |
+| Màn 2: lô 12 / lô 13–14 | 31 s / 54 s |
+
+**Điều thấy được ở màn 1, ghi lại để không trình bày sai.** Với `rev_total` ở base_unit seed 0:
+
+| Lô | Không làm gì | Cổng | Circuit breaker |
+|---|---|---|---|
+| 14 | +765% | −0,68% | −0,11% |
+| 19 | +759% | −0,67% | −0,17% |
+| 20 | 0 | 0 | 0 |
+
+Cổng cập nhật theo từng lô nhưng thiếu các dòng chèn trong cửa sổ drift (không có giá sạch trước đó), nên thấp hơn
+đáp án khoảng 0,7%. Circuit breaker giữ số lô 9; với báo cáo tổng, số chèn và số xóa mỗi lô gần cân nhau, nên số cũ
+vẫn sát đáp án. Trên riêng báo cáo này, circuit breaker gần đáp án hơn cổng. Trên toàn benchmark unit, tính trung bình
+trên các báo cáo bị ảnh hưởng, cổng vẫn thắng (0.0062 so với 0.0122, mục "Kết quả chính" của báo cáo). Kịch bản ghi
+đúng như vậy.
+
+**Q1 ở lô 14 trên dashboard màn 2** khớp từng số với bảng "Ba cách làm sạch" ở trên (seed 0, lô 14): (N, F) đáp án
+3 670, theo cột 4 065, theo sự kiện 3 678; (N, O) theo sự kiện 303 161; (R, F) đáp án 147 338, các cách khác 146 943;
+(X, F) 395 chỉ ở "Không làm gì".

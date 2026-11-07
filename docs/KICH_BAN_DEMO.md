@@ -1,46 +1,75 @@
 # Kịch bản demo 5 phút: ContractGate trên Iceberg + Trino + Superset (M7)
 
-Cấu hình `base_new_value`, seed 0, SF 0.1, 30 lô: từ lô 10 đến lô 14, mỗi lô có một phần sự kiện trả hàng ghi
-`l_returnflag = 'X'` thay vì `'R'`. Đội nguồn sửa ở lô F = 20. Mỗi bước dưới đây gồm lệnh cần gõ, điều cần chỉ ra trên
-dashboard và một câu thoại. Số liệu lấy từ lần chạy thật (seed 0).
+Hai màn, mỗi màn một dashboard. Số liệu trong kịch bản lấy từ lần chạy thật (seed 0, SF 0.1, 30 lô). Thời gian chờ
+đo trong buổi diễn tập ngày 2026-11-07.
 
-Dashboard: http://localhost:18088/superset/dashboard/contractgate/. Dashboard tự làm mới 10 giây một lần; có thể
-nhấn F5 để làm mới ngay.
+| Màn | Cấu hình | Namespace | Dashboard |
+|---|---|---|---|
+| 1 (chính) | `base_unit`: giá `l_extendedprice` × 1000 ở lô 10–14, nguồn sửa ở lô F = 20 | `cg_unit` | http://localhost:18088/superset/dashboard/contractgate-man1/ |
+| 2 | `base_new_value`: cờ trả hàng `'X'` thay cho `'R'` ở lô 10–14, F = 20, **ngưỡng của demo** | `cg` | http://localhost:18088/superset/dashboard/contractgate-man2/ |
 
-## Chuẩn bị (trước giờ trình bày, không tính thời gian)
+> **Ngưỡng ở màn 2 là cấu hình của demo, không phải của benchmark.** Benchmark dùng `threshold = 0` cho mọi báo cáo.
+> Màn 2 nới `rev_total`, `nonreturned_lines`, `return_rate` lên 0.01 (`deploy/demo/nguong_demo_man2.yaml`) để
+> dashboard có đủ các chế độ pass, clean, full trong cùng một lô. Màn 1 dùng đúng ngưỡng của benchmark.
+
+Dashboard tự làm mới 10 giây một lần. Các lệnh dài cho chạy nền (`&`) rồi vừa nói vừa xem dashboard cập nhật.
+
+## Chuẩn bị (trước giờ trình bày, không tính thời gian, khoảng 5 phút)
 
 ```bash
 deploy/khoi_dong.sh
-R=runs/base_new_value/seed=0
-.venv-cg/bin/python -m cg load-trino --run $R --reset              # nạp đủ 30 lô vào Iceberg (≈ 1 phút)
-.venv-cg/bin/python -m cg serve-trino --run $R --reset --until 8   # ContractGate xử lý tới lô 8
-.venv-cg/bin/python deploy/superset/build_dashboard.py
+PY=.venv-cg/bin/python
+# Nạp dữ liệu (mỗi cấu hình khoảng 1 phút)
+CG_M7_NS=cg_unit $PY -m cg load-trino --run runs/base_unit/seed=0 --reset
+CG_M7_NS=cg      $PY -m cg load-trino --run runs/base_new_value/seed=0 --reset
+# Tham số của hai màn
+M1="--run runs/base_unit/seed=0 --no-compare --clean-variants revert_event"
+M2="--run runs/base_new_value/seed=0 --no-compare --demo-config deploy/demo/nguong_demo_man2.yaml --clean-variants revert,revert_event"
+# Màn 1 dừng ở lô 9, màn 2 dừng ở lô 11 (55 s và 130 s)
+CG_M7_NS=cg_unit $PY -m cg serve-trino $M1 --reset --until 9
+CG_M7_NS=cg      $PY -m cg serve-trino $M2 --reset --until 11
+$PY deploy/superset/build_dashboard.py --ns cg_unit --slug contractgate-man1 \
+    --title "ContractGate · Màn 1: đổi đơn vị giá (base_unit)" --charts rev_total,rev_total_zoom
+$PY deploy/superset/build_dashboard.py --ns cg --slug contractgate-man2 \
+    --title "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)" --q1
 ```
 
-Mở dashboard và một terminal ở thư mục repo, đặt `R=runs/base_new_value/seed=0`. Mỗi lô không có sự cố mất khoảng
-6 giây. Lô có sự cố mất khoảng 18 giây, vì phải chạy 16 báo cáo cùng các khung nhìn sạch và giả thuyết trên Trino.
+Mở hai dashboard trong hai tab. Mở một terminal đã đặt `PY`, `M1`, `M2`.
 
-## Các bước
+## Màn 1 (khoảng 3 phút): đổi đơn vị giá, biểu đồ `rev_total`
 
-| Thời gian | Lệnh | Chỉ ra trên dashboard | Câu thoại |
+Dashboard màn 1 có bảng trạng thái và hai biểu đồ `rev_total`. Biểu đồ trái có bốn đường: cổng, không làm gì,
+circuit breaker từng nhánh, đáp án. Biểu đồ phải phóng to, bỏ đường "Không làm gì" để thấy ba đường còn lại.
+
+| Thời gian | Lệnh (chờ) | Chỉ ra trên dashboard | Câu thoại |
 |---|---|---|---|
-| 0:00–0:40 | `.venv-cg/bin/python -m cg serve-trino --run $R --next` (lô 9) | Ô lớn: **Lô 9**, "Không có sự cố đang mở". Bảng: 16 báo cáo đều ⬜ `full`, đọc lô 9. Hai biểu đồ: bốn đường trùng nhau. | "Dữ liệu sạch: cổng không làm gì cả, mọi báo cáo hiện số mới nhất." |
-| 0:40–1:40 | `… serve-trino --run $R --next` (lô 10, chờ ≈ 18 giây) | Ô lớn: sự cố `l_returnflag` · `new_value` · chắc chắn `exact` · 72 dòng nghi lỗi. Bảng: 6 báo cáo đọc `l_returnflag` chuyển 🟩 `clean`, nhãn "Đã hoàn tác 72 dòng nghi lỗi…". 10 báo cáo còn lại vẫn ⬜ `full`, ví dụ `line_count`, `orders_total`. | "Bộ phát hiện thấy giá trị lạ 'X'. Cổng chỉ chặn đúng 6 báo cáo đọc cột đó; 10 báo cáo khác vẫn hiện số mới, không bị dừng oan." |
-| 1:40–2:40 | `… --next` hai lần (lô 11, lô 12) | Biểu đồ `rev_total`: đường **Circuit breaker từng nhánh** (cam) nằm ngang ở 15 480,8 triệu từ lô 9, còn đường **Cổng** (xanh lá) vẫn đi lên theo từng lô. Ở lô 12: cổng 15 499,1 triệu, đáp án 15 490,9 triệu, circuit breaker 15 480,8 triệu. | "**Circuit breaker đứng yên, cổng vẫn cập nhật**: circuit breaker giữ số của lô 9, còn cổng tiếp tục đọc dữ liệu mới, chỉ hoàn tác các dòng lỗi." |
-| 2:40–3:40 | `… serve-trino --run $R --until 19` (chạy nền, ≈ 2 phút) | Vừa nói vừa xem dashboard tự làm mới: lô 13–19 lần lượt xuất hiện. Đường cam vẫn phẳng, đường xanh vẫn đi. Ô lớn: số dòng nghi lỗi tăng tới 395 ở lô 14 (khi drift dừng) rồi giữ quanh mức đó; sự cố vẫn mở vì chưa sửa. | "Lỗi vẫn nằm trong dữ liệu cho tới khi nguồn sửa. Suốt thời gian đó cổng vẫn hiện số theo lô mới, có nhãn nói rõ đã hoàn tác bao nhiêu dòng." |
-| 3:40–4:20 | `… --next` (lô 20 = F) | Ô lớn: "Không có sự cố đang mở". Bảng: 16 báo cáo về ⬜ `full`. Biểu đồ: điểm đỏ "Lô sửa F" ở lô 20; đường cam nhảy về khớp đáp án; bốn đường gặp nhau ở 15 509,5 triệu. | "Nguồn đã sửa, sự cố tự đóng, mọi báo cáo về số mới mà không ai phải bấm gì." |
-| 4:20–5:00 | `… serve-trino --run $R --until 25` (≈ 30 giây) | Lô 25: mọi báo cáo ⬜ `full`, các đường trùng nhau. | "Trên benchmark 37 cấu hình × 20 seed, sai số trung bình của cổng là 0.0009 so với 0.0019 của circuit breaker (new_value), và số hiện ra không bao giờ cũ hơn lô hiện tại." |
+| 0:00–0:30 | (đang ở lô 9) | Ô lớn: **Lô 9**, không có sự cố. 16 báo cáo ⬜ `full`. Bốn đường `rev_total` trùng nhau ở 15,48 tỷ. | "Dữ liệu sạch: cổng không can thiệp, mọi báo cáo hiện số mới nhất." |
+| 0:30–1:00 | `CG_M7_NS=cg_unit $PY -m cg serve-trino $M1 --next` (13 s) | Lô 10: sự cố `l_extendedprice` · `unit` · chắc chắn `high` · 697 dòng nghi lỗi. 6 báo cáo đọc giá chuyển 🟩 `clean`: `q1`, `q6`, `rev_by_priority`, `rev_by_shipmode`, `rev_total`, `top10_parts`. 10 báo cáo còn lại vẫn ⬜ `full`. | "Một phần giá bị nhân 1000. Cổng chỉ chặn 6 báo cáo đọc cột giá, các báo cáo khác vẫn chạy bình thường." |
+| 1:00–2:00 | `CG_M7_NS=cg_unit $PY -m cg serve-trino $M1 --until 14 &` (49 s) | Biểu đồ trái: đường **Không làm gì** vọt lên 134 tỷ ở lô 14, gấp 8,7 lần đáp án (+765%). Cổng và circuit breaker nằm sát đáp án ở dưới. | "Nếu không làm gì, dashboard báo doanh thu gấp gần 9 lần thật. Cổng không để con số đó lọt ra." |
+| 2:00–2:50 | `CG_M7_NS=cg_unit $PY -m cg serve-trino $M1 --until 19 &` (65 s) | Biểu đồ phải (phóng to): **Circuit breaker** (cam) nằm ngang ở số lô 9. **Cổng** (xanh lá) vẫn đổi theo từng lô. Đáp án (đen) đi lên chậm. Ở lô 19: đáp án 15,507 tỷ, cổng 15,403 tỷ (−0,67%), circuit breaker 15,481 tỷ (−0,17%). | "**Circuit breaker đứng yên, cổng vẫn cập nhật.** Nhưng phải nói thật: trên báo cáo tổng này, số của cổng thấp hơn đáp án khoảng 0,7%. Những dòng được chèn trong lúc drift không có giá sạch nào trước đó, nên khung nhìn sạch bỏ chúng ra. Số của cổng *thiếu*, chứ không *sai gấp 1000*." |
+| 2:50–3:10 | `CG_M7_NS=cg_unit $PY -m cg serve-trino $M1 --next` (9 s) | Lô 20 = F: không còn sự cố. Mọi báo cáo về ⬜ `full`. Cả bốn đường gặp nhau ở đáp án 15,510 tỷ; chấm đỏ "Lô sửa F". | "Nguồn đã sửa, sự cố tự đóng, mọi báo cáo về số mới mà không ai phải bấm gì." |
+
+## Màn 2 (khoảng 2 phút): cờ trả hàng lạ, ngưỡng của demo
+
+| Thời gian | Lệnh (chờ) | Chỉ ra trên dashboard | Câu thoại |
+|---|---|---|---|
+| 3:10–3:50 | `CG_M7_NS=cg $PY -m cg serve-trino $M2 --next` (31 s; vừa chờ vừa nói ngưỡng) | Lô 12, sự cố `l_returnflag` · `new_value` · `exact` · 242 dòng. Đủ ba chế độ. 🟦 `pass`: `rev_total` [15,4909; 15,4991] tỷ, `return_rate` [0,245144; 0,245547], `nonreturned_lines` [453 074; 453 316]. 🟩 `clean`: `avg_qty_by_flag`, `q1`, `returned_qty`. ⬜ `full`: 10 báo cáo khác. | "Ở màn này chủ báo cáo chấp nhận sai lệch 1% cho ba báo cáo; đây là cấu hình của demo. Mọi cách hiểu giá trị 'X' đều cho kết quả trong khoảng đó, nên cổng **thả** số mới kèm khoảng [min, max] thay vì giữ." |
+| 3:50–4:50 | `CG_M7_NS=cg $PY -m cg serve-trino $M2 --until 14 &` (54 s) | Bảng **q1 ở lô hiện tại** (lô 14): nhóm (N, F) có đáp án 3 670, hoàn tác theo cột **4 065**, hoàn tác theo sự kiện (cổng) **3 678**. Nhóm (N, O): cổng 303 161 so với đáp án 302 774. Nhóm (R, F): đáp án 147 338, các cách khác 146 943. Nhóm (X, F): 395 dòng chỉ có ở "Không làm gì". | "Sự kiện trả hàng đổi cả hai cột: cờ trả và trạng thái. Hoàn tác theo cột chỉ trả cờ về 'N' mà giữ trạng thái 'F' của sự kiện lỗi, nên tạo ra 395 dòng (N, F) không có trong dữ liệu thật. Hoàn tác theo sự kiện bỏ cả sự kiện, dòng về đúng trạng thái trước đó: thiếu một lần trả hàng, nhưng không sai." |
+| 4:50–5:00 | — | — | "Trên benchmark 37 cấu hình × 20 seed, sai số trung bình của cổng là 0.0009 so với 0.0019 của circuit breaker (new_value), 0.0062 so với 0.0122 (unit), và số hiện ra không cũ hơn lô hiện tại." |
 
 ## Điều cần nói thật khi có người hỏi
 
-- **Ở cấu hình này, trên `rev_total` và `return_rate`, đường "Cổng" trùng hẳn đường "Không làm gì".** Hoàn tác sự kiện
-  trả hàng đưa dòng về `'N'` (trạng thái trước khi trả). Hai báo cáo này đếm `'N'` và `'X'` như nhau (đều khác
-  `'R'`), nên khung nhìn sạch cho cùng số với dữ liệu bẩn. Cả hai lệch đáp án khoảng 0,05% ở lô 12. Ở đây cổng hơn
-  circuit breaker về độ mới, không phải về độ chính xác của hai báo cáo này. Khung nhìn sạch là "thiếu hoặc cũ" chứ
-  không phải "đúng" (mục 11 của `BAO_CAO_BENCHMARK.md`).
-- Ở lô 12 không có báo cáo `pass`. Ngưỡng τ của mọi báo cáo bằng 0, và với new_value mọi giả thuyết đều lệch `full`
-  một chút, nên phép thử giả thuyết không thả được báo cáo nào. Ablation (mục 2e của báo cáo benchmark) cho thấy
-  phép thử chỉ có tác dụng khi τ > 0.
-- Muốn thấy rõ khung nhìn sạch sửa số trên `rev_total`, dùng `base_unit`: giá × 1000, đường "Không làm gì" vọt lên
-  gấp 1000 lần (trục log), còn cổng bám sát đáp án. Chạy demo đó bằng `R=runs/base_unit/seed=0` rồi lặp lại các lệnh
-  chuẩn bị với `--reset`. Lệnh này ghi đè dữ liệu demo trong namespace `cg`.
+- **Màn 1, `rev_total`:** trong lô 11–19, circuit breaker gần đáp án hơn cổng (−0,17% so với −0,67% ở lô 19). Lý do:
+  với một báo cáo tổng, số chèn và số xóa mỗi lô gần cân nhau, nên số cũ của lô 9 vẫn sát đáp án. Khung nhìn sạch thì
+  bỏ hẳn các dòng chèn trong cửa sổ drift. Trên toàn benchmark unit, tính trung bình trên các báo cáo bị ảnh hưởng,
+  cổng thắng (0.0062 so với 0.0122). Lợi thế của cổng nằm ở độ mới và ở các báo cáo nhóm/top-k, không phải ở mọi
+  báo cáo.
+- **Màn 2:** nếu dùng ngưỡng của benchmark (τ = 0), không báo cáo nào được `pass`. Mọi giả thuyết đều lệch `full` một
+  chút, nên cả 6 báo cáo đọc `l_returnflag` đều `clean` (mục 2e "Ablation" của `BAO_CAO_BENCHMARK.md`). Với τ = 0,
+  đường "Cổng" của `rev_total` và `return_rate` trùng đường "Không làm gì": hoàn tác đưa dòng về 'N', mà hai báo cáo
+  này đếm 'N' như 'X'.
+- **Tốc độ:** Trino ở đây chạy một nút trên laptop; một lô có sự cố mất 13–31 giây vì phải chạy thêm các giả thuyết và
+  khung nhìn sạch. Bảng chi phí ở `PILOT.md` (mục "M7: hoàn thiện").
+
+Ảnh dashboard ở `docs/anh/`: `man1_lo09_*`, `man1_lo12_*`, `man1_lo20_*`, `man1_lo25_*`, `man2_lo12_*`,
+`man2_lo14_*`, `man2_lo20_*`. Chụp lại bằng `$PY docs/anh/chup_man_hinh.py`.

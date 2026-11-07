@@ -111,7 +111,9 @@ def _load_trino(a) -> int:
 def _serve_trino(a) -> int:
     from cg.engines.trino import serve_trino
 
-    s = serve_trino(Path(a.run), a.until, a.next, a.reset, not a.no_compare)
+    s = serve_trino(Path(a.run), a.until, a.next, a.reset, not a.no_compare, a.production,
+                    Path(a.demo_config) if a.demo_config else None,
+                    a.clean_variants.split(",") if a.clean_variants else None)
     print(f"Đã xử lý tới lô {max(s['batches'], default=-1)}; so khớp {s['n_checked']} kết quả, lệch "
           f"{len(s['mismatch'])}; quyết định lệch {len(s['decision_mismatch'])}")
     return 0 if not s["mismatch"] and not s["decision_mismatch"] else 1
@@ -205,6 +207,11 @@ def build_parser() -> argparse.ArgumentParser:
     g2.add_argument("--next", action="store_true", help="xử lý đúng một lô mới")
     st.add_argument("--reset", action="store_true", help="bỏ trạng thái và bảng đầu ra, chạy lại từ lô 0")
     st.add_argument("--no-compare", action="store_true", help="không so với results.parquet / trace.parquet")
+    st.add_argument("--production", action="store_true",
+                    help="chỉ chạy full, revert_event và giả thuyết (bỏ revert theo cột, drop, truth, report_compare)")
+    st.add_argument("--demo-config", help="YAML `threshold: {report_id: tau}` của demo (không phải của benchmark)")
+    st.add_argument("--clean-variants", help="khung nhìn sạch chạy khi không --production, ví dụ revert_event hoặc "
+                                             "revert,revert_event (mặc định revert,drop,revert_event)")
     st.set_defaults(fn=_serve_trino)
 
     ck = sub.add_parser("check-trino", help="T2: mọi biến thể × 16 báo cáo trên Trino so với SQL tham chiếu DuckDB (M7)")

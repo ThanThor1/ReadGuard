@@ -1,7 +1,10 @@
 """Dựng dashboard "ContractGate" trên Superset qua REST API (M7, SPEC §14). Chỉ dùng thư viện chuẩn.
 
-Chạy khi Superset đã healthy và `cg serve-trino` đã ghi ít nhất một lô:
-    .venv-cg/bin/python deploy/superset/build_dashboard.py [--url http://localhost:18088] [--password admin]
+Chạy khi Superset đã healthy và `cg serve-trino` (không `--production`) đã ghi ít nhất một lô:
+    .venv-cg/bin/python deploy/superset/build_dashboard.py [--ns cg] [--slug contractgate] [--title ...] [--q1]
+
+Mỗi namespace Iceberg một dashboard (demo: màn 1 `cg_unit`, màn 2 `cg`). `--q1` thêm bảng q1 ở lô hiện tại theo nhóm
+(đáp án, không làm gì, hoàn tác theo cột, hoàn tác theo sự kiện), đọc `report_variants`.
 
 Ba phần: (1) ô lớn ghi lô hiện tại và sự cố đang mở; (2) bảng trạng thái 16 báo cáo ở lô mới nhất, màu theo chế độ;
 (3) biểu đồ đường của `rev_total` và `return_rate`: cổng, không làm gì, circuit breaker từng nhánh, đáp án, có tô
@@ -18,11 +21,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DASH = "ContractGate"
-SLUG = "contractgate"
-NS = "cg"
-PREFIX = "[cg] "  # tiền tố tên dataset / biểu đồ do script tạo
-
 MODE_LEGEND = (
     "**Chế độ hiển thị** (cột Chế độ của bảng trạng thái)\n\n"
     "- ⬜ **full**: số mới nhất, không có sự cố liên quan.\n"
@@ -32,13 +30,13 @@ MODE_LEGEND = (
     "- 🟥 **warn**: hiện số mới kèm cảnh báo."
 )
 
-STATUS_SQL = f"""SELECT r.report_id, r.mode, r.read_batch, r.batch, r.label,
+STATUS_SQL = """SELECT r.report_id, r.mode, r.read_batch, r.batch, r.label,
   CASE r.mode WHEN 'full' THEN '⬜' WHEN 'pass' THEN '🟦' WHEN 'clean' THEN '🟩' WHEN 'pin' THEN '🟧'
        ELSE '🟥' END AS mau,
   CASE WHEN r.value IS NULL THEN '—' WHEN abs(r.value) >= 1000 THEN format('%,.0f', r.value)
        ELSE format('%.4f', r.value) END AS value_txt
-FROM {NS}.report_results r
-WHERE r.batch = (SELECT max(batch) FROM {NS}.report_results)"""
+FROM {ns}.report_results r
+WHERE r.batch = (SELECT max(batch) FROM {ns}.report_results)"""
 
 # Chỉ dùng thẻ mà bộ lọc HTML mặc định của Superset cho phép (không <style>, không class): màu theo chế độ là ô
 # vuông màu (emoji) đứng trước tên chế độ.
@@ -49,9 +47,9 @@ STATUS_HBS = """<table>
 <td>{{this.mau}} <b>{{this.mode}}</b>&emsp;</td><td>{{this.read_batch}}&emsp;</td><td>{{this.label}}</td></tr>
 {{/each}}</tbody></table>"""
 
-NOW_SQL = f"""SELECT b.lo, i.column_name, i.drift_type, i.certainty, i.n_suspect_cur
-FROM (SELECT max(batch) AS lo FROM {NS}.report_results) b
-LEFT JOIN {NS}.incidents i ON i.batch = b.lo"""
+NOW_SQL = """SELECT b.lo, i.column_name, i.drift_type, i.certainty, i.n_suspect_cur
+FROM (SELECT max(batch) AS lo FROM {ns}.report_results) b
+LEFT JOIN {ns}.incidents i ON i.batch = b.lo"""
 
 NOW_HBS = """<h1>Lô {{data.[0].lo}}</h1>
 {{#if data.[0].column_name}}<h3>🟥 Sự cố đang mở</h3><ul>
@@ -59,10 +57,37 @@ NOW_HBS = """<h1>Lô {{data.[0].lo}}</h1>
 {{this.n_suspect_cur}} dòng nghi lỗi</li>{{/each}}</ul>
 {{else}}<h3>🟩 Không có sự cố đang mở</h3>{{/if}}"""
 
-COMPARE_SQL = f"""SELECT report_id, batch, value_gate, value_nothing, value_cb_branch, value_truth,
+COMPARE_SQL = """SELECT report_id, batch, value_gate, value_nothing, value_cb_branch, value_truth,
   CASE WHEN batch BETWEEN drift_start AND drift_end THEN 1 END AS vung_drift,
   CASE WHEN batch = fix_batch THEN 1 END AS lo_sua
-FROM {NS}.report_compare"""
+FROM {ns}.report_compare"""
+
+# q1 ở lô hiện tại, theo nhóm (l_returnflag, l_linestatus): count_order của từng biến thể. Biến thể làm sạch chỉ có ở
+# lô có sự cố mở; lô khác ghi "—". (Trino `format('%,d', NULL)` trả chuỗi "null", nên kiểm NULL trước.)
+Q1_SQL = """WITH g AS (
+  SELECT v.variant, x.l_returnflag, x.l_linestatus, x.count_order
+  FROM {ns}.report_variants v
+  CROSS JOIN UNNEST(CAST(json_parse(v.result_json)
+    AS ARRAY(ROW(l_returnflag VARCHAR, l_linestatus VARCHAR, count_order BIGINT)))) AS x
+  WHERE v.report_id = 'q1' AND v.batch = (SELECT max(batch) FROM {ns}.report_results))
+SELECT l_returnflag || ', ' || l_linestatus AS nhom,
+  CASE WHEN max(CASE WHEN variant = 'truth' THEN count_order END) IS NULL THEN '—'
+       ELSE format('%,d', max(CASE WHEN variant = 'truth' THEN count_order END)) END AS dap_an,
+  CASE WHEN max(CASE WHEN variant = 'full' THEN count_order END) IS NULL THEN '—'
+       ELSE format('%,d', max(CASE WHEN variant = 'full' THEN count_order END)) END AS khong_lam_gi,
+  CASE WHEN max(CASE WHEN variant = 'revert' THEN count_order END) IS NULL THEN '—'
+       ELSE format('%,d', max(CASE WHEN variant = 'revert' THEN count_order END)) END AS theo_cot,
+  CASE WHEN max(CASE WHEN variant = 'revert_event' THEN count_order END) IS NULL THEN '—'
+       ELSE format('%,d', max(CASE WHEN variant = 'revert_event' THEN count_order END)) END AS theo_su_kien
+FROM g GROUP BY 1 ORDER BY 1"""
+
+Q1_HBS = """<table>
+<thead><tr><th>Nhóm (cờ trả, trạng thái)&emsp;</th><th>Đáp án&emsp;</th><th>Không làm gì&emsp;</th>
+<th>Hoàn tác theo cột&emsp;</th><th>Hoàn tác theo sự kiện (cổng)</th></tr></thead><tbody>
+{{#each data}}<tr><td><b>{{this.nhom}}</b>&emsp;</td><td>{{this.dap_an}}&emsp;</td><td>{{this.khong_lam_gi}}&emsp;</td>
+<td>{{this.theo_cot}}&emsp;</td><td>{{this.theo_su_kien}}</td></tr>{{/each}}</tbody></table>
+<p>count_order của q1 ở lô hiện tại. Hoàn tác theo cột chỉ đưa cột lỗi về giá trị cũ nên có thể sinh tổ hợp
+(N, F) không có trong dữ liệu sạch; hoàn tác theo sự kiện bỏ qua cả sự kiện gây lỗi.</p>"""
 
 LINES = [("value_truth", "Đáp án"), ("value_nothing", "Không làm gì"),
          ("value_cb_branch", "Circuit breaker từng nhánh"), ("value_gate", "Cổng (gate_revert_event)")]
@@ -101,11 +126,11 @@ class Api:
         return self.req("GET", f"/api/v1/{resource}/", params={"q": q})["result"]
 
 
-def dataset(api: Api, db_id: int, name: str, sql: str) -> int:
+def dataset(api: Api, db_id: int, ns: str, name: str, sql: str) -> int:
     for d in api.find("dataset", "table_name", name):
         api.req("DELETE", f"/api/v1/dataset/{d['id']}")
     return api.req("POST", "/api/v1/dataset/",
-                   {"database": db_id, "schema": NS, "table_name": name, "sql": sql})["id"]
+                   {"database": db_id, "schema": ns, "table_name": name, "sql": sql.format(ns=ns)})["id"]
 
 
 def chart(api: Api, name: str, viz: str, ds_id: int, params: dict) -> int:
@@ -126,10 +151,10 @@ def _flt(rid: str) -> list[dict]:
              "clause": "WHERE"}]
 
 
-def line_params(rid: str, log: bool, fmt: str) -> dict:
+def line_params(rid: str, log: bool, fmt: str, lines=LINES) -> dict:
     return {
         "x_axis": "batch", "time_grain_sqla": None,
-        "metrics": [_metric(c, lbl) for c, lbl in LINES], "groupby": [], "adhoc_filters": _flt(rid),
+        "metrics": [_metric(c, lbl) for c, lbl in lines], "groupby": [], "adhoc_filters": _flt(rid),
         "metrics_b": [_metric(c, lbl) for c, lbl in BARS], "groupby_b": [], "adhoc_filters_b": _flt(rid),
         # Truy vấn B trên trục phụ 0–1: "Lô drift" là vùng tô (area), "Lô sửa F" là một điểm ở đỉnh.
         "seriesType": "line", "seriesTypeB": "line", "area": False, "areaB": True, "opacity": 1, "opacityB": 0.2,
@@ -151,10 +176,19 @@ def main() -> None:
     ap.add_argument("--url", default="http://localhost:18088")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin")
-    ap.add_argument("--log-reports", default="auto",
-                    help="báo cáo vẽ trục log (danh sách cách bằng dấu phẩy; auto: khi 'không làm gì' lệch "
-                         "đáp án quá 10 lần, ví dụ drift đổi đơn vị)")
+    ap.add_argument("--ns", default="cg", help="namespace Iceberg mà dashboard đọc")
+    ap.add_argument("--slug", default="contractgate")
+    ap.add_argument("--title", default="ContractGate")
+    ap.add_argument("--q1", action="store_true", help="thêm bảng q1 theo nhóm (cần report_variants)")
+    ap.add_argument("--charts", default="rev_total,return_rate",
+                    help="biểu đồ đường, cách bằng dấu phẩy: tên báo cáo scalar (bốn đường), hoặc <tên>_zoom (bỏ "
+                         "đường 'Không làm gì' để phóng to ba đường còn lại, ví dụ khi drift đổi đơn vị)")
+    ap.add_argument("--log-reports", default="",
+                    help="báo cáo vẽ trục log (cách bằng dấu phẩy; auto: khi 'không làm gì' lệch đáp án quá 10 lần "
+                         "ở dữ liệu lúc dựng). Mặc định không dùng trục log.")
     a = ap.parse_args()
+    ns, slug = a.ns, a.slug
+    pre = f"[{ns}] "  # tiền tố tên dataset / biểu đồ do script tạo, theo namespace
     api = Api(a.url, a.user, a.password)
     db = api.find("database", "database_name", "trino_iceberg")
     if db:
@@ -164,46 +198,60 @@ def main() -> None:
             "database_name": "trino_iceberg", "sqlalchemy_uri": "trino://superset@trino:8080/iceberg",
             "expose_in_sqllab": True})["id"]
 
-    old = api.find("dashboard", "slug", SLUG)
+    old = api.find("dashboard", "slug", slug)
     for d in old:
         api.req("DELETE", f"/api/v1/dashboard/{d['id']}")
 
-    ds_status = dataset(api, db_id, PREFIX + "trạng thái lô mới nhất", STATUS_SQL)
-    ds_now = dataset(api, db_id, PREFIX + "lô hiện tại", NOW_SQL)
-    ds_cmp = dataset(api, db_id, PREFIX + "so sánh theo lô", COMPARE_SQL)
+    ds_status = dataset(api, db_id, ns, pre + "trạng thái lô mới nhất", STATUS_SQL)
+    ds_now = dataset(api, db_id, ns, pre + "lô hiện tại", NOW_SQL)
+    ds_cmp = dataset(api, db_id, ns, pre + "so sánh theo lô", COMPARE_SQL)
 
     log = set()
     if a.log_reports == "auto":
         res = api.req("POST", "/api/v1/sqllab/execute/", {
-            "database_id": db_id, "runAsync": False, "schema": NS,
-            "sql": f"SELECT report_id FROM {NS}.report_compare GROUP BY report_id "
+            "database_id": db_id, "runAsync": False, "schema": ns,
+            "sql": f"SELECT report_id FROM {ns}.report_compare GROUP BY report_id "
                    "HAVING max(value_nothing) > 10 * max(value_truth)"})
         log = {r["report_id"] for r in res.get("data", [])}
     elif a.log_reports:
         log = set(a.log_reports.split(","))
 
     hbs = {"query_mode": "raw", "row_limit": 100, "order_by_cols": [], "adhoc_filters": []}
-    c_now = chart(api, PREFIX + "Lô hiện tại và sự cố đang mở", "handlebars", ds_now, {
+    c_now = chart(api, pre + "Lô hiện tại và sự cố đang mở", "handlebars", ds_now, {
         **hbs, "all_columns": ["lo", "column_name", "drift_type", "certainty", "n_suspect_cur"],
         "handlebarsTemplate": NOW_HBS, "styleTemplate": ""})
-    c_status = chart(api, PREFIX + "Trạng thái 16 báo cáo ở lô mới nhất", "handlebars", ds_status, {
+    c_status = chart(api, pre + "Trạng thái 16 báo cáo ở lô mới nhất", "handlebars", ds_status, {
         **hbs, "all_columns": ["report_id", "value_txt", "mau", "mode", "read_batch", "batch", "label"],
         "order_by_cols": [json.dumps(["report_id", True])],
         "handlebarsTemplate": STATUS_HBS, "styleTemplate": ""})
     # Định dạng trục y (d3-format): rev_total cỡ 1.5e10 nên cần 5 chữ số có nghĩa mới thấy chênh lệch giữa các đường.
     fmts = {"rev_total": ",.5~s", "return_rate": ",.4f"}
-    c_lines = [chart(api, PREFIX + f"{rid} theo lô", "mixed_timeseries", ds_cmp,
-                     line_params(rid, rid in log, fmts[rid])) for rid in ("rev_total", "return_rate")]
+    c_lines = []
+    for spec in a.charts.split(","):
+        rid = spec.removesuffix("_zoom")
+        zoom = spec.endswith("_zoom")
+        title = f"{rid} theo lô, phóng to (bỏ đường Không làm gì)" if zoom else f"{rid} theo lô"
+        lines = [x for x in LINES if x[0] != "value_nothing"] if zoom else LINES
+        c_lines.append(chart(api, pre + title, "mixed_timeseries", ds_cmp,
+                             line_params(rid, rid in log, fmts.get(rid, ",.5~s"), lines)))
 
     layout = [  # (id biểu đồ hoặc markdown, rộng, cao)
         [(c_now, 5, 36), ("md", 7, 36)],
         [(c_status, 12, 72)],
         [(c_lines[0], 6, 60), (c_lines[1], 6, 60)],
     ]
+    charts = [c_now, c_status, *c_lines]
+    if a.q1:
+        ds_q1 = dataset(api, db_id, ns, pre + "q1 theo nhóm", Q1_SQL)
+        c_q1 = chart(api, pre + "q1 ở lô hiện tại: hoàn tác theo cột và theo sự kiện", "handlebars", ds_q1, {
+            **hbs, "all_columns": ["nhom", "dap_an", "khong_lam_gi", "theo_cot", "theo_su_kien"],
+            "handlebarsTemplate": Q1_HBS, "styleTemplate": ""})
+        layout.insert(2, [(c_q1, 12, 34)])
+        charts.append(c_q1)
     pos = {"DASHBOARD_VERSION_KEY": "v2",
            "ROOT_ID": {"type": "ROOT", "id": "ROOT_ID", "children": ["GRID_ID"]},
            "GRID_ID": {"type": "GRID", "id": "GRID_ID", "children": [], "parents": ["ROOT_ID"]},
-           "HEADER_ID": {"type": "HEADER", "id": "HEADER_ID", "meta": {"text": DASH}}}
+           "HEADER_ID": {"type": "HEADER", "id": "HEADER_ID", "meta": {"text": a.title}}}
     for i, row in enumerate(layout):
         rid = f"ROW-{i}"
         pos["GRID_ID"]["children"].append(rid)
@@ -221,14 +269,14 @@ def main() -> None:
     roles = api.req("GET", "/api/v1/dashboard/related/roles", params={"q": json.dumps({"page_size": 100})})
     public = [r["value"] for r in roles.get("result", []) if r.get("text") == "Public"]
     dash = api.req("POST", "/api/v1/dashboard/", {
-        "dashboard_title": DASH, "slug": SLUG, "published": True, "roles": public,
+        "dashboard_title": a.title, "slug": slug, "published": True, "roles": public,
         "position_json": json.dumps(pos, ensure_ascii=False),
         "json_metadata": json.dumps({"refresh_frequency": 10, "color_scheme": "", "native_filter_configuration": [],
                                      "label_colors": LABEL_COLORS}, ensure_ascii=False),
     })
-    for cid in [c_now, c_status, *c_lines]:
+    for cid in charts:
         api.req("PUT", f"/api/v1/chart/{cid}", {"dashboards": [dash["id"]]})
-    print(f"Dashboard #{dash['id']}: {a.url}/superset/dashboard/{SLUG}/ (vai trò Public: {public or 'không có'}; "
+    print(f"Dashboard #{dash['id']}: {a.url}/superset/dashboard/{slug}/ (vai trò Public: {public or 'không có'}; "
           f"trục log: {sorted(log) or 'không'})")
 
 

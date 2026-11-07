@@ -31,25 +31,25 @@ Giới hạn: mỗi sự cố được xét riêng, không tổ hợp chéo gi�
 
 ## Demo (M7: Iceberg + Trino + Superset)
 
-Chạy lại đúng logic của `cg/` trên hạ tầng thật (SPEC §14). Cần Docker và `.venv-cg` có extra `[trino]`; lần chạy DuckDB
-`runs/base_new_value/seed=0` phải có sẵn (`cg run`), vì bước nạp sinh lại chính lần chạy đó và so kết quả với nó.
+Chạy lại đúng logic của `cg/` trên hạ tầng thật (SPEC §14). Cần Docker và `.venv-cg` có extra `[trino]`. Các lần chạy
+DuckDB `runs/base_unit/seed=0` và `runs/base_new_value/seed=0` phải có sẵn (`cg run` rồi `cg replay`), vì bước nạp sinh
+lại chính lần chạy đó và so kết quả với nó. Máy cần khoảng 6 GB RAM trống cho cả stack khi chạy.
 
 ```bash
 uv pip install --python .venv-cg/bin/python -e ".[dev,trino]"
-.venv-cg/bin/python -m cg run --config configs/base_new_value.yaml --seed 0     # nếu chưa có runs/base_new_value/seed=0
-.venv-cg/bin/python -m cg replay --config-id base_new_value                    # trace.parquet để so quyết định (T3)
-deploy/khoi_dong.sh                                    # MinIO, REST catalog, Trino, Superset; đợi mọi container healthy
-R=runs/base_new_value/seed=0
-.venv-cg/bin/python -m cg load-trino --run $R --reset              # sinh lại lần chạy, nạp 30 lô vào iceberg.cg (tag b<B>)
-.venv-cg/bin/python -m cg serve-trino --run $R --reset --until 9   # vòng của ContractGate tới lô 9 (so với DuckDB)
-.venv-cg/bin/python deploy/superset/build_dashboard.py             # dashboard http://localhost:18088/superset/dashboard/contractgate/
-.venv-cg/bin/python -m cg serve-trino --run $R --next              # từng lô một khi trình bày (load-trino --next tương tự)
-.venv-cg/bin/python docs/anh/chup_man_hinh.py                      # ảnh docs/anh/*.png ở lô 9, 12, 20, 25
-.venv-cg/bin/python -m pytest -m integration tests/integration     # T2, T3 ở 5 lô đầu (namespace cg_test)
+deploy/khoi_dong.sh                                 # MinIO, REST catalog, Trino, Superset; đợi mọi container healthy
+PY=.venv-cg/bin/python
+CG_M7_NS=cg_unit $PY -m cg load-trino --run runs/base_unit/seed=0 --reset        # sinh lại lần chạy, nạp 30 lô
+CG_M7_NS=cg      $PY -m cg load-trino --run runs/base_new_value/seed=0 --reset
+CG_M7_NS=cg_unit $PY -m cg serve-trino --run runs/base_unit/seed=0 --reset --production   # T2, T3, T4 (chi phí)
+CG_M7_NS=cg_unit $PY -m cg check-trino --run runs/base_unit/seed=0          # T2: mọi biến thể ở lô 5, 12, 15, 20, 30
+$PY docs/anh/chup_man_hinh.py                       # chạy hai màn demo, dựng dashboard, chụp docs/anh/*.png
+$PY -m pytest -m integration tests/integration      # T2, T3 ở 5 lô đầu (namespace cg_test)
 ```
 
-Kịch bản trình bày 5 phút: [`docs/KICH_BAN_DEMO.md`](docs/KICH_BAN_DEMO.md). Kết quả nghiệm thu T1–T5 và số đo chi phí:
-`PILOT.md` (mục "M7"). Dừng hạ tầng: `cd deploy && docker compose down` (thêm `-v` để xóa dữ liệu).
+Kịch bản trình bày 5 phút, hai màn, kèm lệnh chuẩn bị: [`docs/KICH_BAN_DEMO.md`](docs/KICH_BAN_DEMO.md). Kết quả T1–T5,
+bảng chi phí ở chế độ production và RAM: `PILOT.md` (mục "M7" và "M7: hoàn thiện"). Dừng hạ tầng:
+`cd deploy && docker compose stop` (giữ dữ liệu) hoặc `down -v` (xóa dữ liệu).
 
 ---
 

@@ -1,16 +1,17 @@
-"""Chụp dashboard "ContractGate" (Superset, M7) ở bốn thời điểm của base_new_value, seed 0 → docs/anh/*.png.
+"""Chụp dashboard của hai màn demo (M7, docs/KICH_BAN_DEMO.md) → docs/anh/man<k>_lo<B>_*.png.
 
-    .venv-cg/bin/python docs/anh/chup_man_hinh.py [--run runs/base_new_value/seed=0] [--chrome google-chrome]
+    .venv-cg/bin/python docs/anh/chup_man_hinh.py [--man 1 2] [--chrome google-chrome]
 
-Cần hạ tầng `deploy/` đang chạy, dữ liệu đã nạp (`cg load-trino`) và dashboard đã dựng
-(`deploy/superset/build_dashboard.py`). Script chạy lại vòng `cg serve-trino` từ lô 0 và dừng ở lô 9, 12, 20, 25 để
-chụp; dashboard công khai (vai trò Public) nên Chrome headless không cần đăng nhập. Chỉ dùng thư viện chuẩn và
-Chrome có sẵn trên máy (không cài thêm thư viện chụp ảnh).
+Cần hạ tầng `deploy/` đang chạy và dữ liệu đã nạp (`cg load-trino`) vào namespace của từng màn: màn 1 `cg_unit`
+(base_unit), màn 2 `cg` (base_new_value). Với mỗi màn, script chạy lại `cg serve-trino` từ lô 0 (màn 2 kèm ngưỡng
+của demo), dựng dashboard của màn, rồi dừng ở từng lô cần chụp. Dashboard công khai (vai trò Public) nên Chrome
+headless không cần đăng nhập. Chỉ dùng thư viện chuẩn và Chrome có sẵn trên máy.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,46 +19,65 @@ import time
 from pathlib import Path
 
 OUT = Path(__file__).parent
-URL = "http://localhost:18088/superset/dashboard/contractgate/?standalone=2"
+ROOT = OUT.parents[1]
+BASE = "http://localhost:18088/superset/dashboard/{slug}/?standalone=2"
 MIN_BYTES = 100_000
 MAX_TRY = 6
-SHOTS = [(9, "1_lo09_binh_thuong.png"), (12, "2_lo12_dang_drift.png"), (20, "3_lo20_lo_sua.png"),
-         (25, "4_lo25_sau_sua.png")]
+SCENES = {
+    1: {"run": "runs/base_unit/seed=0", "ns": "cg_unit", "slug": "contractgate-man1",
+        "title": "ContractGate · Màn 1: đổi đơn vị giá (base_unit)", "demo_config": None, "q1": False,
+        "charts": "rev_total,rev_total_zoom",
+        "shots": [(9, "binh_thuong"), (12, "dang_drift"), (20, "lo_sua"), (25, "sau_sua")], "height": 1450},
+    2: {"run": "runs/base_new_value/seed=0", "ns": "cg", "slug": "contractgate-man2",
+        "title": "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)",
+        "demo_config": "deploy/demo/nguong_demo_man2.yaml", "q1": True, "charts": "rev_total,return_rate",
+        "shots": [(12, "pass_clean_full"), (14, "q1_theo_cot_va_su_kien"), (20, "lo_sua")], "height": 1750},
+}
 
 
-def serve(run: str, until: int, reset: bool) -> None:
-    cmd = [sys.executable, "-m", "cg", "serve-trino", "--run", run, "--until", str(until), "--no-compare"]
-    subprocess.run(cmd + (["--reset"] if reset else []), check=True)
+def serve(sc: dict, until: int, reset: bool) -> None:
+    cmd = [sys.executable, "-m", "cg", "serve-trino", "--run", sc["run"], "--until", str(until), "--no-compare"]
+    if sc["demo_config"]:
+        cmd += ["--demo-config", sc["demo_config"]]
+    subprocess.run(cmd + (["--reset"] if reset else []), check=True, cwd=ROOT,
+                   env={**os.environ, "CG_M7_NS": sc["ns"]})
 
 
-def shoot(chrome: str, path: Path, profile: str) -> None:
+def build(sc: dict) -> None:
+    cmd = [sys.executable, "deploy/superset/build_dashboard.py", "--ns", sc["ns"], "--slug", sc["slug"],
+           "--title", sc["title"], "--charts", sc["charts"]] + (["--q1"] if sc["q1"] else [])
+    subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def shoot(chrome: str, url: str, path: Path, profile: str, height: int) -> None:
     """Chụp lại tới khi biểu đồ có dữ liệu. `--virtual-time-budget` của Chrome không đợi truy vấn thật tới Trino, nên
     có lần ảnh chỉ có chữ "Waiting on trino_iceberg"; ảnh như vậy nhỏ hẳn (11–55 KB, ảnh đủ 130–165 KB). Lấy ảnh đầu
     tiên ≥ MIN_BYTES; quá MAX_TRY lần thì báo lỗi. Luôn xem lại ảnh bằng mắt."""
     for _ in range(MAX_TRY):
-        _chrome(chrome, path, profile)
+        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
+                        f"--user-data-dir={profile}", f"--window-size=1500,{height}", "--virtual-time-budget=40000",
+                        f"--screenshot={path}", url], check=True, capture_output=True, timeout=180)
         if path.stat().st_size >= MIN_BYTES:
             return
         time.sleep(5)
     raise SystemExit(f"{path}: sau {MAX_TRY} lần vẫn chưa có dữ liệu ({path.stat().st_size} byte)")
 
 
-def _chrome(chrome: str, path: Path, profile: str) -> None:
-    subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run",
-                    f"--user-data-dir={profile}", "--window-size=1500,1450", "--virtual-time-budget=40000",
-                    f"--screenshot={path}", URL], check=True, capture_output=True, timeout=180)
-
-
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/base_new_value/seed=0")
+    ap.add_argument("--man", type=int, nargs="+", default=[1, 2])
     ap.add_argument("--chrome", default="google-chrome")
     a = ap.parse_args()
     with tempfile.TemporaryDirectory() as prof:
-        for i, (b, name) in enumerate(SHOTS):
-            serve(a.run, b, reset=i == 0)
-            shoot(a.chrome, OUT / name, prof)
-            print(f"lô {b}: {OUT / name}")
+        for k in a.man:
+            sc = SCENES[k]
+            for i, (b, name) in enumerate(sc["shots"]):
+                serve(sc, b, reset=i == 0)
+                if i == 0:
+                    build(sc)
+                path = OUT / f"man{k}_lo{b:02d}_{name}.png"
+                shoot(a.chrome, BASE.format(slug=sc["slug"]), path, prof, sc["height"])
+                print(f"màn {k}, lô {b}: {path}")
 
 
 if __name__ == "__main__":
