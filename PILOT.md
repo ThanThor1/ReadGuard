@@ -107,3 +107,70 @@ khoảng 6 sự kiện mỗi lô. Duration 1 thì chỉ có một lô drift (đo
   này. Cả ba đều đổi đặc tả nên không tự làm.
 
 **Cổng bậc 2: KHÔNG ĐẠT (P4, P11). Dừng ở bậc 2; chưa chạy bậc 3, 4 và Phần E.**
+
+
+## Bậc 2 lần 2: pilot sau khi chốt quyết định (2026-11-07) — ĐẠT
+
+Quyết định (DECISIONS.md, "v2: quyết định sau bậc 2"): P4 bỏ vế err_max; new_value rate mặc định 1.0 (quét 0.1, 0.5,
+1.0); thêm điều bất thường "cấu hình new_value có sự cố widespread". `runs/` của pilot lần 1 đã xóa; `configs/` sinh lại
+(37 cấu hình). Lệnh như lần 1. Không lần chạy nào lỗi; 98 giây cả replay. Cấu hình unit và null_spike dùng lại cache
+luồng của lần 1 (drift không đổi, khóa cache trùng), nên thời gian của chúng thấp hơn.
+
+| Mã | Kiểm tra | Kết quả | Số đo |
+|---|---|---|---|
+| P1 | Sự cố đóng đúng lô F (oracle hoàn hảo) | ĐẠT | 8/8 cấu hình đóng đúng F (20; duration 1 → 16; duration 20 → 35; fix_after 2 → 17; fix_after 20 → 35) |
+| P2 | `duration` có tác dụng | ĐẠT | staleness_mean cb_branch: 3.9315 > 1.2891 > 0.6562 |
+| P3 | `fix_after` có tác dụng | ĐẠT | staleness_mean cb_branch: 3.9315 > 1.2891 > 0.8077 |
+| P4 | Không còn nhóm nhân tạo | ĐẠT | q1 `truth` không có (R, O)/(A, O) ở cả 12 cấu hình (err_max cb_branch ghi thêm: new_value 0.0162, unit 0.3000, null_spike 0.0162) |
+| P5 | Không hết hạn ở mặc định | ĐẠT | hold_recall gate_revert = 1.0000 |
+| P6 | Bất biến §11.5 ở refresh 1 và 3 | ĐẠT | 16/16, 16/16, 8/8, 16/16, 5/5 lần kiểm đạt |
+| P7 | Bộ phát hiện luật không tầm thường | ĐẠT | factor 2 + rules: mark_recall = 0 (không đánh dấu dòng nào); factor 1000 + rules: mark_precision = mark_recall = 1.0 |
+| P8 | Kiểm tra phần dư hoạt động | ĐẠT | unit__recall_0.7: pin_fallback_rate = 1.0, wrong_unlabeled = 0 |
+| P9 | Thời gian | ghi lại | 19.7 s/lần chạy trung bình (4 song song); không cache: 26 s cho 30 lô, 46–47 s cho 45 lô; có cache 8–12 s |
+| P10 | Sự cố đóng khi bộ phát hiện kém | ĐẠT | new_value__precision_0.7 và unit__recall_0.7 đóng ở lô 20 = F |
+| P11 | Đủ dữ liệu lỗi (≥ 20) | ĐẠT | new_value: gốc 396, duration 1 → 72, duration 20 → 1619, fix_after 2 → 396, fix_after 20 → 397, precision 0.7 → 396; null_spike 309; mọi cấu hình unit 3572 |
+
+Điều bất thường phải dừng: **không có**. Không cấu hình new_value nào có sự cố widespread; gate_revert không có
+`wrong_releases > 0` ở oracle hoàn hảo; không có `err_mean` NaN; không có cặp `clean` nào có sai số > 0.5. Script vẫn
+báo `staleness_mean` của gate_revert = 0 ở mọi mức duration và fix_after; như đã ghi ở lần 1, cổng ở chế độ `clean`
+đọc dữ liệu lô hiện tại nên độ cũ bằng 0 theo định nghĩa, tham số không lẽ ra phải ảnh hưởng tới nó, nên không tính là
+điều bất thường phải dừng.
+
+**Bảng chính rút gọn (seed 0, tham số mặc định)**
+
+base_new_value:
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled |
+|---|---|---|---|---|---|---|
+| Không làm gì | 0.2506 | 0.0010 | 0.00 | 0.0 | 50.0 | 50.0 |
+| Chỉ cảnh báo | 0.2506 | 0.0010 | 0.00 | 0.0 | 0.0 | 0.0 |
+| Circuit breaker một điểm | 0.0021 | 0.0014 | 3.44 | 110.0 | 0.0 | 0.0 |
+| Circuit breaker từng nhánh | 0.0021 | 0.0014 | 1.29 | 10.0 | 0.0 | 0.0 |
+| Chỉ ghim snapshot | 0.0021 | 0.0014 | 1.29 | 10.0 | 0.0 | 0.0 |
+| Cổng + loại dòng (drop) | 0.0007 | 0.0008 | 0.00 | 10.0 | 0.0 | 0.0 |
+| Cổng + hoàn tác (đề tài) | 0.0114 | 0.0010 | 0.00 | 10.0 | 0.0 | 0.0 |
+
+base_unit:
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases | wrong_unlabeled |
+|---|---|---|---|---|---|---|
+| Không làm gì | 0.5744 | 0.4732 | 0.00 | 0.0 | 60.0 | 60.0 |
+| Chỉ cảnh báo | 0.5744 | 0.4732 | 0.00 | 0.0 | 0.0 | 0.0 |
+| Circuit breaker một điểm | 0.0112 | 0.0019 | 3.44 | 100.0 | 0.0 | 0.0 |
+| Circuit breaker từng nhánh | 0.0112 | 0.0019 | 1.29 | 0.0 | 0.0 | 0.0 |
+| Chỉ ghim snapshot | 0.0112 | 0.0019 | 1.29 | 0.0 | 0.0 | 0.0 |
+| Cổng + loại dòng (drop) | 0.0027 | 0.0021 | 0.00 | 0.0 | 0.0 | 0.0 |
+| Cổng + hoàn tác (đề tài) | 0.0023 | 0.0017 | 0.00 | 0.0 | 0.0 | 0.0 |
+
+**Điều bất thường thấy được (không phải điều kiện dừng)**
+
+- Với new_value rate 1.0, **gate_revert có err_mean 0.0114, cao hơn cb_branch (0.0021) và gate_drop (0.0007)**. Gần
+  hết đến từ báo cáo `q1` (sai số trung bình 0.087 ở chế độ `clean`): khung nhìn sạch đưa 'X' về giá trị sạch trước
+  đó của dòng, tức 'N' trước lần trả hàng, trong khi `l_linestatus` đã là 'F'. Các dòng này rơi vào nhóm (N, F) vốn
+  rất nhỏ trong TPC-H, làm nhóm đó lệch khoảng 10%. Loại dòng (drop) chỉ làm nhóm (R, F) thiếu vài trăm dòng trên rất
+  nhiều dòng nên lệch ít. Đây là giới hạn "khung nhìn sạch làm số thiếu/cũ chứ không làm số đúng" (mục 11 của báo
+  cáo), lộ rõ khi drift đi qua UPDATE. err_mean_scalar của gate_revert (0.0010) bằng "không làm gì" (0.0010).
+- unit: gate_revert err_mean 0.0023 so với cb_branch 0.0112; staleness 0 so với 1.29; giữ oan 0 ở cả hai.
+
+**Cổng bậc 2: ĐẠT.** Cấu hình tạm `unit__factor_2__rules` được xóa khỏi `runs/` sau khi ghi kết quả (không thuộc
+`configs/`, không vào báo cáo và `seeds-needed`).
