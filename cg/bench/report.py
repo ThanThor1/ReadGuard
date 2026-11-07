@@ -20,7 +20,8 @@ from cg.bench.configs import base_new_value, variants
 from cg.bench.plots import DEFAULT, load_summary
 
 STRATS = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert",
-          "gate_revert_event"]
+          "gate_revert_event", "lin_clean", "hyp_pin"]
+ABL = ["lin_clean", "hyp_pin"]  # hai chiến lược ablation 2×2, thêm vào mọi bảng tổng hợp chiến lược
 MAIN = "gate_revert_event"  # chiến lược chính của đề tài (C13); gate_revert và gate_drop là đối chứng
 STRAT_VI = {
     "nothing": "Không làm gì",
@@ -31,6 +32,8 @@ STRAT_VI = {
     "gate_drop": "Cổng + loại dòng (drop)",
     "gate_revert": "Cổng + hoàn tác theo cột",
     "gate_revert_event": "Cổng + hoàn tác theo sự kiện (đề tài)",
+    "lin_clean": "Ablation: lineage + hoàn tác theo sự kiện, không phép thử",
+    "hyp_pin": "Ablation: phép thử giả thuyết + pin, không làm sạch",
 }
 DRIFTS = [("base_new_value", "new_value (`l_returnflag` = 'X')"),
           ("base_unit", "unit (`l_extendedprice` × 1000)"),
@@ -448,6 +451,10 @@ def sec_setup(d: Data) -> str:
         ("gate_revert", "cổng §8.4, chế độ `clean` dùng hoàn tác theo cột (V_revert, §6); đối chứng"),
         ("gate_revert_event", "cổng §8.4, chế độ `clean` dùng hoàn tác theo sự kiện (V_revert_event, §6.4); "
                               "chiến lược chính"),
+        ("lin_clean", "ablation: báo cáo đọc cột của sự cố → `clean` (V_revert_event) nếu điều kiện clean của "
+                      "§8.4 đạt (certainty, widespread, phần dư), ngược lại `pin`; không chạy phép thử giả thuyết"),
+        ("hyp_pin", "ablation: như gate_revert_event (phép thử giả thuyết, `pass`) nhưng chế độ `clean` thay "
+                    "bằng `pin`"),
     ]]
     metr = [[f"`{m}`", t] for m, t in [
         ("err_mean / err_max", "trung bình / lớn nhất của deviation(hiển thị, đáp án) trên các báo cáo "
@@ -493,7 +500,7 @@ def sec_main(d: Data) -> str:
 
 
 MODES = ["full", "pass", "clean", "pin", "hold", "warn"]
-MODE_STRATS = ["cb_branch", "pin_only", "gate_drop", "gate_revert", "gate_revert_event"]
+MODE_STRATS = ["cb_branch", "pin_only", "gate_drop", "gate_revert", "gate_revert_event", *ABL]
 
 
 def _affected_pairs(d: Data, cid: str) -> pd.DataFrame | None:
@@ -560,7 +567,7 @@ def clean_notable(d: Data, cids: list[str]) -> dict[tuple[str, str], dict]:
             c = tr[(tr.strategy == g) & (tr["mode"] == "clean")]
             if c.empty:
                 continue
-            idx = list(zip(c.seed, c.report_id, c.batch))
+            idx = list(zip(c.seed, c.report_id, c.batch, strict=True))
             vn, vd, e = no.reindex(idx).to_numpy(), dr.reindex(idx).to_numpy(), c.err.to_numpy()
             for k, sel in (("sai hơn nothing", e > vn + 1e-9), ("> 0.1", e > 0.1 + 1e-12)):
                 o = out[(g, k)]
@@ -673,6 +680,66 @@ def sec_headtohead(h: dict) -> str:
     return "\n\n".join(parts)
 
 
+ABL_CFGS = [("base_new_value", "new_value"), ("base_unit", "unit"),
+            ("new_value__type_null_spike", "null_spike"), ("unit__fix_after_null", "unit, không sửa")]
+ABL_STRATS = ["pin_only", "lin_clean", "hyp_pin", MAIN]
+ABL_METRICS = ["err_mean", "err_mean_scalar", "staleness_mean", "unnecessary_holds", "wrong_releases"]
+ABL_DIFFS = [("lin_clean", "pin_only"), ("hyp_pin", "pin_only"), (MAIN, "lin_clean"), (MAIN, "hyp_pin")]
+ABL_TAUS = [0.0, 0.01]
+
+
+def _diff_cell(d: Data, cid: str, m: str, a: str, b: str, **over) -> str:
+    _, _, dd, ci = d.paired(cid, m, a, b, **over)
+    if dd != dd:
+        return "—"
+    k = _dec(m)
+    return f"{dd:+.{k}f} ± {ci:.{k}f}" if ci == ci else f"{dd:+.{k}f}"
+
+
+def sec_ablation(d: Data) -> str:
+    """Ablation 2×2: {không, có} phép thử giả thuyết × {pin, khung nhìn sạch}."""
+    parts = ["## 2e. Ablation 2×2: phép thử giả thuyết × khung nhìn sạch",
+             "Hai thành phần của gate_revert_event được bật/tắt riêng. **Phép thử giả thuyết** (§8.4): báo cáo mà "
+             "mọi giả thuyết cho kết quả lệch `full` không quá tau thì `pass` (hiện số mới, có nhãn). **Khung nhìn "
+             "sạch**: khi phải giữ và điều kiện clean đạt (certainty exact/high, không widespread, phần dư của "
+             "V_revert_event bằng 0) thì hiện V_revert_event; không thì `pin` về lô start_batch − 1.\n\n"
+             + _table(["", "Không làm sạch (pin)", "Khung nhìn sạch"],
+                      [["Không phép thử", "`pin_only`", "`lin_clean`"],
+                       ["Có phép thử", "`hyp_pin`", "`gate_revert_event`"]])
+             + "\n\nTham số replay khác ở mặc định. Ô dạng `trung bình ± nửa KTC 95%` qua seed; bảng hiệu là hiệu "
+             "theo cặp seed `A − B` kèm nửa KTC 95% của hiệu (t-Student, n − 1 bậc tự do). `—`: tập tính rỗng "
+             "(ví dụ err_mean khi không báo cáo nào lệch quá tau)."]
+    k = 1
+    for cid, name in ABL_CFGS:
+        for t in ABL_TAUS:
+            rows = [[f"`{s}`"] + [d.cell(cid, m, s, tau=t) for m in ABL_METRICS] for s in ABL_STRATS]
+            diffs = [[f"`{a}` − `{b}`"] + [_diff_cell(d, cid, m, a, b, tau=t) for m in ABL_METRICS]
+                     for a, b in ABL_DIFFS]
+            parts.append(f"### 2e.{k} {name} · `{cid}` · tau = {t:g} · {d.seeds_done(cid)} seed\n\n"
+                         + _table(["Chiến lược"] + ABL_METRICS, rows) + "\n\n**Hiệu theo cặp seed**\n\n"
+                         + _table(["Hiệu"] + ABL_METRICS, diffs))
+            k += 1
+    return "\n\n".join(parts)
+
+
+def sec_pareto(d: Data) -> str:
+    """Bảng số của runs/figures/pareto_tau.png."""
+    from cg.bench.replay import TAUS_PARETO
+
+    ms = ["unnecessary_holds", "err_mean", "err_mean_scalar", "wrong_releases"]
+    parts = ["## 4b. Đường Pareto theo tau (gate_revert_event; cb_branch làm mốc)",
+             "Các mức tau " + ", ".join(f"{t:g}" for t in TAUS_PARETO) + " chỉ được replay ở tổ hợp có mọi tham "
+             "số khác ở mặc định. Lưu ý: nhãn \"bị ảnh hưởng thật\" phụ thuộc tau (§11.3), nên khi tau tăng, tập báo "
+             "cáo tính err_mean và định nghĩa unnecessary_holds cũng đổi theo; cb_branch vì thế cũng đổi theo tau dù "
+             "quyết định của nó không dùng tau. Hình: `runs/figures/pareto_tau.png` (cb_branch vẽ một điểm ở tau = 0)."]
+    for i, (cid, name) in enumerate(DRIFTS, 1):
+        rows = [[f"{t:g}"] + [d.cell(cid, m, MAIN, tau=t) for m in ms]
+                + [d.cell(cid, m, "cb_branch", tau=t) for m in ms[:3]] for t in TAUS_PARETO]
+        parts.append(f"### 4b.{i} {name}\n\n" + _table(
+            ["tau"] + [f"{m} ({MAIN})" for m in ms] + [f"{m} (cb_branch)" for m in ms[:3]], rows))
+    return "\n\n".join(parts)
+
+
 def _cmp(a, b) -> str:
     if a != a or b != b:
         return "chưa so được"
@@ -711,7 +778,7 @@ def sec_quick(d: Data) -> str:
 def sec_ch1(d: Data) -> str:
     parts = ["## 4. CH1: giữ không cần thiết theo ngưỡng tau"]
     taus = [0.0, 0.01, 0.05]
-    strats = ["cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN]
+    strats = ["cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN, *ABL]
     for i, (cid, name) in enumerate(DRIFTS, 1):
         rows = [[STRAT_VI[s]] + [d.cell(cid, "unnecessary_holds", s, tau=t) for t in taus]
                 + [d.cell(cid, "wrong_releases", s, tau=t) for t in taus] for s in strats]
@@ -733,7 +800,7 @@ def _sweep(d: Data, title: str, ids: list[tuple[str, str]], strats: list[str],
 
 def sec_ch2(d: Data) -> str:
     parts = ["## 5. CH2: sai số và độ cũ theo thời gian lỗi tồn tại"]
-    st = ["cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN]
+    st = ["cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN, *ABL]
     m = ["err_mean", "err_mean_scalar", "err_max", "staleness_mean", "unnecessary_holds",
          "pin_fallback_rate"]
     k = 1
@@ -773,23 +840,23 @@ def sec_ch2(d: Data) -> str:
     parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · new_value", [
         ("rate = 0.1", "new_value__rate_0.1"), ("rate = 0.5", "new_value__rate_0.5"),
         ("rate = 1.0 (gốc)", "base_new_value")],
-        ["cb_branch", "gate_revert", MAIN], m2))
+        ["cb_branch", "gate_revert", MAIN, *ABL], m2))
     k += 1
     parts.append(_sweep(d, f"### 5.{k} Theo drift.rate · unit", [
         ("rate = 0.1", "unit__rate_0.1"), ("rate = 0.5", "unit__rate_0.5"),
-        ("rate = 1.0 (gốc)", "base_unit")], ["cb_branch", "gate_revert", MAIN], m2))
+        ("rate = 1.0 (gốc)", "base_unit")], ["cb_branch", "gate_revert", MAIN, *ABL], m2))
     k += 1
     parts.append(_sweep(d, f"### 5.{k} Theo hệ số đổi đơn vị · unit", [
         ("factor = 1.1", "unit__factor_1.1"), ("factor = 2", "unit__factor_2"),
         ("factor = 10", "unit__factor_10"), ("factor = 1000 (gốc)", "base_unit")],
-        ["cb_branch", "pin_only", "gate_revert", MAIN],
+        ["cb_branch", "pin_only", "gate_revert", MAIN, *ABL],
         ["err_mean", "err_mean_scalar", "staleness_mean", "unnecessary_holds", "wrong_releases",
          "pin_fallback_rate"]))
     k += 1
     rows = []
     for cid, name in DRIFTS[:2]:
         for r in (1, 3, 6):
-            for s in ("nothing", "cb_branch", MAIN):
+            for s in ("nothing", "cb_branch", MAIN, *ABL):
                 rows.append([name.split(" ")[0], str(r), STRAT_VI[s]]
                             + [d.cell(cid, mm, s, refresh_every=r)
                                for mm in ("err_mean", "staleness_mean", "wrong_unlabeled",
@@ -802,7 +869,7 @@ def sec_ch2(d: Data) -> str:
     for cid, name in DRIFTS + [("new_value__fix_after_null", "new_value, không sửa (fix_after = null)"),
                                ("unit__fix_after_null", "unit, không sửa (fix_after = null)")]:
         for mh, label in ((-1, "None"), (3, "3"), (8, "8")):
-            for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN):
+            for s in ("cb_single", "cb_branch", "pin_only", "gate_drop", "gate_revert", MAIN, *ABL):
                 rows.append([name.split(" (")[0], label, STRAT_VI[s]]
                             + [d.cell(cid, mm, s, max_hold=mh)
                                for mm in ("err_mean", "err_mean_scalar", "staleness_mean",
@@ -823,12 +890,12 @@ def sec_ch3(d: Data) -> str:
             ids = [(f"{axis} = 1.0 (gốc)", f"base_{base}")] + [
                 (f"{axis} = {lv:g}", f"{base}__{axis}_{lv:g}") for lv in (0.9, 0.7, 0.5)]
             parts.append(_sweep(d, f"### 6.{k} Theo event_{axis} · {base}", ids,
-                                ["cb_branch", "gate_revert", MAIN], m))
+                                ["cb_branch", "gate_revert", MAIN, *ABL], m))
             k += 1
     rows = []
     for cid, name in DRIFTS[:2]:
         for fp, fn in ((0.0, 0.0), (0.05, 0.0), (0.0, 0.05), (0.05, 0.05)):
-            for s in ("alert_only", "cb_single", "cb_branch", MAIN):
+            for s in ("alert_only", "cb_single", "cb_branch", MAIN, *ABL):
                 rows.append([name.split(" ")[0], f"{fp:g}", f"{fn:g}", STRAT_VI[s]]
                             + [d.cell(cid, mm, s, batch_fp=fp, batch_fn=fn)
                                for mm in ("unnecessary_holds", "wrong_unlabeled", "err_mean")])
@@ -986,6 +1053,7 @@ def sec_figures(runs: Path, out: Path) -> str:
             ("CH2b: sai số từng lô, unit, seed 0", "ch2b_sai_so_theo_lo_base_unit"),
             ("CH2c: drop − revert theo update_frac", "ch2c_drop_tru_revert_theo_update_frac"),
             ("CH3: theo precision / recall", "ch3_theo_precision_recall"),
+            ("Pareto theo tau: unnecessary_holds / err_mean, err_mean_scalar", "pareto_tau"),
             ("Chi phí và lưu trữ", "chi_phi_va_luu_tru")]
     rows = []
     for title, name in figs:
@@ -1068,7 +1136,8 @@ def write_report(runs: Path, out: Path) -> Path:
             "`BAO_CAO_BENCHMARK_v1.md`.")
     h = headtohead(d, ids)
     body = [head, sec_key(d, h, ids), sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d),
-            sec_clean_vs_nothing(d, ids), sec_headtohead(h), sec_quick(d), sec_ch1(d),
+            sec_clean_vs_nothing(d, ids), sec_headtohead(h), sec_ablation(d), sec_quick(d), sec_ch1(d),
+            sec_pareto(d),
             sec_ch2(d), sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d),
             sec_figures(runs, out), sec_limits(h)]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")

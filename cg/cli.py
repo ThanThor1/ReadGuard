@@ -58,7 +58,7 @@ def _gen_configs(a) -> int:
 def _replay(a) -> int:
     from cg.bench.replay import replay_config
 
-    replay_config(Path(a.runs) / a.config_id, a.jobs)
+    replay_config(Path(a.runs) / a.config_id, a.jobs, a.force)
     return 0
 
 
@@ -156,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--config-id", required=True)
     rp.add_argument("--runs", default="runs")
     rp.add_argument("--jobs", type=int, default=1)
+    rp.add_argument("--force", action="store_true", help="replay lại cả seed đã có metrics.parquet")
     rp.set_defaults(fn=_replay)
 
     m = sub.add_parser("metrics", help="Gộp các seed: trung bình + KTC 95%% t-Student (§11.4)")

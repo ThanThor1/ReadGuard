@@ -18,8 +18,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 
 | Mục | Giá trị |
 |---|---|
-| Thời điểm sinh báo cáo | 2026-11-07 18:05 |
-| Commit git | dcb6a75 |
+| Thời điểm sinh báo cáo | 2026-11-07 20:24 |
+| Commit git | b7dd452 (có thay đổi chưa commit trong cg/, reports/, configs/) |
 | Phần mềm | Python 3.11.15 · DuckDB 2.0.0 · sqlglot 30.30.0 · pandas 3.1.1 · numpy 2.4.6 |
 | Máy | AMD Ryzen 5 6600H with Radeon Graphics × 12 luồng, RAM 14.3 GB |
 | Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 480994, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m cg seeds-needed`, `runs/seeds_needed.json`) |
@@ -58,6 +58,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | `gate_drop` | Cổng + loại dòng (drop) | cổng §8.4, chế độ `clean` dùng biến thể `drop` |
 | `gate_revert` | Cổng + hoàn tác theo cột | cổng §8.4, chế độ `clean` dùng hoàn tác theo cột (V_revert, §6); đối chứng |
 | `gate_revert_event` | Cổng + hoàn tác theo sự kiện (đề tài) | cổng §8.4, chế độ `clean` dùng hoàn tác theo sự kiện (V_revert_event, §6.4); chiến lược chính |
+| `lin_clean` | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | ablation: báo cáo đọc cột của sự cố → `clean` (V_revert_event) nếu điều kiện clean của §8.4 đạt (certainty, widespread, phần dư), ngược lại `pin`; không chạy phép thử giả thuyết |
+| `hyp_pin` | Ablation: phép thử giả thuyết + pin, không làm sạch | ablation: như gate_revert_event (phép thử giả thuyết, `pass`) nhưng chế độ `clean` thay bằng `pin` |
 
 **Chỉ số (§11.4)**
 
@@ -91,6 +93,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | Cổng + loại dòng (drop) | 0.0008 ± 0.0000 | 0.0027 ± 0.0000 | 0.0008 ± 0.0000 | 0.0027 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
 | Cổng + hoàn tác theo cột | 0.0116 ± 0.0002 | 0.1103 ± 0.0022 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0009 ± 0.0000 | 0.0028 ± 0.0001 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0009 ± 0.0000 | 0.0028 ± 0.0001 | 0.0010 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | — | 0.000 ± 0.000 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0019 ± 0.0001 | 0.0162 ± 0.0011 | 0.0012 ± 0.0001 | 0.0047 ± 0.0002 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.833 ± 0.000 | 1.000 ± 0.000 | 0.909 ± 0.000 | — | 1.000 ± 0.000 |
 
 ### 2.2 unit (`l_extendedprice` × 1000) · cấu hình `base_unit` · 20 seed
 
@@ -104,6 +108,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | Cổng + loại dòng (drop) | 0.0071 ± 0.0027 | 0.0848 ± 0.0368 | 0.0020 ± 0.0001 | 0.0074 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
 | Cổng + hoàn tác theo cột | 0.0062 ± 0.0025 | 0.0750 ± 0.0354 | 0.0016 ± 0.0000 | 0.0066 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0062 ± 0.0025 | 0.0750 ± 0.0354 | 0.0016 ± 0.0000 | 0.0066 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0062 ± 0.0025 | 0.0750 ± 0.0354 | 0.0016 ± 0.0000 | 0.0066 ± 0.0001 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.996 ± 0.003 | 1.000 ± 0.000 | 0.998 ± 0.002 | — | 0.000 ± 0.000 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0122 ± 0.0028 | 0.1800 ± 0.0359 | 0.0019 ± 0.0001 | 0.0100 ± 0.0006 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 
 ### 2.3 null_spike (`l_discount` = NULL) · cấu hình `new_value__type_null_spike` · 20 seed
 
@@ -117,6 +123,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | Cổng + loại dòng (drop) | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 | Cổng + hoàn tác theo cột | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.86 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.749 ± 0.003 | 1.000 ± 0.000 | 0.856 ± 0.002 | — | 1.000 ± 0.000 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0021 ± 0.0001 | 0.0162 ± 0.0011 | 0.0003 ± 0.0000 | 0.0015 ± 0.0001 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.998 ± 0.003 | 1.000 ± 0.000 | 0.999 ± 0.002 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 
 ### 2.4 new_value (`l_returnflag` = 'X') · toàn bộ lô 1–30
 
@@ -130,6 +138,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | Cổng + loại dòng (drop) | 0.0004 ± 0.0000 | 0.0004 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo cột | 0.0062 ± 0.0001 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0005 ± 0.0000 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0005 ± 0.0000 | 0.0006 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0010 ± 0.0000 | 0.0007 ± 0.0000 | 0.69 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 
 ### 2.5 unit (`l_extendedprice` × 1000) · toàn bộ lô 1–30
 
@@ -143,6 +153,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | Cổng + loại dòng (drop) | 0.0038 ± 0.0014 | 0.0011 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo cột | 0.0033 ± 0.0013 | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0033 ± 0.0013 | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0033 ± 0.0013 | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0065 ± 0.0015 | 0.0010 ± 0.0001 | 0.69 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 
 ### 2.6 null_spike (`l_discount` = NULL) · toàn bộ lô 1–30
 
@@ -156,6 +168,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 | Cổng + loại dòng (drop) | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo cột | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.46 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 0.34 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 
 ## 2b. Sai số theo chế độ hiển thị (vết từng lô, tham số mặc định)
 
@@ -170,6 +184,8 @@ Chỉ tính các cặp (báo cáo, lô) trong cửa sổ đánh giá của các 
 | Cổng + loại dòng (drop) | 30.0 · 0.0000 | — | 50.0 · 0.0012 | — | — | — |
 | Cổng + hoàn tác theo cột | 30.0 · 0.0000 | — | 50.0 · 0.0186 | — | — | — |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 30.0 · 0.0000 | — | 50.0 · 0.0015 | — | — | — |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 30.0 · 0.0000 | — | 50.0 · 0.0015 | — | — | — |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 30.0 · 0.0000 | — | — | 50.0 · 0.0030 | — | — |
 
 ### 2b.2 Theo chế độ · unit (`l_extendedprice` × 1000)
 
@@ -180,6 +196,8 @@ Chỉ tính các cặp (báo cáo, lô) trong cửa sổ đánh giá của các 
 | Cổng + loại dòng (drop) | 36.0 · 0.0000 | 0.2 · 0.0000 | 59.8 · 0.0115 | — | — | — |
 | Cổng + hoàn tác theo cột | 36.0 · 0.0000 | 0.2 · 0.0000 | 59.8 · 0.0100 | — | — | — |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 36.0 · 0.0000 | 0.2 · 0.0000 | 59.8 · 0.0100 | — | — | — |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 36.0 · 0.0000 | — | 60.0 · 0.0100 | — | — | — |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 36.0 · 0.0000 | 0.2 · 0.0000 | — | 59.8 · 0.0197 | — | — |
 
 ### 2b.3 Theo chế độ · null_spike (`l_discount` = NULL)
 
@@ -190,6 +208,8 @@ Chỉ tính các cặp (báo cáo, lô) trong cửa sổ đánh giá của các 
 | Cổng + loại dòng (drop) | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
 | Cổng + hoàn tác theo cột | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 18.0 · 0.0000 | — | — | 30.0 · 0.0033 | — | — |
 
 ## 2c. Cặp ở chế độ clean đáng ghi lại: sai hơn "không làm gì", hoặc sai số > 0.1
 
@@ -338,6 +358,161 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | null_spike | `top10_parts` | 0 | 0 | 0 | 0 | — |
 | **null_spike** | **tổng** | **0** | **0** | **0** | **0** | **—** |
 
+## 2e. Ablation 2×2: phép thử giả thuyết × khung nhìn sạch
+
+Hai thành phần của gate_revert_event được bật/tắt riêng. **Phép thử giả thuyết** (§8.4): báo cáo mà mọi giả thuyết cho kết quả lệch `full` không quá tau thì `pass` (hiện số mới, có nhãn). **Khung nhìn sạch**: khi phải giữ và điều kiện clean đạt (certainty exact/high, không widespread, phần dư của V_revert_event bằng 0) thì hiện V_revert_event; không thì `pin` về lô start_batch − 1.
+
+|  | Không làm sạch (pin) | Khung nhìn sạch |
+|---|---|---|
+| Không phép thử | `pin_only` | `lin_clean` |
+| Có phép thử | `hyp_pin` | `gate_revert_event` |
+
+Tham số replay khác ở mặc định. Ô dạng `trung bình ± nửa KTC 95%` qua seed; bảng hiệu là hiệu theo cặp seed `A − B` kèm nửa KTC 95% của hiệu (t-Student, n − 1 bậc tự do). `—`: tập tính rỗng (ví dụ err_mean khi không báo cáo nào lệch quá tau).
+
+### 2e.1 new_value · `base_new_value` · tau = 0 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | -0.0010 ± 0.0001 | -0.0002 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | -0.0010 ± 0.0001 | -0.0002 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.2 new_value · `base_new_value` · tau = 0.01 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0029 ± 0.0002 | — | 1.29 ± 0.00 | 40.0 ± 0.0 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0007 ± 0.0000 | — | 0.00 ± 0.00 | 40.0 ± 0.0 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0029 ± 0.0002 | — | 0.43 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0007 ± 0.0000 | — | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | -0.0022 ± 0.0002 | — | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | +0.0000 ± 0.0000 | — | -0.86 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | — | +0.00 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | -0.0022 ± 0.0002 | — | -0.43 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.3 unit · `base_unit` · tau = 0 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | -0.0060 ± 0.0023 | -0.0003 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | -0.0000 ± 0.0000 | -0.0000 ± 0.0000 | -0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | -0.0060 ± 0.0023 | -0.0003 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.4 unit · `base_unit` · tau = 0.01 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | -0.0060 ± 0.0023 | -0.0003 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | -0.0000 ± 0.0000 | -0.0000 ± 0.0000 | -0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | -0.0060 ± 0.0023 | -0.0003 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.5 null_spike · `new_value__type_null_spike` · tau = 0 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 10.1 ± 0.1 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.1 ± 0.1 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | -0.21 ± 0.00 | -10.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | -0.21 ± 0.00 | -10.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.6 null_spike · `new_value__type_null_spike` · tau = 0.01 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | — | — | 0.86 ± 0.00 | 40.0 ± 0.0 | 0.0 ± 0.0 |
+| `lin_clean` | — | — | 0.86 ± 0.00 | 40.0 ± 0.0 | 0.0 ± 0.0 |
+| `hyp_pin` | — | — | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | — | — | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | — | — | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | — | — | -0.86 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | — | — | -0.86 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | — | — | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.7 unit, không sửa · `unit__fix_after_null` · tau = 0 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | -0.0322 ± 0.0068 | -0.0076 ± 0.0004 | -6.94 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | -0.0000 ± 0.0000 | -0.0000 ± 0.0000 | -0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | -0.0322 ± 0.0068 | -0.0076 ± 0.0004 | -6.94 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 2e.8 unit, không sửa · `unit__fix_after_null` · tau = 0.01 · 20 seed
+
+| Chiến lược | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `pin_only` | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `lin_clean` | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 |
+| `hyp_pin` | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| `gate_revert_event` | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+**Hiệu theo cặp seed**
+
+| Hiệu | err_mean | err_mean_scalar | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| `lin_clean` − `pin_only` | -0.0322 ± 0.0068 | -0.0076 ± 0.0004 | -6.94 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| `hyp_pin` − `pin_only` | -0.0000 ± 0.0000 | -0.0000 ± 0.0000 | -0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| `gate_revert_event` − `hyp_pin` | -0.0322 ± 0.0068 | -0.0076 ± 0.0004 | -6.94 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
 ## 3. Đọc nhanh (câu theo mẫu, số lấy từ mục 2)
 - **new_value (`l_returnflag` = 'X'):** gate_revert_event có err_mean 0.0009 (hoàn tác theo cột: 0.0116), thấp hơn cb_branch (0.0019) và thấp hơn pin_only (0.0019); err_mean_scalar 0.0010 so với 0.0012 của cb_branch (thấp hơn); staleness_mean 0.00 so với 1.29 của cb_branch; unnecessary_holds 10.0 so với 10.0 của cb_branch; wrong_releases 0.0; wrong_unlabeled 0.0; hold_recall 1.000; pin_fallback_rate 0.000.
 - **unit (`l_extendedprice` × 1000):** gate_revert_event có err_mean 0.0062 (hoàn tác theo cột: 0.0062), thấp hơn cb_branch (0.0122) và thấp hơn pin_only (0.0122); err_mean_scalar 0.0016 so với 0.0019 của cb_branch (thấp hơn); staleness_mean 0.00 so với 1.29 của cb_branch; unnecessary_holds 0.0 so với 0.2 của cb_branch; wrong_releases 0.0; wrong_unlabeled 0.0; hold_recall 1.000; pin_fallback_rate 0.000.
@@ -355,6 +530,8 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | Cổng + loại dòng (drop) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo cột | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 10.0 ± 0.0 | 40.0 ± 0.0 | 40.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 
 ### 4.2 unit (`l_extendedprice` × 1000)
 
@@ -366,6 +543,8 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | Cổng + loại dòng (drop) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo cột | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.2 ± 0.2 | 0.2 ± 0.2 | 0.3 ± 0.3 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 
 ### 4.3 null_spike (`l_discount` = NULL)
 
@@ -377,6 +556,51 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | Cổng + loại dòng (drop) | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo cột | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 10.1 ± 0.1 | 40.0 ± 0.0 | 40.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Ablation: phép thử giả thuyết + pin, không làm sạch | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+
+## 4b. Đường Pareto theo tau (gate_revert_event; cb_branch làm mốc)
+
+Các mức tau 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1 chỉ được replay ở tổ hợp có mọi tham số khác ở mặc định. Lưu ý: nhãn "bị ảnh hưởng thật" phụ thuộc tau (§11.3), nên khi tau tăng, tập báo cáo tính err_mean và định nghĩa unnecessary_holds cũng đổi theo; cb_branch vì thế cũng đổi theo tau dù quyết định của nó không dùng tau. Hình: `runs/figures/pareto_tau.png` (cb_branch vẽ một điểm ở tau = 0).
+
+### 4b.1 new_value (`l_returnflag` = 'X')
+
+| tau | unnecessary_holds (gate_revert_event) | err_mean (gate_revert_event) | err_mean_scalar (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean (cb_branch) | err_mean_scalar (cb_branch) |
+|---|---|---|---|---|---|---|---|
+| 0 | 10.0 ± 0.0 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 |
+| 0.001 | 0.1 ± 0.1 | 0.0010 ± 0.0000 | 0.0013 ± 0.0000 | 0.0 ± 0.0 | 22.4 ± 0.4 | 0.0023 ± 0.0001 | 0.0016 ± 0.0001 |
+| 0.002 | 0.0 ± 0.0 | 0.0010 ± 0.0000 | 0.0013 ± 0.0000 | 0.0 ± 0.0 | 26.1 ± 0.2 | 0.0023 ± 0.0001 | 0.0016 ± 0.0001 |
+| 0.005 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
+| 0.01 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
+| 0.02 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
+| 0.05 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
+| 0.1 | 0.0 ± 0.0 | 0.0007 ± 0.0000 | — | 0.0 ± 0.0 | 40.0 ± 0.0 | 0.0029 ± 0.0002 | — |
+
+### 4b.2 unit (`l_extendedprice` × 1000)
+
+| tau | unnecessary_holds (gate_revert_event) | err_mean (gate_revert_event) | err_mean_scalar (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean (cb_branch) | err_mean_scalar (cb_branch) |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.001 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.002 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.005 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.01 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.02 | 0.0 ± 0.0 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.05 | 0.0 ± 0.0 | 0.0063 ± 0.0025 | 0.0018 ± 0.0002 | 0.0 ± 0.0 | 0.3 ± 0.3 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+| 0.1 | 0.0 ± 0.0 | 0.0066 ± 0.0025 | 0.0027 ± 0.0006 | 0.0 ± 0.0 | 0.8 ± 0.4 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 |
+
+### 4b.3 null_spike (`l_discount` = NULL)
+
+| tau | unnecessary_holds (gate_revert_event) | err_mean (gate_revert_event) | err_mean_scalar (gate_revert_event) | wrong_releases (gate_revert_event) | unnecessary_holds (cb_branch) | err_mean (cb_branch) | err_mean_scalar (cb_branch) |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.1 ± 0.1 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.0 ± 0.0 | 10.1 ± 0.1 | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 |
+| 0.001 | 1.3 ± 1.1 | 0.0048 ± 0.0005 | — | 0.0 ± 0.0 | 37.5 ± 1.4 | 0.0057 ± 0.0006 | — |
+| 0.002 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
+| 0.005 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
+| 0.01 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
+| 0.02 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
+| 0.05 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
+| 0.1 | 0.0 ± 0.0 | — | — | 0.0 ± 0.0 | 40.0 ± 0.0 | — | — |
 
 ## 5. CH2: sai số và độ cũ theo thời gian lỗi tồn tại
 
@@ -389,16 +613,22 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | duration = 1 | Cổng + loại dòng (drop) | 20 | 0.0002 ± 0.0000 | 0.0002 ± 0.0000 | 0.0005 ± 0.0000 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 1 | Cổng + hoàn tác theo cột | 20 | 0.0023 ± 0.0001 | 0.0002 ± 0.0000 | 0.0220 ± 0.0012 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0002 ± 0.0000 | 0.0002 ± 0.0000 | 0.0007 ± 0.0002 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0002 ± 0.0000 | 0.0002 ± 0.0000 | 0.0007 ± 0.0002 | 0.00 ± 0.00 | 6.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0010 ± 0.0001 | 0.0006 ± 0.0000 | 0.0098 ± 0.0009 | 0.66 ± 0.00 | 6.0 ± 0.0 | 1.000 ± 0.000 |
 | duration = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | duration = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.1103 ± 0.0022 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | duration = 20 | Circuit breaker từng nhánh | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 20 | Chỉ ghim snapshot | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 1.000 ± 0.000 |
 | duration = 20 | Cổng + loại dòng (drop) | 20 | 0.0030 ± 0.0000 | 0.0032 ± 0.0000 | 0.0109 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 20 | Cổng + hoàn tác theo cột | 20 | 0.0470 ± 0.0005 | 0.0042 ± 0.0000 | 0.4477 ± 0.0055 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0036 ± 0.0000 | 0.0042 ± 0.0000 | 0.0109 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0036 ± 0.0000 | 0.0042 ± 0.0000 | 0.0109 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.2 Theo drift.duration · unit
 
@@ -409,16 +639,22 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | duration = 1 | Cổng + loại dòng (drop) | 20 | 0.0014 ± 0.0011 | 0.0005 ± 0.0001 | 0.0168 ± 0.0168 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 1 | Cổng + hoàn tác theo cột | 20 | 0.0013 ± 0.0011 | 0.0004 ± 0.0001 | 0.0167 ± 0.0168 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0013 ± 0.0011 | 0.0004 ± 0.0001 | 0.0167 ± 0.0168 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0013 ± 0.0011 | 0.0004 ± 0.0001 | 0.0167 ± 0.0168 | 0.00 ± 0.00 | 1.5 ± 1.2 | 0.000 ± 0.000 |
+| duration = 1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0066 ± 0.0022 | 0.0008 ± 0.0002 | 0.1165 ± 0.0370 | 0.63 ± 0.02 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | duration = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | duration = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
 | duration = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0071 ± 0.0027 | 0.0020 ± 0.0001 | 0.0848 ± 0.0368 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| duration = 5 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | duration = 20 | Circuit breaker từng nhánh | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | duration = 20 | Chỉ ghim snapshot | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
 | duration = 20 | Cổng + loại dòng (drop) | 20 | 0.0273 ± 0.0035 | 0.0081 ± 0.0001 | 0.2600 ± 0.0513 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 20 | Cổng + hoàn tác theo cột | 20 | 0.0251 ± 0.0041 | 0.0065 ± 0.0000 | 0.2550 ± 0.0536 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | duration = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0251 ± 0.0041 | 0.0065 ± 0.0000 | 0.2550 ± 0.0536 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| duration = 20 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0251 ± 0.0041 | 0.0065 ± 0.0000 | 0.2550 ± 0.0536 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| duration = 20 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.3 Theo drift.fix_after (đội nguồn sửa sau bao nhiêu lô) · new_value
 
@@ -429,21 +665,29 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | fix_after = 2 | Cổng + loại dòng (drop) | 20 | 0.0006 ± 0.0000 | 0.0006 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 2 | Cổng + hoàn tác theo cột | 20 | 0.0089 ± 0.0002 | 0.0008 ± 0.0000 | 0.1101 ± 0.0022 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 2 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0007 ± 0.0000 | 0.0008 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0007 ± 0.0000 | 0.0008 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 7.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0012 ± 0.0001 | 0.0008 ± 0.0000 | 0.0117 ± 0.0009 | 0.81 ± 0.00 | 7.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.1103 ± 0.0022 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0162 ± 0.0011 | 1.29 ± 0.00 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = 20 | Circuit breaker từng nhánh | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 20 | Chỉ ghim snapshot | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = 20 | Cổng + loại dòng (drop) | 20 | 0.0011 ± 0.0000 | 0.0012 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 20 | Cổng + hoàn tác theo cột | 20 | 0.0173 ± 0.0003 | 0.0015 ± 0.0000 | 0.1112 ± 0.0023 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0013 ± 0.0000 | 0.0015 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0013 ± 0.0000 | 0.0015 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 25.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0057 ± 0.0002 | 0.0037 ± 0.0002 | 0.0402 ± 0.0017 | 3.93 ± 0.00 | 25.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = null (không sửa) | Circuit breaker từng nhánh | 20 | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 0.0588 ± 0.0024 | 6.94 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = null (không sửa) | Chỉ ghim snapshot | 20 | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 0.0588 ± 0.0024 | 6.94 ± 0.00 | 36.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = null (không sửa) | Cổng + loại dòng (drop) | 20 | 0.0014 ± 0.0000 | 0.0015 ± 0.0000 | 0.0027 ± 0.0000 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = null (không sửa) | Cổng + hoàn tác theo cột | 20 | 0.0221 ± 0.0004 | 0.0020 ± 0.0000 | 0.1119 ± 0.0023 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = null (không sửa) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0017 ± 0.0000 | 0.0020 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0017 ± 0.0000 | 0.0020 ± 0.0000 | 0.0028 ± 0.0001 | 0.00 ± 0.00 | 36.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 0.0588 ± 0.0024 | 6.94 ± 0.00 | 36.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.4 Theo drift.fix_after (đội nguồn sửa sau bao nhiêu lô) · unit
 
@@ -454,21 +698,29 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | fix_after = 2 | Cổng + loại dòng (drop) | 20 | 0.0057 ± 0.0021 | 0.0016 ± 0.0000 | 0.0754 ± 0.0352 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 2 | Cổng + hoàn tác theo cột | 20 | 0.0050 ± 0.0020 | 0.0013 ± 0.0000 | 0.0655 ± 0.0332 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 2 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0050 ± 0.0020 | 0.0013 ± 0.0000 | 0.0655 ± 0.0332 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 2 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0050 ± 0.0020 | 0.0013 ± 0.0000 | 0.0655 ± 0.0332 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = 2 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0078 ± 0.0024 | 0.0012 ± 0.0001 | 0.1361 ± 0.0371 | 0.81 ± 0.00 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = 5 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | fix_after = 5 (gốc) | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
 | fix_after = 5 (gốc) | Cổng + loại dòng (drop) | 20 | 0.0071 ± 0.0027 | 0.0020 ± 0.0001 | 0.0848 ± 0.0368 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 5 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 5 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0750 ± 0.0354 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = 5 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.1800 ± 0.0359 | 1.29 ± 0.00 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = 20 | Circuit breaker từng nhánh | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | fix_after = 20 | Chỉ ghim snapshot | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
 | fix_after = 20 | Cổng + loại dòng (drop) | 20 | 0.0118 ± 0.0030 | 0.0030 ± 0.0001 | 0.1266 ± 0.0321 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 20 | Cổng + hoàn tác theo cột | 20 | 0.0104 ± 0.0031 | 0.0024 ± 0.0000 | 0.1170 ± 0.0334 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = 20 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0104 ± 0.0031 | 0.0024 ± 0.0000 | 0.1170 ± 0.0334 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = 20 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0104 ± 0.0031 | 0.0024 ± 0.0000 | 0.1170 ± 0.0334 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = 20 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0286 ± 0.0047 | 0.0060 ± 0.0003 | 0.3000 ± 0.0662 | 3.93 ± 0.00 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | fix_after = null (không sửa) | Circuit breaker từng nhánh | 20 | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 0.3700 ± 0.0550 | 6.94 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | fix_after = null (không sửa) | Chỉ ghim snapshot | 20 | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 0.3700 ± 0.0550 | 6.94 ± 0.00 | 0.2 ± 0.2 | 1.000 ± 0.000 |
 | fix_after = null (không sửa) | Cổng + loại dòng (drop) | 20 | 0.0149 ± 0.0034 | 0.0037 ± 0.0001 | 0.1555 ± 0.0315 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = null (không sửa) | Cổng + hoàn tác theo cột | 20 | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.1410 ± 0.0344 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | fix_after = null (không sửa) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.1410 ± 0.0344 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.1410 ± 0.0344 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| fix_after = null (không sửa) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 0.3700 ± 0.0550 | 6.94 ± 0.00 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.5 Ba cách làm sạch theo update_frac (CH2c): loại dòng, hoàn tác theo cột, theo sự kiện
 
@@ -487,12 +739,18 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | rate = 0.1 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.1 | Cổng + hoàn tác theo cột | 20 | 0.0011 ± 0.0001 | 0.0001 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0001 ± 0.0000 | 0.0001 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0001 ± 0.0000 | 0.0001 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | rate = 0.5 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0059 ± 0.0002 | 0.0005 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0005 ± 0.0000 | 0.0005 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0005 ± 0.0000 | 0.0005 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | rate = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 10.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.7 Theo drift.rate · unit
 
@@ -501,12 +759,18 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | rate = 0.1 | Circuit breaker từng nhánh | 20 | 0.0129 ± 0.0029 | 0.0014 ± 0.0004 | 4.8 ± 2.1 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.1 | Cổng + hoàn tác theo cột | 20 | 0.0014 ± 0.0011 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0014 ± 0.0011 | 0.0002 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0014 ± 0.0011 | 0.0002 ± 0.0000 | 4.8 ± 2.1 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0129 ± 0.0029 | 0.0013 ± 0.0004 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | rate = 0.5 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.7 ± 0.3 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0041 ± 0.0022 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0041 ± 0.0022 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0041 ± 0.0022 | 0.0008 ± 0.0000 | 0.7 ± 0.3 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 0.5 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | rate = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | rate = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| rate = 1.0 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.8 Theo hệ số đổi đơn vị · unit
 
@@ -516,18 +780,26 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | factor = 1.1 | Chỉ ghim snapshot | 20 | 0.0058 ± 0.0029 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 8.9 ± 1.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 1.1 | Cổng + hoàn tác theo cột | 20 | 0.0040 ± 0.0017 | 0.0019 ± 0.0001 | 1.11 ± 0.03 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 1.1 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0040 ± 0.0017 | 0.0019 ± 0.0001 | 1.11 ± 0.03 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 1.1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0058 ± 0.0029 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 8.9 ± 1.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 1.1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0040 ± 0.0017 | 0.0019 ± 0.0001 | 1.11 ± 0.03 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 2 | Circuit breaker từng nhánh | 20 | 0.0117 ± 0.0031 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 3.4 ± 1.7 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | factor = 2 | Chỉ ghim snapshot | 20 | 0.0117 ± 0.0031 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 3.4 ± 1.7 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 2 | Cổng + hoàn tác theo cột | 20 | 0.0101 ± 0.0029 | 0.0019 ± 0.0001 | 1.23 ± 0.04 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 2 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0101 ± 0.0029 | 0.0019 ± 0.0001 | 1.23 ± 0.04 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 2 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0117 ± 0.0031 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 3.4 ± 1.7 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| factor = 2 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0101 ± 0.0029 | 0.0019 ± 0.0001 | 1.23 ± 0.04 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 10 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | factor = 10 | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 10 | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | factor = 10 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 10 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 10 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 1000 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | factor = 1000 (gốc) | Chỉ ghim snapshot | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | factor = 1000 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | factor = 1000 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 1000 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| factor = 1000 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 5.9 Theo refresh_every (replay)
 
@@ -536,21 +808,33 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | new_value | 1 | Không làm gì | 0.2506 ± 0.0000 | 0.00 ± 0.00 | 50.0 ± 0.0 | 0.0 ± 0.0 |
 | new_value | 1 | Circuit breaker từng nhánh | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | new_value | 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| new_value | 1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0009 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| new_value | 1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | new_value | 3 | Không làm gì | 0.2257 ± 0.0000 | 1.00 ± 0.00 | 45.0 ± 0.0 | 139.8 ± 1.1 |
 | new_value | 3 | Circuit breaker từng nhánh | 0.0024 ± 0.0001 | 2.27 ± 0.00 | 0.0 ± 0.0 | 133.8 ± 1.1 |
 | new_value | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0011 ± 0.0000 | 1.00 ± 0.00 | 0.0 ± 0.0 | 133.8 ± 1.1 |
+| new_value | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0011 ± 0.0000 | 1.00 ± 0.00 | 0.0 ± 0.0 | 133.8 ± 1.1 |
+| new_value | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0024 ± 0.0001 | 2.27 ± 0.00 | 0.0 ± 0.0 | 133.8 ± 1.1 |
 | new_value | 6 | Không làm gì | 0.3008 ± 0.0000 | 2.50 ± 0.00 | 60.0 ± 0.0 | 152.8 ± 1.3 |
 | new_value | 6 | Circuit breaker từng nhánh | 0.0049 ± 0.0002 | 5.03 ± 0.00 | 0.0 ± 0.0 | 142.8 ± 1.3 |
 | new_value | 6 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0016 ± 0.0001 | 2.50 ± 0.00 | 0.0 ± 0.0 | 142.8 ± 1.3 |
+| new_value | 6 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0016 ± 0.0001 | 2.50 ± 0.00 | 0.0 ± 0.0 | 142.8 ± 1.3 |
+| new_value | 6 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0038 ± 0.0001 | 4.19 ± 0.00 | 0.0 ± 0.0 | 142.8 ± 1.3 |
 | unit | 1 | Không làm gì | 0.5770 ± 0.0104 | 0.00 ± 0.00 | 59.8 ± 0.2 | 0.0 ± 0.0 |
 | unit | 1 | Circuit breaker từng nhánh | 0.0122 ± 0.0028 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | unit | 1 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0062 ± 0.0025 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| unit | 1 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0062 ± 0.0025 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| unit | 1 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0122 ± 0.0028 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 |
 | unit | 3 | Không làm gì | 0.5270 ± 0.0105 | 1.00 ± 0.00 | 54.0 ± 0.0 | 137.1 ± 0.7 |
 | unit | 3 | Circuit breaker từng nhánh | 0.0165 ± 0.0031 | 2.27 ± 0.00 | 0.0 ± 0.0 | 137.1 ± 0.7 |
 | unit | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0112 ± 0.0026 | 1.00 ± 0.00 | 0.0 ± 0.0 | 137.1 ± 0.7 |
+| unit | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0112 ± 0.0026 | 1.00 ± 0.00 | 0.0 ± 0.0 | 137.1 ± 0.7 |
+| unit | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0165 ± 0.0031 | 2.27 ± 0.00 | 0.0 ± 0.0 | 137.1 ± 0.7 |
 | unit | 6 | Không làm gì | 0.6981 ± 0.0140 | 2.50 ± 0.00 | 72.0 ± 0.0 | 146.9 ± 0.4 |
 | unit | 6 | Circuit breaker từng nhánh | 0.0284 ± 0.0044 | 5.03 ± 0.00 | 0.0 ± 0.0 | 146.9 ± 0.4 |
 | unit | 6 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0166 ± 0.0035 | 2.50 ± 0.00 | 0.0 ± 0.0 | 146.9 ± 0.4 |
+| unit | 6 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0166 ± 0.0035 | 2.50 ± 0.00 | 0.0 ± 0.0 | 146.9 ± 0.4 |
+| unit | 6 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0238 ± 0.0039 | 4.19 ± 0.00 | 0.0 ± 0.0 | 146.9 ± 0.4 |
 
 ### 5.10 Theo hạn giữ max_hold (replay, áp như nhau cho mọi chiến lược có giữ)
 
@@ -562,90 +846,120 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | new_value | None | Cổng + loại dòng (drop) | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value | None | Cổng + hoàn tác theo cột | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value | None | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value | 3 | Circuit breaker một điểm | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
 | new_value | 3 | Circuit breaker từng nhánh | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
 | new_value | 3 | Chỉ ghim snapshot | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
 | new_value | 3 | Cổng + loại dòng (drop) | 0.1756 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
 | new_value | 3 | Cổng + hoàn tác theo cột | 0.1773 ± 0.0001 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
 | new_value | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.1757 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.1757 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
+| new_value | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.1758 ± 0.0000 | 0.0010 ± 0.0000 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.300 ± 0.000 |
 | new_value | 8 | Circuit breaker một điểm | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 2.25 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
 | new_value | 8 | Circuit breaker từng nhánh | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
 | new_value | 8 | Chỉ ghim snapshot | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
 | new_value | 8 | Cổng + loại dòng (drop) | 0.0507 ± 0.0000 | 0.0008 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
 | new_value | 8 | Cổng + hoàn tác theo cột | 0.0589 ± 0.0002 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
 | new_value | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0508 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0508 ± 0.0000 | 0.0010 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
+| new_value | 8 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0514 ± 0.0001 | 0.0011 ± 0.0000 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.000 |
 | unit | None | Circuit breaker một điểm | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 3.44 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit | None | Circuit breaker từng nhánh | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit | None | Chỉ ghim snapshot | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit | None | Cổng + loại dòng (drop) | 0.0071 ± 0.0027 | 0.0020 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit | None | Cổng + hoàn tác theo cột | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit | None | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 1.29 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit | 3 | Circuit breaker một điểm | 0.4128 ± 0.0085 | 0.3602 ± 0.0255 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
 | unit | 3 | Circuit breaker từng nhánh | 0.4128 ± 0.0085 | 0.3602 ± 0.0255 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
 | unit | 3 | Chỉ ghim snapshot | 0.4128 ± 0.0085 | 0.3602 ± 0.0255 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
 | unit | 3 | Cổng + loại dòng (drop) | 0.4108 ± 0.0082 | 0.3560 ± 0.0250 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
 | unit | 3 | Cổng + hoàn tác theo cột | 0.4107 ± 0.0082 | 0.3559 ± 0.0250 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
 | unit | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.4107 ± 0.0082 | 0.3559 ± 0.0250 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
+| unit | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.4122 ± 0.0084 | 0.3603 ± 0.0255 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.297 ± 0.002 |
+| unit | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.4113 ± 0.0083 | 0.3559 ± 0.0250 | 0.14 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.301 ± 0.001 |
 | unit | 8 | Circuit breaker một điểm | 0.1260 ± 0.0037 | 0.1050 ± 0.0072 | 2.25 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
 | unit | 8 | Circuit breaker từng nhánh | 0.1260 ± 0.0037 | 0.1050 ± 0.0072 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
 | unit | 8 | Chỉ ghim snapshot | 0.1260 ± 0.0037 | 0.1050 ± 0.0072 | 0.84 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
 | unit | 8 | Cổng + loại dòng (drop) | 0.1215 ± 0.0037 | 0.1001 ± 0.0080 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
 | unit | 8 | Cổng + hoàn tác theo cột | 0.1209 ± 0.0037 | 0.0998 ± 0.0079 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
 | unit | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.1209 ± 0.0037 | 0.0998 ± 0.0079 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
+| unit | 8 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.1226 ± 0.0035 | 0.1050 ± 0.0072 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.799 ± 0.001 |
+| unit | 8 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.1243 ± 0.0038 | 0.0999 ± 0.0079 | 0.85 ± 0.01 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.803 ± 0.003 |
 | null_spike | None | Circuit breaker một điểm | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 3.44 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | null_spike | None | Circuit breaker từng nhánh | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | null_spike | None | Chỉ ghim snapshot | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | null_spike | None | Cổng + loại dòng (drop) | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | null_spike | None | Cổng + hoàn tác theo cột | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | null_spike | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.86 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| null_spike | None | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0021 ± 0.0001 | 0.0003 ± 0.0000 | 0.64 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | null_spike | 3 | Circuit breaker một điểm | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
 | null_spike | 3 | Circuit breaker từng nhánh | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.09 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
 | null_spike | 3 | Chỉ ghim snapshot | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.09 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
 | null_spike | 3 | Cổng + loại dòng (drop) | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
 | null_spike | 3 | Cổng + hoàn tác theo cột | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
 | null_spike | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.09 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
+| null_spike | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0005 ± 0.0000 | 0.0002 ± 0.0000 | 0.07 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.299 ± 0.003 |
 | null_spike | 8 | Circuit breaker một điểm | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 2.25 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
 | null_spike | 8 | Circuit breaker từng nhánh | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.56 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
 | null_spike | 8 | Chỉ ghim snapshot | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.56 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
 | null_spike | 8 | Cổng + loại dòng (drop) | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
 | null_spike | 8 | Cổng + hoàn tác theo cột | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
 | null_spike | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.56 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
+| null_spike | 8 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0015 ± 0.0001 | 0.0002 ± 0.0000 | 0.42 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.800 ± 0.001 |
 | new_value, không sửa | None | Circuit breaker một điểm | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 18.50 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value, không sửa | None | Circuit breaker từng nhánh | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value, không sửa | None | Chỉ ghim snapshot | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value, không sửa | None | Cổng + loại dòng (drop) | 0.0014 ± 0.0000 | 0.0015 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value, không sửa | None | Cổng + hoàn tác theo cột | 0.0221 ± 0.0004 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value, không sửa | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0017 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0017 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| new_value, không sửa | None | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0100 ± 0.0002 | 0.0065 ± 0.0002 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | new_value, không sửa | 3 | Circuit breaker một điểm | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.17 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | new_value, không sửa | 3 | Circuit breaker từng nhánh | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | new_value, không sửa | 3 | Chỉ ghim snapshot | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | new_value, không sửa | 3 | Cổng + loại dòng (drop) | 0.3678 ± 0.0000 | 0.0019 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | new_value, không sửa | 3 | Cổng + hoàn tác theo cột | 0.3686 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | new_value, không sửa | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.3679 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.3679 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| new_value, không sửa | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.3679 ± 0.0000 | 0.0019 ± 0.0000 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | new_value, không sửa | 8 | Circuit breaker một điểm | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 1.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | new_value, không sửa | 8 | Circuit breaker từng nhánh | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | new_value, không sửa | 8 | Chỉ ghim snapshot | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | new_value, không sửa | 8 | Cổng + loại dòng (drop) | 0.3123 ± 0.0000 | 0.0019 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | new_value, không sửa | 8 | Cổng + hoàn tác theo cột | 0.3159 ± 0.0001 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | new_value, không sửa | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.3124 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.3124 ± 0.0000 | 0.0020 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| new_value, không sửa | 8 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.3126 ± 0.0000 | 0.0020 ± 0.0000 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | unit, không sửa | None | Circuit breaker một điểm | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 18.50 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit, không sửa | None | Circuit breaker từng nhánh | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit, không sửa | None | Chỉ ghim snapshot | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit, không sửa | None | Cổng + loại dòng (drop) | 0.0149 ± 0.0034 | 0.0037 ± 0.0001 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit, không sửa | None | Cổng + hoàn tác theo cột | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit, không sửa | None | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.0132 ± 0.0035 | 0.0030 ± 0.0000 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| unit, không sửa | None | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0454 ± 0.0065 | 0.0106 ± 0.0004 | 6.94 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | unit, không sửa | 3 | Circuit breaker một điểm | 0.8645 ± 0.0173 | 0.7612 ± 0.0525 | 0.17 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
 | unit, không sửa | 3 | Circuit breaker từng nhánh | 0.8645 ± 0.0173 | 0.7612 ± 0.0525 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
 | unit, không sửa | 3 | Chỉ ghim snapshot | 0.8645 ± 0.0173 | 0.7612 ± 0.0525 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
 | unit, không sửa | 3 | Cổng + loại dòng (drop) | 0.8636 ± 0.0171 | 0.7593 ± 0.0522 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | unit, không sửa | 3 | Cổng + hoàn tác theo cột | 0.8636 ± 0.0171 | 0.7593 ± 0.0522 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | unit, không sửa | 3 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.8636 ± 0.0171 | 0.7593 ± 0.0522 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
+| unit, không sửa | 3 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.8642 ± 0.0172 | 0.7612 ± 0.0525 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.082 ± 0.001 |
+| unit, không sửa | 3 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.8638 ± 0.0171 | 0.7593 ± 0.0522 | 0.06 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.083 ± 0.000 |
 | unit, không sửa | 8 | Circuit breaker một điểm | 0.7370 ± 0.0149 | 0.6477 ± 0.0444 | 1.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
 | unit, không sửa | 8 | Circuit breaker từng nhánh | 0.7370 ± 0.0149 | 0.6477 ± 0.0444 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
 | unit, không sửa | 8 | Chỉ ghim snapshot | 0.7370 ± 0.0149 | 0.6477 ± 0.0444 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
 | unit, không sửa | 8 | Cổng + loại dòng (drop) | 0.7350 ± 0.0147 | 0.6456 ± 0.0441 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | unit, không sửa | 8 | Cổng + hoàn tác theo cột | 0.7347 ± 0.0147 | 0.6454 ± 0.0441 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 | unit, không sửa | 8 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.7347 ± 0.0147 | 0.6454 ± 0.0441 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
+| unit, không sửa | 8 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.7355 ± 0.0148 | 0.6477 ± 0.0444 | 0.00 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.221 ± 0.001 |
+| unit, không sửa | 8 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.7362 ± 0.0148 | 0.6455 ± 0.0441 | 0.38 ± 0.00 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.222 ± 0.000 |
 
 ## 6. CH3: bộ phát hiện không hoàn hảo
 
@@ -656,15 +970,23 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | precision = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | precision = 0.9 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0117 ± 0.0002 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.9 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.9 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | precision = 0.7 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0120 ± 0.0003 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | precision = 0.5 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
 | precision = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0126 ± 0.0003 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
 | precision = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
+| precision = 0.5 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0008 ± 0.0000 | 0.0008 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 0.000 ± 0.000 |
+| precision = 0.5 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.3 ± 0.6 | 1.000 ± 0.000 |
 
 ### 6.2 Theo event_recall · new_value
 
@@ -673,15 +995,23 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | recall = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | recall = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0116 ± 0.0002 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | recall = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0009 ± 0.0000 | 0.0010 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.9 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | recall = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.9 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.9 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.7 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | recall = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.5 | Circuit breaker từng nhánh | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 0.000 ± 0.000 |
 | recall = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0019 ± 0.0001 | 0.0012 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 10.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 6.3 Theo event_precision · unit
 
@@ -690,15 +1020,23 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | precision = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | precision = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | precision = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| precision = 1.0 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | precision = 0.9 | Circuit breaker từng nhánh | 20 | 0.0123 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.6 ± 0.6 | 0.000 ± 0.000 |
 | precision = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.4 | 0.000 ± 0.000 |
 | precision = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.4 | 0.000 ± 0.000 |
+| precision = 0.9 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.6 ± 0.6 | 0.000 ± 0.000 |
+| precision = 0.9 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.4 | 1.000 ± 0.000 |
 | precision = 0.7 | Circuit breaker từng nhánh | 20 | 0.0132 ± 0.0030 | 0.0021 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 3.9 ± 1.4 | 0.000 ± 0.000 |
 | precision = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0060 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 2.5 ± 1.0 | 0.000 ± 0.000 |
 | precision = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0060 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 2.5 ± 1.0 | 0.000 ± 0.000 |
+| precision = 0.7 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0060 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 3.9 ± 1.4 | 0.000 ± 0.000 |
+| precision = 0.7 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0123 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 2.5 ± 1.0 | 1.000 ± 0.000 |
 | precision = 0.5 | Circuit breaker từng nhánh | 20 | 0.0136 ± 0.0029 | 0.0022 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 6.0 ± 0.7 | 0.000 ± 0.000 |
 | precision = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0059 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 4.2 ± 0.5 | 0.000 ± 0.000 |
 | precision = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0059 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 4.2 ± 0.5 | 0.000 ± 0.000 |
+| precision = 0.5 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0059 ± 0.0024 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 6.0 ± 0.7 | 0.000 ± 0.000 |
+| precision = 0.5 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0124 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 4.2 ± 0.5 | 1.000 ± 0.000 |
 
 ### 6.4 Theo event_recall · unit
 
@@ -707,15 +1045,23 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | recall = 1.0 (gốc) | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | recall = 1.0 (gốc) | Cổng + hoàn tác theo cột | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
 | recall = 1.0 (gốc) | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0062 ± 0.0025 | 0.0016 ± 0.0000 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
+| recall = 1.0 (gốc) | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.9 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | recall = 0.9 | Cổng + hoàn tác theo cột | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.9 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.9 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| recall = 0.9 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.7 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | recall = 0.7 | Cổng + hoàn tác theo cột | 20 | 0.0123 ± 0.0028 | 0.0022 ± 0.0003 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.7 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0123 ± 0.0028 | 0.0022 ± 0.0003 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.7 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| recall = 0.7 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0123 ± 0.0028 | 0.0022 ± 0.0003 | 0.1 ± 0.1 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.5 | Circuit breaker từng nhánh | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 0.000 ± 0.000 |
 | recall = 0.5 | Cổng + hoàn tác theo cột | 20 | 0.0126 ± 0.0028 | 0.0031 ± 0.0013 | 0.4 ± 0.4 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 | recall = 0.5 | Cổng + hoàn tác theo sự kiện (đề tài) | 20 | 0.0126 ± 0.0028 | 0.0031 ± 0.0013 | 0.4 ± 0.4 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
+| recall = 0.5 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 20 | 0.0122 ± 0.0028 | 0.0019 ± 0.0001 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2 ± 0.2 | 1.000 ± 0.000 |
+| recall = 0.5 | Ablation: phép thử giả thuyết + pin, không làm sạch | 20 | 0.0126 ± 0.0028 | 0.0031 ± 0.0013 | 0.4 ± 0.4 | 0.0 ± 0.0 | 0.0 ± 0.0 | 1.000 ± 0.000 |
 
 ### 6.5 Báo nhầm / bỏ sót cả lô (batch_fp, batch_fn; replay)
 
@@ -725,34 +1071,50 @@ Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, 
 | new_value | 0 | 0 | Circuit breaker một điểm | 110.0 ± 0.0 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
 | new_value | 0 | 0 | Circuit breaker từng nhánh | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
 | new_value | 0 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0009 ± 0.0000 |
+| new_value | 0 | 0 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0009 ± 0.0000 |
+| new_value | 0 | 0 | Ablation: phép thử giả thuyết + pin, không làm sạch | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
 | new_value | 0.05 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.2506 ± 0.0000 |
 | new_value | 0.05 | 0 | Circuit breaker một điểm | 117.2 ± 4.5 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
 | new_value | 0.05 | 0 | Circuit breaker từng nhánh | 12.7 ± 1.7 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
 | new_value | 0.05 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0009 ± 0.0000 |
+| new_value | 0.05 | 0 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 12.7 ± 1.7 | 0.0 ± 0.0 | 0.0009 ± 0.0000 |
+| new_value | 0.05 | 0 | Ablation: phép thử giả thuyết + pin, không làm sạch | 10.0 ± 0.0 | 0.0 ± 0.0 | 0.0019 ± 0.0001 |
 | new_value | 0 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.2 ± 1.4 | 0.2506 ± 0.0000 |
 | new_value | 0 | 0.05 | Circuit breaker một điểm | 105.0 ± 3.1 | 2.2 ± 1.4 | 0.0391 ± 0.0280 |
 | new_value | 0 | 0.05 | Circuit breaker từng nhánh | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0391 ± 0.0280 |
 | new_value | 0 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0121 ± 0.0071 |
+| new_value | 0 | 0.05 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0121 ± 0.0071 |
+| new_value | 0 | 0.05 | Ablation: phép thử giả thuyết + pin, không làm sạch | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0131 ± 0.0070 |
 | new_value | 0.05 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.2 ± 1.4 | 0.2506 ± 0.0000 |
 | new_value | 0.05 | 0.05 | Circuit breaker một điểm | 112.2 ± 5.9 | 2.2 ± 1.4 | 0.0404 ± 0.0285 |
 | new_value | 0.05 | 0.05 | Circuit breaker từng nhánh | 12.2 ± 1.8 | 2.2 ± 1.4 | 0.0404 ± 0.0285 |
 | new_value | 0.05 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0121 ± 0.0071 |
+| new_value | 0.05 | 0.05 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 12.2 ± 1.8 | 2.2 ± 1.4 | 0.0121 ± 0.0071 |
+| new_value | 0.05 | 0.05 | Ablation: phép thử giả thuyết + pin, không làm sạch | 9.6 ± 0.3 | 2.2 ± 1.4 | 0.0131 ± 0.0070 |
 | unit | 0 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.5770 ± 0.0104 |
 | unit | 0 | 0 | Circuit breaker một điểm | 100.2 ± 0.2 | 0.0 ± 0.0 | 0.0122 ± 0.0028 |
 | unit | 0 | 0 | Circuit breaker từng nhánh | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0122 ± 0.0028 |
 | unit | 0 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0062 ± 0.0025 |
+| unit | 0 | 0 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.2 ± 0.2 | 0.0 ± 0.0 | 0.0062 ± 0.0025 |
+| unit | 0 | 0 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0122 ± 0.0028 |
 | unit | 0.05 | 0 | Chỉ cảnh báo | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.5770 ± 0.0104 |
 | unit | 0.05 | 0 | Circuit breaker một điểm | 107.5 ± 4.5 | 0.0 ± 0.0 | 0.0127 ± 0.0031 |
 | unit | 0.05 | 0 | Circuit breaker từng nhánh | 3.0 ± 1.7 | 0.0 ± 0.0 | 0.0123 ± 0.0028 |
 | unit | 0.05 | 0 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0062 ± 0.0025 |
+| unit | 0.05 | 0 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 3.0 ± 1.7 | 0.0 ± 0.0 | 0.0062 ± 0.0025 |
+| unit | 0.05 | 0 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0122 ± 0.0028 |
 | unit | 0 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.5770 ± 0.0104 |
 | unit | 0 | 0.05 | Circuit breaker một điểm | 95.8 ± 2.7 | 2.7 ± 1.7 | 0.0972 ± 0.0629 |
 | unit | 0 | 0.05 | Circuit breaker từng nhánh | 0.2 ± 0.2 | 2.7 ± 1.7 | 0.0972 ± 0.0629 |
 | unit | 0 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.0323 ± 0.0166 |
+| unit | 0 | 0.05 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 0.2 ± 0.2 | 2.7 ± 1.7 | 0.0323 ± 0.0166 |
+| unit | 0 | 0.05 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.0379 ± 0.0164 |
 | unit | 0.05 | 0.05 | Chỉ cảnh báo | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.5770 ± 0.0104 |
 | unit | 0.05 | 0.05 | Circuit breaker một điểm | 103.0 ± 5.6 | 2.7 ± 1.7 | 0.1006 ± 0.0644 |
 | unit | 0.05 | 0.05 | Circuit breaker từng nhánh | 3.0 ± 1.7 | 2.7 ± 1.7 | 0.0983 ± 0.0634 |
 | unit | 0.05 | 0.05 | Cổng + hoàn tác theo sự kiện (đề tài) | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.0323 ± 0.0166 |
+| unit | 0.05 | 0.05 | Ablation: lineage + hoàn tác theo sự kiện, không phép thử | 3.0 ± 1.7 | 2.7 ± 1.7 | 0.0323 ± 0.0166 |
+| unit | 0.05 | 0.05 | Ablation: phép thử giả thuyết + pin, không làm sạch | 0.0 ± 0.0 | 2.7 ± 1.7 | 0.0379 ± 0.0164 |
 
 ### 6.6 Tập giả thuyết thiếu cách hiểu đúng (hyp_set = no_truth) · gate_revert_event
 
@@ -849,6 +1211,7 @@ Thời gian đo khi nhiều lần chạy song song trên cùng máy (4 tiến tr
 | CH2b: sai số từng lô, unit, seed 0 | [runs/figures/ch2b_sai_so_theo_lo_base_unit.png](runs/figures/ch2b_sai_so_theo_lo_base_unit.png) |
 | CH2c: drop − revert theo update_frac | [runs/figures/ch2c_drop_tru_revert_theo_update_frac.png](runs/figures/ch2c_drop_tru_revert_theo_update_frac.png) |
 | CH3: theo precision / recall | [runs/figures/ch3_theo_precision_recall.png](runs/figures/ch3_theo_precision_recall.png) |
+| Pareto theo tau: unnecessary_holds / err_mean, err_mean_scalar | [runs/figures/pareto_tau.png](runs/figures/pareto_tau.png) |
 | Chi phí và lưu trữ | [runs/figures/chi_phi_va_luu_tru.png](runs/figures/chi_phi_va_luu_tru.png) |
 
 ## 11. Giới hạn của kết quả

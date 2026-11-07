@@ -18,7 +18,8 @@ DEFAULT = {"tau": 0.0, "refresh_every": 1, "batch_fp": 0.0, "batch_fn": 0.0, "hy
            "max_hold": -1}
 COLORS = {"nothing": "#9e9e9e", "alert_only": "#bdbdbd", "cb_single": "#8d6e63",
           "cb_branch": "#e65100", "pin_only": "#6a1b9a", "gate_drop": "#1565c0",
-          "gate_revert": "#81c784", "gate_revert_event": "#1b5e20"}
+          "gate_revert": "#81c784", "gate_revert_event": "#1b5e20", "lin_clean": "#00838f",
+          "hyp_pin": "#ad1457"}
 MAIN = "gate_revert_event"
 DRIFTS = [("base_new_value", "new_value"), ("base_unit", "unit"),
           ("new_value__type_null_spike", "null_spike")]
@@ -207,9 +208,67 @@ def plot_cost(runs: Path, out: Path) -> list[Path]:
     return _save(fig, out, "chi_phi_va_luu_tru")
 
 
+# Đường Pareto theo tau: mỗi kiểu drift một màu (thứ tự cố định) và một dấu điểm, để không dựa vào màu đơn thuần.
+PARETO_STYLE = {"new_value": ("#2a78d6", "o"), "unit": ("#eb6834", "s"), "null_spike": ("#1baf7a", "^")}
+
+
+def pareto_points(runs: Path) -> dict[str, list[tuple[float, float, float, float]]]:
+    """{kiểu drift: [(tau, unnecessary_holds, err_mean, err_mean_scalar)]} của gate_revert_event ở các mức
+    TAUS_PARETO, tham số khác mặc định."""
+    from cg.bench.replay import TAUS_PARETO
+
+    out = {}
+    for cid, name in DRIFTS:
+        df = load_summary(runs, cid)
+        out[name] = [(t, pick(df, "unnecessary_holds", MAIN, tau=t)[0], pick(df, "err_mean", MAIN, tau=t)[0],
+                      pick(df, "err_mean_scalar", MAIN, tau=t)[0]) for t in TAUS_PARETO]
+    return out
+
+
+def _tau_groups(p, k: int) -> list[tuple[float, float, float, float]]:
+    """Gộp các mức tau liên tiếp cho điểm gần như trùng nhau (x lệch < 0.05, y lệch < 3%) thành một nhãn."""
+    out: list[list[float]] = []
+    for t, uh, *v in p:
+        y = v[k - 2]
+        if out and abs(uh - out[-1][2]) < 0.05 and abs(y - out[-1][3]) <= 0.03 * max(abs(y), 1e-12):
+            out[-1][1] = t
+        else:
+            out.append([t, t, uh, y])
+    return [tuple(g) for g in out]
+
+
+def plot_pareto_tau(runs: Path, out: Path) -> list[Path]:
+    """Đánh đổi giữ không cần thiết / sai số của gate_revert_event khi tăng tau; cb_branch (tau = 0) làm mốc."""
+    pts = pareto_points(runs)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.4))
+    for ax, (k, metric) in zip(axes, ((2, "err_mean"), (3, "err_mean_scalar")), strict=True):
+        for cid, name in DRIFTS:
+            col, mk = PARETO_STYLE[name]
+            p = [x for x in pts[name] if x[1] == x[1] and x[k] == x[k]]
+            if p:
+                ax.plot([x[1] for x in p], [x[k] for x in p], "-", marker=mk, ms=7, lw=2, color=col,
+                        label=f"{MAIN} · {name}")
+                for j, (t0, t1, uh, y) in enumerate(_tau_groups(p, k)):
+                    lab = f"τ={t0:g}" if t0 == t1 else f"τ={t0:g}–{t1:g}"
+                    ax.annotate(lab, (uh, y), textcoords="offset points", xytext=(6, 5 if j % 2 == 0 else -11),
+                                fontsize=7, color="#333333")
+            df = load_summary(runs, cid)
+            cx, cy = pick(df, "unnecessary_holds", "cb_branch")[0], pick(df, metric, "cb_branch")[0]
+            if cx == cx and cy == cy:
+                ax.plot([cx], [cy], marker="X", ms=10, ls="none", color=col, markeredgecolor="#222222",
+                        label=f"cb_branch (τ=0) · {name}")
+        ax.set_xlabel("unnecessary_holds (cặp báo cáo-lô mỗi lần chạy)")
+        ax.set_ylabel(metric)
+        ax.set_yscale("symlog", linthresh=1e-4)
+        ax.grid(alpha=0.25, lw=0.6)
+        ax.set_title(f"Pareto theo tau · {metric}")
+        ax.legend(fontsize=7)
+    return _save(fig, out, "pareto_tau")
+
+
 def plot_all(runs: Path) -> list[Path]:
     out = Path(runs) / "figures"
     paths: list[Path] = []
-    for fn in (plot_ch1, plot_ch2a, plot_ch2a_fix, plot_ch2b, plot_ch2c, plot_ch3, plot_cost):
+    for fn in (plot_ch1, plot_ch2a, plot_ch2a_fix, plot_ch2b, plot_ch2c, plot_ch3, plot_cost, plot_pareto_tau):
         paths += fn(Path(runs), out)
     return paths

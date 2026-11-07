@@ -560,3 +560,29 @@ tác giữ lại dòng có sự kiện gây lỗi với giá trị trước đó
 hẳn dòng. Với báo cáo tổng (q1, q6, rev_*), giá trước gần đáp án hơn là bỏ cả dòng, nên gộp mọi cấu hình unit hoàn tác
 thắng loại dòng ở 19 168 cặp. Với `top10_parts`, giá cũ đôi khi đổi thứ hạng ở biên top 10, nên hoàn tác thua ở 17 cặp
 (đều ở `unit__duration_20`, là 15 cặp vi phạm vế (b) cộng 2 cặp có sai số ≤ 0.1; mục giới hạn của báo cáo).
+
+## Ablation 2×2 và đường Pareto theo tau (2026-11-07)
+
+Replay lại 37 cấu hình × 20 seed trên `runs/` hiện có (không chạy lại hệ thống; 794 giây, `runs/replay_ablation.log`),
+với hai chiến lược mới `lin_clean`, `hyp_pin` và 5 mức tau thêm ở tham số mặc định. **Kiểm tra đạt:** số của 8 chiến lược
+cũ ở tau 0, 0.01, 0.05 giống hệt bản trước (mọi ô metrics từng seed, vết, metrics_summary và 5 148 ô bảng của báo cáo
+trước); bất biến §11.5 đạt toàn bộ. Chi tiết trong `DECISIONS.md`.
+
+Kết quả (mục 2e, 4b của báo cáo; hiệu theo cặp seed, 20 seed):
+
+- Hai thành phần tách bạch. **Khung nhìn sạch** giảm sai số và độ cũ: `lin_clean − pin_only` err_mean −0.0010 ± 0.0001
+  (new_value, tau 0), −0.0060 ± 0.0023 (unit), −0.0322 ± 0.0068 (unit không sửa), staleness −1.29 (−6.94 khi không sửa);
+  không đổi unnecessary_holds. **Phép thử giả thuyết** giảm giữ không cần thiết: `hyp_pin − pin_only` unnecessary_holds
+  −40 (new_value và null_spike, tau 0.01), −10 (null_spike, tau 0), −0.2 ± 0.2 (unit); không đổi err_mean.
+- `gate_revert_event − lin_clean` có err_mean bằng **đúng 0** ở mọi ô (báo cáo được pass không lệch đáp án quá tau), và
+  `gate_revert_event − hyp_pin` có unnecessary_holds bằng đúng 0: hai thành phần cộng dồn, không chồng lấn.
+- Ở tau = 0 với new_value, phép thử giả thuyết không bớt được lần giữ nào (unnecessary_holds 10 ở cả bốn ô): mọi giả
+  thuyết đều lệch `full` một chút. Lợi ích của nó chỉ hiện khi tau > 0.
+- null_spike: sự cố có `certainty = approx`, nên khung nhìn sạch không bao giờ dùng được (`lin_clean` = `pin_only`);
+  chỉ phép thử giả thuyết có tác dụng.
+- Unit × 1000: kết quả ở tau 0 và 0.01 như nhau (độ lệch của mọi giả thuyết lớn hơn nhiều so với 0.01).
+- Pareto: unnecessary_holds của gate_revert_event về 0 từ tau 0.002 (new_value), 0.002 (null_spike), luôn ≈ 0 (unit),
+  trong khi cb_branch tăng tới 40 vì định nghĩa "bị ảnh hưởng" đổi theo tau. err_mean của gate_revert_event không tăng
+  đáng kể theo tau (new_value 0.0009 → 0.0007, unit 0.0062 → 0.0066; null_spike 0.0021 → 0.0048 ở tau 0.001, sau đó tập
+  tính rỗng). Không có đánh đổi rõ: tập tính err_mean co lại khi tau tăng, nên đây không phải đường Pareto theo nghĩa chặt.
+- wrong_releases = 0 và wrong_unlabeled_all = 0 ở cả hai chiến lược mới, bốn cấu hình ablation, tham số mặc định.

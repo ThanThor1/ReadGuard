@@ -4,6 +4,9 @@ Không chạy lại hệ thống: mọi kết quả báo cáo cần thiết đã
 đúng `decide_core` (§8.4), có ghi nhớ theo (báo cáo, lô, trạng thái sự cố, tập giả thuyết, tau).
 
 v2 (C2): hạn giữ `max_hold` áp SAU quyết định của từng chiến lược, như nhau cho mọi chiến lược có giữ.
+
+Ablation 2×2 (DECISIONS.md): `lin_clean` (bỏ phép thử giả thuyết, giữ khung nhìn sạch) và `hyp_pin` (giữ phép thử,
+thay khung nhìn sạch bằng pin) tách hai thành phần của `gate_revert_event`; `pin_only` là ô không có thành phần nào.
 """
 
 from __future__ import annotations
@@ -27,11 +30,13 @@ from cg.gate.lineage import columns_read
 from cg.reports.registry import load_reports
 
 STRATEGIES = ["nothing", "alert_only", "cb_single", "cb_branch", "pin_only", "gate_drop",
-              "gate_revert", "gate_revert_event"]
+              "gate_revert", "gate_revert_event", "lin_clean", "hyp_pin"]
 # Chiến lược cổng → biến thể của chế độ clean và vị trí phần dư của khung nhìn đó trong stats (C13).
 GATE_VARIANT = {"gate_drop": ("drop", 3), "gate_revert": ("revert", 2),
                 "gate_revert_event": ("revert_event", 4)}
-TAUS = [0.0, 0.01, 0.05]
+TAUS = [0.0, 0.01, 0.05]  # quét đủ mọi tổ hợp với các tham số khác
+# Các mức tau thêm cho đường Pareto (DECISIONS.md): chỉ ở tổ hợp có mọi tham số khác ở mặc định.
+TAUS_PARETO = [0.0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1]
 REFRESH = [1, 3, 6]
 BATCH_FP = [0.0, 0.05]
 BATCH_FN = [0.0, 0.05]
@@ -39,10 +44,18 @@ HYP_SETS = ["default", "no_truth"]
 MAX_HOLD = [None, 3, 8]
 NO_LIMIT = -1  # cách ghi max_hold = None trong metrics.csv
 HELD_MODES = {"clean", "pin", "hold"}
+GROUP_STRATS = {*GATE_VARIANT, "lin_clean", "hyp_pin"}  # chiến lược áp nhóm báo cáo khi group_consistency
 SEED_OFFSET_FPFN = 104729
 
 
 DEFAULT_COMBO = (0.0, 1, 0.0, 0.0, "default", None)
+
+
+def all_combos() -> list[tuple]:
+    """Lưới đầy đủ trên TAUS × các tham số khác, cộng các mức tau Pareto ở tham số mặc định."""
+    grid = list(itertools.product(TAUS, REFRESH, BATCH_FP, BATCH_FN, HYP_SETS, MAX_HOLD))
+    _, *rest = DEFAULT_COMBO
+    return grid + [(t, *rest) for t in TAUS_PARETO if t not in TAUS]
 
 
 @dataclass
@@ -220,7 +233,7 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
         return d
 
     if combos is None:
-        combos = list(itertools.product(TAUS, REFRESH, BATCH_FP, BATCH_FN, HYP_SETS, MAX_HOLD))
+        combos = all_combos()
     w0, w1 = log.window()
     out: list[dict] = []
     traces: list[dict] = []
@@ -257,8 +270,22 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
                                 s = Shown(full[(rep.id, rb)], "pin", True, rb)
                             else:
                                 s = f
+                        elif strat == "lin_clean":
+                            # Không phép thử giả thuyết: báo cáo đọc cột của sự cố → clean (revert_event) nếu
+                            # điều kiện clean của §8.4 đạt (certainty, widespread, phần dư), ngược lại pin.
+                            if not hit:
+                                s = f
+                            elif _clean_ok(hit, stats):
+                                s = Shown(log.res.get((rep.id, b, "revert_event"), f.rid), "clean", True, b)
+                            else:
+                                rb = min(i.start_batch for i in hit) - 1
+                                s = Shown(full[(rep.id, rb)], "pin", True, rb)
                         else:
-                            mode, rb, env, _ = gate(rep, b, kind, incs, stats, hyp_set, tau, strat)
+                            # hyp_pin dùng đúng quyết định của gate_revert_event, chỉ thay clean bằng pin.
+                            g = "gate_revert_event" if strat == "hyp_pin" else strat
+                            mode, rb, env, _ = gate(rep, b, kind, incs, stats, hyp_set, tau, g)
+                            if mode == "clean" and strat == "hyp_pin":
+                                mode, rb = "pin", min(i.start_batch for i in hit) - 1
                             if mode == "full":
                                 s = f
                             elif mode in ("pass", "warn"):
@@ -278,7 +305,7 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
                         else:
                             held_cnt[rep.id] = 0
                         new[rep.id] = s
-                    if cfg.group_consistency and strat in GATE_VARIANT:
+                    if cfg.group_consistency and strat in GROUP_STRATS:
                         _group_pin(log, reps, new, full)
                     shown = new
                 for rep in reps:
@@ -293,6 +320,17 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
                                    "err": log.dev(s.rid, truth[(rid, b)], rid)})
     out.extend(_run_metrics(log))
     return out, pd.DataFrame(traces)
+
+
+def _clean_ok(hit: list[Incident], stats: dict) -> bool:
+    """Điều kiện clean của §8.4 với phần dư của v_revert_event (C13): mọi sự cố có certainty exact/high, không
+    widespread và phần dư bằng 0. `stats[id]` = (widespread, n_suspect_cur, residual, residual_drop,
+    residual_event)."""
+    for i in hit:
+        st = stats.get(i.incident_id, (False, 0, 0, 0, 0))
+        if i.certainty not in ("exact", "high") or bool(st[0]) or int(st[4]) != 0:
+            return False
+    return True
 
 
 def _group_pin(log: RunLog, reps, new: dict[str, Shown], full) -> None:
@@ -415,11 +453,12 @@ def _replay_one(seed_dir: str) -> str:
     return seed_dir
 
 
-def replay_config(cfg_dir: Path, jobs: int = 1) -> Path:
-    """Replay mọi seed của một cấu hình → runs/<config_id>/metrics.csv."""
+def replay_config(cfg_dir: Path, jobs: int = 1, force: bool = False) -> Path:
+    """Replay mọi seed của một cấu hình → runs/<config_id>/metrics.csv. `force`: replay lại cả seed đã có
+    metrics.parquet mới hơn log (khi mã replay đổi, ví dụ thêm chiến lược)."""
     seeds = sorted(p for p in Path(cfg_dir).glob("seed=*") if (p / "results.parquet").exists())
     todo = [str(p) for p in seeds
-            if not (p / "metrics.parquet").exists()
+            if force or not (p / "metrics.parquet").exists()
             or (p / "metrics.parquet").stat().st_mtime < (p / "results.parquet").stat().st_mtime]
     if todo:
         if jobs > 1 and len(todo) > 1:
