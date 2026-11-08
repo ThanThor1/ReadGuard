@@ -16,37 +16,23 @@ from cg import schema as S
 from cg.config import Config
 from cg.gen import inject
 from cg.gen.initial import InitialInfo
-from cg.gen.ops import GenContext, Op, generate_ops, line_code, money
+from cg.gen.ops import GenContext, Op, generate_ops, money
 
-_ARROW = {
-    "BIGINT": pa.int64(),
-    "INTEGER": pa.int32(),
-    "DECIMAL(15,2)": pa.decimal128(15, 2),
-    "VARCHAR": pa.string(),
-    "DATE": pa.date32(),
-    "BOOLEAN": pa.bool_(),
-}
-
-
-def arrow_schema(cols: list[tuple[str, str]]) -> pa.Schema:
-    return pa.schema([(c, _ARROW[t]) for c, t in cols])
+# Generator của bộ chèn drift: Generator(seed + 1), tách khỏi Generator(seed) của bộ sinh thao tác, để thao tác giống
+# hệt nhau dù có drift hay không (§5.2).
+INJECT_SEED_OFFSET = 1
 
 
 def to_arrow(rows: list[dict], cols: list[tuple[str, str]]) -> pa.Table:
-    return pa.Table.from_pylist(rows, schema=arrow_schema(cols))
+    return pa.Table.from_pylist(rows, schema=S.arrow_schema(cols))
 
 
 @dataclass
 class BatchEvents:
     batch: int
-    events: dict[
-        str, dict[str, pa.Table]
-    ]  # stream -> table -> sự kiện (cột bảng + _batch_id, _lsn, _op)
+    # stream -> table -> sự kiện (cột bảng + _batch_id, _lsn, _op)
+    events: dict[str, dict[str, pa.Table]]
     truth: pa.Table  # table_name, _lsn, column_name
-
-
-def _same(a, b) -> bool:
-    return (a is None and b is None) or (a is not None and b is not None and a == b)
 
 
 class StreamGenerator:
@@ -54,8 +40,7 @@ class StreamGenerator:
         self.con = con
         self.cfg = cfg
         self.rng_ops = np.random.Generator(np.random.PCG64(seed))
-        # Generator riêng cho chèn drift: thao tác không phụ thuộc vào drift (§5.2).
-        self.rng_inj = np.random.Generator(np.random.PCG64(seed + 1))
+        self.rng_inj = np.random.Generator(np.random.PCG64(seed + INJECT_SEED_OFFSET))
         self.ctx = GenContext.load(con, info.n0, info.max_orderkey, cfg.sf)
         self.lsn = info.max_lsn
 
@@ -144,7 +129,7 @@ class StreamGenerator:
         for key in sorted(state["clean"]["lineitem"]):
             clean = state["clean"]["lineitem"][key]
             dirty = state["dirty"]["lineitem"].get(key)
-            if dirty is not None and not _same(clean[col], dirty[col]):
+            if dirty is not None and not S.same_value(clean[col], dirty[col]):
                 emit("lineitem", "u", clean, {**dirty, col: clean[col]})
 
     # ---- một lô ------------------------------------------------------------------------------
@@ -165,7 +150,7 @@ class StreamGenerator:
             out["dirty"][table].append({**dirty, **meta})
             if table == S.MONITORED_TABLE and op != "d":
                 for c in S.MONITORED:
-                    if not _same(clean[c], dirty[c]):
+                    if not S.same_value(clean[c], dirty[c]):
                         truth.append({"table_name": table, "_lsn": self.lsn, "column_name": c})
             key = tuple(clean[k] for k in S.KEYS[table])
             if op == "d" and table == "lineitem":
@@ -224,13 +209,7 @@ class StreamGenerator:
         events = {
             s: {t: to_arrow(out[s][t], S.log_cols(t)) for t in S.LOGGED_TABLES} for s in S.STREAMS
         }
-        tr = pa.Table.from_pylist(
-            truth,
-            schema=pa.schema(
-                [("table_name", pa.string()), ("_lsn", pa.int64()), ("column_name", pa.string())]
-            ),
-        )
-        return BatchEvents(b, events, tr)
+        return BatchEvents(b, events, to_arrow(truth, S.TRUTH_COLS))
 
 
 def write_log(con, ev: BatchEvents) -> None:
@@ -288,15 +267,3 @@ def export_logs(con, out_dir) -> list:
     )
     files.append(p)
     return files
-
-
-__all__ = [
-    "BatchEvents",
-    "StreamGenerator",
-    "write_log",
-    "to_arrow",
-    "arrow_schema",
-    "line_code",
-    "generate_logs",
-    "export_logs",
-]

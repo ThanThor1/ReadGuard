@@ -1,16 +1,18 @@
-"""Incident và interface Detector (SPEC §7.1)."""
+"""Sự cố, trạng thái sự cố ở mỗi lô, và phần chung của mọi bộ phát hiện (SPEC §7.1).
+
+Trong `overview.simulate_batch`, bộ phát hiện chạy hai lần mỗi lô: `observe` (trước khi áp lô: đánh dấu sự kiện nghi
+lỗi, mở sự cố) và `after_apply` (sau khi áp lô: đóng sự cố khi dữ liệu đã sạch).
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import pandas as pd
 
 from cg import schema as S
 
-CERTAINTY_ORDER = ["exact", "high", "low", "approx"]
-SUSPECT_COLS = ["table_name", "_lsn", "column_name", "incident_id"]
 # Luật của kiểu drift dùng để kiểm lại dữ liệu (§7.1 luật b, phần dư §8.4); cùng ngưỡng với RulesDetector §7.3.
 UNIT_RATIO = 5.0
 NULL_CLOSE_MARGIN = 0.01
@@ -29,6 +31,32 @@ class Incident:
     params: dict = field(default_factory=dict)  # known_values | factor | p05,p95
 
 
+class IncidentStats(NamedTuple):
+    """Trạng thái của một sự cố đang mở ở cuối một lô (§7.1). Cùng tên với cột của `incidents.parquet`.
+
+    Phần dư tính riêng cho từng khung nhìn sạch, vì mỗi chiến lược cổng kiểm trên khung nhìn của chính nó (C13).
+    """
+
+    widespread: bool  # hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố
+    n_suspect_cur: int  # số dòng của dirty_cur_lineitem có cờ _sus_<cột>
+    residual: int  # số dòng của v_revert vẫn vi phạm luật của kiểu drift
+    residual_drop: int  # như trên, trên v_drop
+    residual_event: int  # như trên, trên v_revert_event
+
+    def for_view(self, variant: str) -> tuple[bool, int, int]:
+        """(widespread, n_suspect_cur, phần dư của khung nhìn `variant`): dạng `decide_core` nhận."""
+        res = {
+            "revert": self.residual,
+            "drop": self.residual_drop,
+            "revert_event": self.residual_event,
+        }
+        return (self.widespread, self.n_suspect_cur, res[variant])
+
+
+# Sự cố không có thống kê (sự cố giả của replay, hoặc thiếu trong log): không lan rộng, không dòng nghi lỗi.
+NO_STATS = IncidentStats(False, 0, 0, 0, 0)
+
+
 class Detector(Protocol):
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
         """Trả về danh sách incident đang mở sau lô B, và DataFrame suspect cho các sự kiện của lô B
@@ -38,7 +66,7 @@ class Detector(Protocol):
 
 def empty_suspects() -> pd.DataFrame:
     return pd.DataFrame(
-        {c: pd.Series(dtype="int64" if c == "_lsn" else "object") for c in SUSPECT_COLS}
+        {c: pd.Series(dtype="int64" if c == "_lsn" else "object") for c, _ in S.SUSPECT_COLS}
     )
 
 
@@ -128,9 +156,8 @@ class BaseDetector:
         self.closed: list[Incident] = []
         self._signal: set[str] = set()  # cột có tín hiệu nghi lỗi ở lô hiện tại
         self._marked: set[str] = set()  # cột có sự kiện bị đánh dấu ở lô hiện tại
-        self.fix_batch: int | None = (
-            None  # lô sửa F (§5.6), do Simulation gán; dùng cho luật đóng (b)
-        )
+        # Lô sửa F (§5.6), do Simulation gán; dùng cho luật đóng (b).
+        self.fix_batch: int | None = None
 
     def _open(self, B: int, column: str, drift_type: str, certainty: str, params: dict) -> Incident:
         inc = self.open.get(column)

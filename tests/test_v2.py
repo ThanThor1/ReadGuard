@@ -11,11 +11,11 @@ import pytest
 
 from cg import schema as S
 from cg.bench.configs import base_new_value, base_unit
-from cg.bench.replay import RunLog, replay_seed
-from cg.bench.run import run_one
+from cg.bench.replay import RunLog
 from cg.bench.sim import Simulation
 from cg.gen.initial import LOT0_TABLES, load_lot0
 from cg.gen.streams import generate_logs
+from cg.overview import replay_seed, run_one, simulate_batch
 from cg.state.views import create_hyp_view, hyp_variant, schema_of
 
 SF = 0.01
@@ -43,7 +43,7 @@ def _unit(**kw):
 def _simulate(cfg, seed=0):
     sim = Simulation(cfg, seed, cache_dir=None)
     for b in range(cfg.n_batches + 1):
-        sim.step(b)
+        simulate_batch(sim, b)
     return sim
 
 

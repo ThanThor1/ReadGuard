@@ -14,15 +14,32 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-DEFAULT = {"tau": 0.0, "refresh_every": 1, "batch_fp": 0.0, "batch_fn": 0.0, "hyp_set": "default",
-           "max_hold": -1}
-COLORS = {"nothing": "#9e9e9e", "alert_only": "#bdbdbd", "cb_single": "#8d6e63",
-          "cb_branch": "#e65100", "pin_only": "#6a1b9a", "gate_drop": "#1565c0",
-          "gate_revert": "#81c784", "gate_revert_event": "#1b5e20", "lin_clean": "#00838f",
-          "hyp_pin": "#ad1457"}
+DEFAULT = {
+    "tau": 0.0,
+    "refresh_every": 1,
+    "batch_fp": 0.0,
+    "batch_fn": 0.0,
+    "hyp_set": "default",
+    "max_hold": -1,
+}
+COLORS = {
+    "nothing": "#9e9e9e",
+    "alert_only": "#bdbdbd",
+    "cb_single": "#8d6e63",
+    "cb_branch": "#e65100",
+    "pin_only": "#6a1b9a",
+    "gate_drop": "#1565c0",
+    "gate_revert": "#81c784",
+    "gate_revert_event": "#1b5e20",
+    "lin_clean": "#00838f",
+    "hyp_pin": "#ad1457",
+}
 MAIN = "gate_revert_event"
-DRIFTS = [("base_new_value", "new_value"), ("base_unit", "unit"),
-          ("new_value__type_null_spike", "null_spike")]
+DRIFTS = [
+    ("base_new_value", "new_value"),
+    ("base_unit", "unit"),
+    ("new_value__type_null_spike", "null_spike"),
+]
 
 
 def load_summary(runs: Path, cfg_id: str) -> pd.DataFrame | None:
@@ -66,8 +83,15 @@ def _save(fig, out: Path, name: str) -> list[Path]:
 
 
 def _errbar(ax, xs, ms, cs, strat, label=None):
-    ax.errorbar(xs, ms, yerr=[0 if c != c else c for c in cs], marker="o", capsize=3,
-                color=COLORS.get(strat), label=label or strat)
+    ax.errorbar(
+        xs,
+        ms,
+        yerr=[0 if c != c else c for c in cs],
+        marker="o",
+        capsize=3,
+        color=COLORS.get(strat),
+        label=label or strat,
+    )
 
 
 def plot_ch1(runs: Path, out: Path) -> list[Path]:
@@ -175,13 +199,27 @@ def plot_ch3(runs: Path, out: Path) -> list[Path]:
                 for s in ("cb_branch", MAIN):
                     v = [pick(load_summary(runs, ids[lv]), metric, s) for lv in levels]
                     ls = "-" if axis == "precision" else "--"
-                    ax.plot(levels, [a for a, _ in v], ls, marker="o", color=COLORS[s],
-                            label=f"{s} · theo {axis}")
+                    ax.plot(
+                        levels,
+                        [a for a, _ in v],
+                        ls,
+                        marker="o",
+                        color=COLORS[s],
+                        label=f"{s} · theo {axis}",
+                    )
                 if metric == "wrong_releases" and axis == "precision":
-                    v = [pick(load_summary(runs, ids[lv]), metric, MAIN, hyp_set="no_truth")
-                         for lv in levels]
-                    ax.plot(levels, [a for a, _ in v], ":", marker="s", color="#c62828",
-                            label=f"{MAIN} · no_truth")
+                    v = [
+                        pick(load_summary(runs, ids[lv]), metric, MAIN, hyp_set="no_truth")
+                        for lv in levels
+                    ]
+                    ax.plot(
+                        levels,
+                        [a for a, _ in v],
+                        ":",
+                        marker="s",
+                        color="#c62828",
+                        label=f"{MAIN} · no_truth",
+                    )
                 ax.set_title(f"CH3 · {base} · {metric}")
                 ax.set_xlabel("event_precision (—) / event_recall (--)")
                 ax.invert_xaxis()
@@ -195,7 +233,9 @@ def plot_cost(runs: Path, out: Path) -> list[Path]:
     labels = [name for _, name in DRIFTS]
     bottom = [0.0] * len(DRIFTS)
     for ph in phases:
-        vals = [pick_run(load_summary(runs, cid), f"cost_ms_per_batch_{ph}")[0] for cid, _ in DRIFTS]
+        vals = [
+            pick_run(load_summary(runs, cid), f"cost_ms_per_batch_{ph}")[0] for cid, _ in DRIFTS
+        ]
         vals = [0 if v != v else v for v in vals]
         axes[0].bar(labels, vals, bottom=bottom, label=ph)
         bottom = [a + b for a, b in zip(bottom, vals, strict=True)]
@@ -209,7 +249,11 @@ def plot_cost(runs: Path, out: Path) -> list[Path]:
 
 
 # Đường Pareto theo tau: mỗi kiểu drift một màu (thứ tự cố định) và một dấu điểm, để không dựa vào màu đơn thuần.
-PARETO_STYLE = {"new_value": ("#2a78d6", "o"), "unit": ("#eb6834", "s"), "null_spike": ("#1baf7a", "^")}
+PARETO_STYLE = {
+    "new_value": ("#2a78d6", "o"),
+    "unit": ("#eb6834", "s"),
+    "null_spike": ("#1baf7a", "^"),
+}
 
 
 def pareto_points(runs: Path) -> dict[str, list[tuple[float, float, float, float]]]:
@@ -220,8 +264,15 @@ def pareto_points(runs: Path) -> dict[str, list[tuple[float, float, float, float
     out = {}
     for cid, name in DRIFTS:
         df = load_summary(runs, cid)
-        out[name] = [(t, pick(df, "unnecessary_holds", MAIN, tau=t)[0], pick(df, "err_mean_fixed", MAIN, tau=t)[0],
-                      pick(df, "err_mean_scalar_fixed", MAIN, tau=t)[0]) for t in TAUS_PARETO]
+        out[name] = [
+            (
+                t,
+                pick(df, "unnecessary_holds", MAIN, tau=t)[0],
+                pick(df, "err_mean_fixed", MAIN, tau=t)[0],
+                pick(df, "err_mean_scalar_fixed", MAIN, tau=t)[0],
+            )
+            for t in TAUS_PARETO
+        ]
     return out
 
 
@@ -242,22 +293,46 @@ def plot_pareto_tau(runs: Path, out: Path) -> list[Path]:
     không dùng tau nên là một điểm (tau = 0)."""
     pts = pareto_points(runs)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4))
-    for ax, (k, metric) in zip(axes, ((2, "err_mean_fixed"), (3, "err_mean_scalar_fixed")), strict=True):
+    for ax, (k, metric) in zip(
+        axes, ((2, "err_mean_fixed"), (3, "err_mean_scalar_fixed")), strict=True
+    ):
         for cid, name in DRIFTS:
             col, mk = PARETO_STYLE[name]
             p = [x for x in pts[name] if x[1] == x[1] and x[k] == x[k]]
             if p:
-                ax.plot([x[1] for x in p], [x[k] for x in p], "-", marker=mk, ms=7, lw=2, color=col,
-                        label=f"{MAIN} · {name}")
+                ax.plot(
+                    [x[1] for x in p],
+                    [x[k] for x in p],
+                    "-",
+                    marker=mk,
+                    ms=7,
+                    lw=2,
+                    color=col,
+                    label=f"{MAIN} · {name}",
+                )
                 for j, (t0, t1, uh, y) in enumerate(_tau_groups(p, k)):
                     lab = f"τ={t0:g}" if t0 == t1 else f"τ={t0:g}–{t1:g}"
-                    ax.annotate(lab, (uh, y), textcoords="offset points", xytext=(6, 5 if j % 2 == 0 else -11),
-                                fontsize=7, color="#333333")
+                    ax.annotate(
+                        lab,
+                        (uh, y),
+                        textcoords="offset points",
+                        xytext=(6, 5 if j % 2 == 0 else -11),
+                        fontsize=7,
+                        color="#333333",
+                    )
             df = load_summary(runs, cid)
             cx, cy = pick(df, "unnecessary_holds", "cb_branch")[0], pick(df, metric, "cb_branch")[0]
             if cx == cx and cy == cy:
-                ax.plot([cx], [cy], marker="X", ms=10, ls="none", color=col, markeredgecolor="#222222",
-                        label=f"cb_branch · {name}")
+                ax.plot(
+                    [cx],
+                    [cy],
+                    marker="X",
+                    ms=10,
+                    ls="none",
+                    color=col,
+                    markeredgecolor="#222222",
+                    label=f"cb_branch · {name}",
+                )
         ax.set_xlabel("unnecessary_holds (cặp báo cáo-lô mỗi lần chạy)")
         ax.set_ylabel(metric)
         ax.set_yscale("symlog", linthresh=1e-4)
@@ -270,6 +345,15 @@ def plot_pareto_tau(runs: Path, out: Path) -> list[Path]:
 def plot_all(runs: Path) -> list[Path]:
     out = Path(runs) / "figures"
     paths: list[Path] = []
-    for fn in (plot_ch1, plot_ch2a, plot_ch2a_fix, plot_ch2b, plot_ch2c, plot_ch3, plot_cost, plot_pareto_tau):
+    for fn in (
+        plot_ch1,
+        plot_ch2a,
+        plot_ch2a_fix,
+        plot_ch2b,
+        plot_ch2c,
+        plot_ch3,
+        plot_cost,
+        plot_pareto_tau,
+    ):
         paths += fn(Path(runs), out)
     return paths

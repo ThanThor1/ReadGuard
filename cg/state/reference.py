@@ -12,10 +12,6 @@ from cg import schema as S
 _ARGMAX = {"duckdb": "arg_max_null", "trino": "max_by"}
 
 
-def _same(a, b) -> bool:
-    return (a is None and b is None) or (a is not None and b is not None and a == b)
-
-
 def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: set[str]):
     """Một bước của khung nhìn hoàn tác theo sự kiện (§6.4, C13). Trả (R mới, ảnh bẩn mới).
 
@@ -32,7 +28,7 @@ def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: s
     if op == "c" or prev is None:
         D = set(cols)
     else:
-        D = {c for c in cols if not _same(after[c], prev[c])}
+        D = {c for c in cols if not S.same_value(after[c], prev[c])}
     if not sus:
         R = dict(after)
     elif sus & D:
@@ -65,11 +61,6 @@ def revert_event_rows(con, batch: int, prefix: str = "") -> list[tuple]:
     return sorted(tuple(v[c] for c in cols) for v in R.values() if v is not None)
 
 
-def _cols(table: str, alias: str = "") -> str:
-    p = f"{alias}." if alias else ""
-    return ", ".join(f"{p}{c}" for c in S.names(table))
-
-
 def _keys(table: str) -> str:
     return ", ".join(S.KEYS[table])
 
@@ -80,8 +71,8 @@ def current_sql(
     """V_current(stream, B): sự kiện mới nhất của mỗi khóa; là 'd' thì khóa không có mặt."""
     log = prefix + S.log_table(stream, table)
     return (
-        f"SELECT {_cols(table)} FROM ("
-        f"SELECT {_cols(table)}, _op, row_number() OVER (PARTITION BY {_keys(table)} "
+        f"SELECT {S.col_list(table)} FROM ("
+        f"SELECT {S.col_list(table)}, _op, row_number() OVER (PARTITION BY {_keys(table)} "
         f"ORDER BY _lsn DESC) AS _rn FROM {log} WHERE _batch_id <= {int(batch)}"
         f") t WHERE _rn = 1 AND _op <> 'd'"
     )
@@ -97,15 +88,15 @@ def _events(batch: int, prefix: str) -> str:
     return (
         f"s AS (SELECT _lsn, {flags} FROM {prefix}suspect_events "
         f"WHERE table_name = 'lineitem' GROUP BY _lsn), "
-        f"ev AS (SELECT {_cols('lineitem', 'l')}, l._batch_id, l._lsn, l._op, {sus} "
+        f"ev AS (SELECT {S.col_list('lineitem', 'l')}, l._batch_id, l._lsn, l._op, {sus} "
         f"FROM {prefix}dirty_lineitem_log l LEFT JOIN s ON s._lsn = l._lsn "
         f"WHERE l._batch_id <= {int(batch)}), "
         f"last_del AS (SELECT {_keys('lineitem')}, MAX(_lsn) AS del_lsn FROM ev "
         f"WHERE _op = 'd' GROUP BY {_keys('lineitem')}), "
-        f"ev2 AS (SELECT {_cols('lineitem', 'ev')}, ev._lsn, ev._op, "
+        f"ev2 AS (SELECT {S.col_list('lineitem', 'ev')}, ev._lsn, ev._op, "
         f"{', '.join('ev.' + S.sus_col(c) for c in S.MONITORED)} FROM ev "
         f"LEFT JOIN last_del d ON {on} WHERE d.del_lsn IS NULL OR ev._lsn >= d.del_lsn), "
-        f"latest AS (SELECT {_cols('lineitem')}, {sus_names} FROM ("
+        f"latest AS (SELECT {S.col_list('lineitem')}, {sus_names} FROM ("
         f"SELECT ev2.*, row_number() OVER (PARTITION BY {_keys('lineitem')} "
         f"ORDER BY _lsn DESC) AS _rn FROM ev2) x WHERE _rn = 1 AND _op <> 'd')"
     )
@@ -140,7 +131,9 @@ def revert_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
 def drop_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
     """V_drop(B): V_current(dirty, B) bỏ mọi khóa có sự kiện mới nhất nghi lỗi ở bất kỳ cột nào."""
     where = " AND ".join(f"NOT {S.sus_col(c)}" for c in S.MONITORED)
-    return f"WITH {_events(batch, prefix)} SELECT {_cols('lineitem')} FROM latest WHERE {where}"
+    return (
+        f"WITH {_events(batch, prefix)} SELECT {S.col_list('lineitem')} FROM latest WHERE {where}"
+    )
 
 
 def hyp_sql(
@@ -155,9 +148,9 @@ def hyp_sql(
     sus = S.sus_col(column)
     base = f"WITH {_events(batch, prefix)} "
     if kind == "drop":
-        return base + f"SELECT {_cols('lineitem')} FROM latest WHERE NOT {sus}"
+        return base + f"SELECT {S.col_list('lineitem')} FROM latest WHERE NOT {sus}"
     if kind == "keep" or sql_expr is None:
-        return base + f"SELECT {_cols('lineitem')} FROM latest"
+        return base + f"SELECT {S.col_list('lineitem')} FROM latest"
     typ = S.types("lineitem")[column]
     expr = f"CAST(({sql_expr.replace('{col}', column)}) AS {typ})"
     sel = [

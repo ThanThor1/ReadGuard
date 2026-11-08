@@ -1,4 +1,4 @@
-"""CLI: python -m cg <lệnh> (SPEC §3, §10.3, §11, §12, §13, §14)."""
+"""CLI: python -m cg <lệnh> (SPEC §3, §10.3, §11, §12, §13, §14). Luồng chính của các lệnh: cg/overview.py."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ def _gen(a) -> int:
 
 
 def _run(a) -> int:
-    from cg.bench.run import run_one
     from cg.config import load_config
+    from cg.overview import run_one
 
     cfg = load_config(a.config)
     if a.sf is not None:
@@ -34,7 +34,7 @@ def _run(a) -> int:
 
 
 def _run_all(a) -> int:
-    from cg.bench.run import run_all
+    from cg.overview import run_all
 
     run_all(Path(a.configs), Path(a.runs), a.jobs, a.sf, a.n_batches, a.seeds)
     return 0
@@ -56,7 +56,7 @@ def _gen_configs(a) -> int:
 
 
 def _replay(a) -> int:
-    from cg.bench.replay import replay_config
+    from cg.overview import replay_config
 
     replay_config(Path(a.runs) / a.config_id, a.jobs, a.force)
     return 0
@@ -111,11 +111,20 @@ def _load_trino(a) -> int:
 def _serve_trino(a) -> int:
     from cg.engines.trino import serve_trino
 
-    s = serve_trino(Path(a.run), a.until, a.next, a.reset, not a.no_compare, a.production,
-                    Path(a.demo_config) if a.demo_config else None,
-                    a.clean_variants.split(",") if a.clean_variants else None)
-    print(f"Đã xử lý tới lô {max(s['batches'], default=-1)}; so khớp {s['n_checked']} kết quả, lệch "
-          f"{len(s['mismatch'])}; quyết định lệch {len(s['decision_mismatch'])}")
+    s = serve_trino(
+        Path(a.run),
+        a.until,
+        a.next,
+        a.reset,
+        not a.no_compare,
+        a.production,
+        Path(a.demo_config) if a.demo_config else None,
+        a.clean_variants.split(",") if a.clean_variants else None,
+    )
+    print(
+        f"Đã xử lý tới lô {max(s['batches'], default=-1)}; so khớp {s['n_checked']} kết quả, lệch "
+        f"{len(s['mismatch'])}; quyết định lệch {len(s['decision_mismatch'])}"
+    )
     return 0 if not s["mismatch"] and not s["decision_mismatch"] else 1
 
 
@@ -192,29 +201,51 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--sf", type=float, default=0.01)
     d.set_defaults(fn=_demo)
 
-    lt = sub.add_parser("load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot (M7)")
-    lt.add_argument("--run", required=True, help="thư mục lần chạy, ví dụ runs/base_new_value/seed=0")
+    lt = sub.add_parser(
+        "load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot (M7)"
+    )
+    lt.add_argument(
+        "--run", required=True, help="thư mục lần chạy, ví dụ runs/base_new_value/seed=0"
+    )
     g1 = lt.add_mutually_exclusive_group()
     g1.add_argument("--until", type=int, help="nạp tới lô B (mặc định: lô cuối)")
     g1.add_argument("--next", action="store_true", help="nạp thêm đúng một lô")
     lt.add_argument("--reset", action="store_true", help="sinh lại và nạp lại từ đầu")
     lt.set_defaults(fn=_load_trino)
 
-    st = sub.add_parser("serve-trino", help="Vòng chạy của ContractGate trên Trino: view, báo cáo, quyết định (M7)")
+    st = sub.add_parser(
+        "serve-trino", help="Vòng chạy của ContractGate trên Trino: view, báo cáo, quyết định (M7)"
+    )
     st.add_argument("--run", required=True)
     g2 = st.add_mutually_exclusive_group()
     g2.add_argument("--until", type=int, help="xử lý tới lô B (mặc định: lô đã nạp cuối)")
     g2.add_argument("--next", action="store_true", help="xử lý đúng một lô mới")
-    st.add_argument("--reset", action="store_true", help="bỏ trạng thái và bảng đầu ra, chạy lại từ lô 0")
-    st.add_argument("--no-compare", action="store_true", help="không so với results.parquet / trace.parquet")
-    st.add_argument("--production", action="store_true",
-                    help="chỉ chạy full, revert_event và giả thuyết (bỏ revert theo cột, drop, truth, report_compare)")
-    st.add_argument("--demo-config", help="YAML `threshold: {report_id: tau}` của demo (không phải của benchmark)")
-    st.add_argument("--clean-variants", help="khung nhìn sạch chạy khi không --production, ví dụ revert_event hoặc "
-                                             "revert,revert_event (mặc định revert,drop,revert_event)")
+    st.add_argument(
+        "--reset", action="store_true", help="bỏ trạng thái và bảng đầu ra, chạy lại từ lô 0"
+    )
+    st.add_argument(
+        "--no-compare", action="store_true", help="không so với results.parquet / trace.parquet"
+    )
+    st.add_argument(
+        "--production",
+        action="store_true",
+        help="chỉ chạy full, revert_event và giả thuyết (bỏ revert theo cột, drop, truth, report_compare)",
+    )
+    st.add_argument(
+        "--demo-config",
+        help="YAML `threshold: {report_id: tau}` của demo (không phải của benchmark)",
+    )
+    st.add_argument(
+        "--clean-variants",
+        help="khung nhìn sạch chạy khi không --production, ví dụ revert_event hoặc "
+        "revert,revert_event (mặc định revert,drop,revert_event)",
+    )
     st.set_defaults(fn=_serve_trino)
 
-    ck = sub.add_parser("check-trino", help="T2: mọi biến thể × 16 báo cáo trên Trino so với SQL tham chiếu DuckDB (M7)")
+    ck = sub.add_parser(
+        "check-trino",
+        help="T2: mọi biến thể × 16 báo cáo trên Trino so với SQL tham chiếu DuckDB (M7)",
+    )
     ck.add_argument("--run", required=True)
     ck.add_argument("--batches", default="5,12,15,20,30")
     ck.set_defaults(fn=_check_trino)

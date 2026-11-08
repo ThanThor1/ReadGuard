@@ -9,6 +9,7 @@ from cg import schema as S
 from cg.bench.sim import Simulation
 from cg.config import Config, DetectorCfg, DriftSpec
 from cg.detect.base import BaseDetector
+from cg.overview import simulate_batch
 
 NV = DriftSpec(
     type="new_value",
@@ -34,7 +35,7 @@ def _unit(factor: float) -> DriftSpec:
 def _run(drift: DriftSpec, kind: str = "oracle", n: int = 12, seed: int = 2, **det):
     cfg = Config(id="t", sf=0.01, n_batches=n, drift=drift, detector=DetectorCfg(kind=kind, **det))
     sim = Simulation(cfg, seed)
-    states = [sim.step(b) for b in range(n + 1)]
+    states = [simulate_batch(sim, b) for b in range(n + 1)]
     return sim, states
 
 

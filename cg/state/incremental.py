@@ -1,6 +1,10 @@
-"""Duy trì cur_*, lastclean_* theo lô (SPEC §4.4, §6.2), dùng trong thí nghiệm.
+"""Áp một lô lên trạng thái tăng dần của một luồng (SPEC §4.4, §6.2, §6.4): bước "áp lô" của
+`overview.simulate_batch`.
 
-Khi đó V_revert(B) là `dirty_cur_lineitem` join `dirty_lastclean_lineitem` theo luật §6, không cần quét log.
+Ba bảng được duy trì, để mọi khung nhìn (`views.py`) tính được mà không cần quét lại log:
+- `{stream}_cur_*`: ảnh mới nhất của mỗi khóa (luồng bẩn thêm cờ `_sus_<cột>`);
+- `dirty_lastclean_lineitem`: giá trị sạch gần nhất của từng cột giám sát (cho V_revert, hoàn tác theo cột);
+- `dirty_replay_lineitem`: dòng phát lại bỏ qua sự kiện gây lỗi (cho V_revert_event, hoàn tác theo sự kiện).
 """
 
 from __future__ import annotations
@@ -9,18 +13,9 @@ import pyarrow as pa
 
 from cg import schema as S
 
-_SUS_SCHEMA = pa.schema(
-    [
-        ("table_name", pa.string()),
-        ("_lsn", pa.int64()),
-        ("column_name", pa.string()),
-        ("incident_id", pa.string()),
-    ]
-)
-
 
 def empty_suspects() -> pa.Table:
-    return _SUS_SCHEMA.empty_table()
+    return S.arrow_schema(S.SUSPECT_COLS).empty_table()
 
 
 def _match(a: str, b: str, keys: list[str]) -> str:
@@ -67,7 +62,6 @@ def _apply_replay(con, ev: pa.Table, sus: pa.Table) -> None:
 
     Mỗi lô chỉ khoảng 1 000 sự kiện nên xử lý từng khóa bằng Python, theo đúng luật `replay_event`.
     """
-    from cg.gen.streams import arrow_schema
     from cg.state.reference import replay_event
 
     if not _has_table(con, S.REPLAY):
@@ -123,7 +117,7 @@ def _apply_replay(con, ev: pa.Table, sus: pa.Table) -> None:
         con.unregister("_rk")
     out = [rep[k] for k in keys if rep.get(k) is not None]
     if out:
-        con.register("_rr", pa.Table.from_pylist(out, schema=arrow_schema(S.COLS["lineitem"])))
+        con.register("_rr", pa.Table.from_pylist(out, schema=S.arrow_schema(S.COLS["lineitem"])))
         con.execute(f"INSERT INTO {S.REPLAY} SELECT * FROM _rr")
         con.unregister("_rr")
 

@@ -1,10 +1,13 @@
-"""Định nghĩa bảng, khóa chính, cột được giám sát (SPEC §4).
+"""Từ vựng dữ liệu của cả hệ thống (SPEC §4): bảng, khóa chính, cột giám sát, tên bảng trạng thái.
 
-Thứ tự và kiểu cột lấy đúng theo bảng do `dbgen` của DuckDB sinh ra, để mọi khung nhìn có cùng tập cột và thứ
-tự cột với bảng TPC-H gốc (§6.1, §10.1). Lý do lệch §4.2 ghi ở DECISIONS.md.
+Mọi file khác lấy tên bảng và danh sách cột từ đây, không tự viết lại. Thứ tự và kiểu cột lấy đúng theo bảng do
+`dbgen` của DuckDB sinh ra, để mọi khung nhìn có cùng tập cột và thứ tự cột với bảng TPC-H gốc (§6.1, §10.1). Lý do
+lệch §4.2 ghi ở DECISIONS.md.
 """
 
 from __future__ import annotations
+
+import pyarrow as pa
 
 LINEITEM_COLS: list[tuple[str, str]] = [
     ("l_orderkey", "BIGINT"),
@@ -49,8 +52,33 @@ META = [("_batch_id", "INTEGER"), ("_lsn", "BIGINT"), ("_op", "VARCHAR")]
 STREAMS = ["clean", "dirty"]
 
 
+# Cờ nghi lỗi do bộ phát hiện ghi và nhãn thật do bộ chèn drift ghi (§4.3).
+SUSPECT_COLS: list[tuple[str, str]] = [
+    ("table_name", "VARCHAR"),
+    ("_lsn", "BIGINT"),
+    ("column_name", "VARCHAR"),
+    ("incident_id", "VARCHAR"),
+]
+TRUTH_COLS: list[tuple[str, str]] = [
+    ("table_name", "VARCHAR"),
+    ("_lsn", "BIGINT"),
+    ("column_name", "VARCHAR"),
+]
+
+
 def names(table: str) -> list[str]:
     return [c for c, _ in COLS[table]]
+
+
+def col_list(table: str, alias: str = "") -> str:
+    """Danh sách cột của bảng, viết tường minh cho SQL (không dùng `*`, để thứ tự cột luôn như bảng gốc)."""
+    p = f"{alias}." if alias else ""
+    return ", ".join(f"{p}{c}" for c in names(table))
+
+
+def same_value(a, b) -> bool:
+    """So sánh an toàn với NULL (§5.3): hai NULL là bằng nhau, NULL khác mọi giá trị."""
+    return (a is None and b is None) or (a is not None and b is not None and a == b)
 
 
 def types(table: str) -> dict[str, str]:
@@ -103,6 +131,21 @@ def lastclean_cols() -> list[tuple[str, str]]:
         + [(c, t[c]) for c in MONITORED]
         + [(has_col(c), "BOOLEAN") for c in MONITORED]
     )
+
+
+_ARROW = {
+    "BIGINT": pa.int64(),
+    "INTEGER": pa.int32(),
+    "DECIMAL(15,2)": pa.decimal128(15, 2),
+    "VARCHAR": pa.string(),
+    "DATE": pa.date32(),
+    "BOOLEAN": pa.bool_(),
+}
+
+
+def arrow_schema(cols: list[tuple[str, str]]) -> pa.Schema:
+    """Schema Arrow tương ứng danh sách (cột, kiểu SQL), để bảng Arrow khớp kiểu bảng DuckDB."""
+    return pa.schema([(c, _ARROW[t]) for c, t in cols])
 
 
 def sqlglot_schema(con) -> dict[str, dict[str, str]]:

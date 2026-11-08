@@ -11,6 +11,7 @@ from cg import schema as S
 from cg.bench.sim import Simulation
 from cg.config import Config, DriftSpec
 from cg.gen.streams import to_arrow
+from cg.overview import simulate_batch
 from cg.state import reference as R
 from cg.state.incremental import apply_batch
 from cg.state.views import create_static_views
@@ -215,7 +216,7 @@ def test_ngau_nhien_sf001_hai_cai_dat_khop(drift):
     con = sim.con
     n_sus = 0
     for b in range(0, 31):
-        st = sim.step(b)
+        st = simulate_batch(sim, b)
         n_sus += st.suspects.num_rows
         if b in (5, 15, 30):
             assert _same(con, R.revert_sql(b), "SELECT * FROM v_revert.lineitem")
@@ -242,7 +243,7 @@ def test_chi_loi_tu_insert_thi_revert_bang_drop():
     cfg.stream.update_frac = 0.0
     sim = Simulation(cfg, seed=5)
     for b in range(0, 16):
-        sim.step(b)
+        simulate_batch(sim, b)
         assert _same(sim.con, "SELECT * FROM v_revert.lineitem", "SELECT * FROM v_drop.lineitem")
     assert (
         sim.con.execute(
@@ -290,7 +291,7 @@ def test_revert_event_tang_dan_khop_tham_chieu(drift, update_frac):
     cfg.stream.update_frac = update_frac
     sim = Simulation(cfg, seed=11, cache_dir=None)
     for b in range(0, 31):
-        sim.step(b)
+        simulate_batch(sim, b)
         if b in (5, 9, 15, 30):
             assert R.revert_event_rows(sim.con, b) == _event_rows(sim.con), b
 
@@ -316,7 +317,7 @@ def test_revert_event_bang_revert_khi_loi_chi_o_cot_drift(drift):
     """C13: với unit và null_spike, sự kiện gây lỗi chỉ đổi cột drift nên hai cách hoàn tác trùng nhau."""
     sim = Simulation(Config(id="t", sf=0.01, n_batches=20, drift=drift), seed=4, cache_dir=None)
     for b in range(0, 21):
-        sim.step(b)
+        simulate_batch(sim, b)
         assert _same(
             sim.con, "SELECT * FROM v_revert.lineitem", "SELECT * FROM v_revert_event.lineitem"
         ), b

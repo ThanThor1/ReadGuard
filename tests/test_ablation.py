@@ -17,9 +17,8 @@ from cg.bench.replay import (
     TAUS_PARETO,
     RunLog,
     all_combos,
-    replay_seed,
 )
-from cg.bench.run import run_one
+from cg.overview import replay_seed, run_one
 
 COMBO = (0.01, 1, 0.0, 0.0, "default", None)
 KEY = ["report_id", "batch"]
@@ -92,7 +91,7 @@ def test_luoi_tau_pareto():
     combos = all_combos()
     grid = list(itertools.product(TAUS, REFRESH, BATCH_FP, BATCH_FN, HYP_SETS, MAX_HOLD))
     assert combos[: len(grid)] == grid  # lưới cũ giữ nguyên thứ tự
-    extra = combos[len(grid):]
+    extra = combos[len(grid) :]
     assert sorted(c[0] for c in extra) == sorted(set(TAUS_PARETO) - set(TAUS))
     assert all(c[1:] == DEFAULT_COMBO[1:] for c in extra)
     assert len(set(combos)) == len(combos)

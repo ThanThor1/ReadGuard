@@ -99,11 +99,8 @@ def load_initial(con, sf: float, cache_dir=_AUTO) -> InitialInfo:
     trues = ", ".join("true" for _ in S.MONITORED)
     con.execute(f"INSERT INTO {S.LASTCLEAN} SELECT {keys}, {mon}, {trues} FROM main.lineitem")
 
-    con.execute(
-        "CREATE TABLE suspect_events (table_name VARCHAR, _lsn BIGINT, column_name VARCHAR, "
-        "incident_id VARCHAR)"
-    )
-    con.execute("CREATE TABLE truth_events (table_name VARCHAR, _lsn BIGINT, column_name VARCHAR)")
+    con.execute(S.ddl("suspect_events", S.SUSPECT_COLS))
+    con.execute(S.ddl("truth_events", S.TRUTH_COLS))
 
     max_key = con.execute("SELECT MAX(o_orderkey) FROM main.orders").fetchone()[0]
     max_lsn = con.execute(f"SELECT MAX(_lsn) FROM {S.log_table('clean', 'lineitem')}").fetchone()[0]

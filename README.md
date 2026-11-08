@@ -4,6 +4,10 @@
 Kết quả benchmark: [`BAO_CAO_BENCHMARK.md`](BAO_CAO_BENCHMARK.md) (v2, sinh bằng `python -m cg report`), nhật ký các bậc
 chạy: [`PILOT.md`](PILOT.md); kết quả v1 giữ ở [`BAO_CAO_BENCHMARK_v1.md`](BAO_CAO_BENCHMARK_v1.md) và `runs_v1/`.
 
+**Đọc code:** bắt đầu từ [`cg/overview.py`](cg/overview.py) (cả hệ thống trong một trang), rồi
+[`ARCHITECTURE.md`](ARCHITECTURE.md) (bản đồ code, thuật ngữ ↔ tên trong code) và
+[`tests/test_hanh_trinh.py`](tests/test_hanh_trinh.py) (vòng đời một sự cố, kể bằng test).
+
 ```bash
 uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e ".[dev]"
 .venv-cg/bin/python -m pytest -q                                     # test (không cần Docker)
@@ -19,6 +23,7 @@ uv venv --python 3.11 .venv-cg && uv pip install --python .venv-cg/bin/python -e
 .venv-cg/bin/python -m cg metrics --config-id base_new_value          # trung bình + KTC 95% → metrics_summary.csv
 .venv-cg/bin/python -m cg plot                                        # runs/figures/*.png, *.pdf
 .venv-cg/bin/python -m cg report                                      # BAO_CAO_BENCHMARK.md (mẫu cố định)
+.venv-cg/bin/python -m cg demo --batch 12                             # quyết định của 16 báo cáo ở một lô (SF 0.01)
 ```
 
 Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed, SPEC §12.1). `cache/` giữ lô 0 của

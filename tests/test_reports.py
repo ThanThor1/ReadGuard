@@ -9,6 +9,7 @@ from cg.detect.base import Incident
 from cg.engines.duck import run_report
 from cg.gate.hypotheses import default_hypotheses
 from cg.gate.lineage import columns_read
+from cg.overview import simulate_batch
 from cg.reports.registry import load_reports
 
 IDS = [
@@ -34,7 +35,7 @@ IDS = [
 @pytest.fixture(scope="module")
 def sim():
     s = Simulation(Config(id="t", sf=0.01, n_batches=0), seed=0)
-    s.step(0)
+    simulate_batch(s, 0)
     return s
 
 

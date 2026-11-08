@@ -1,7 +1,16 @@
-"""Tạo schema v_* (truth, full, revert, drop, hyp_*) cho biến thể (SPEC §6, §10.1).
+"""Biến thể: các cách nhìn dữ liệu mà một báo cáo có thể chạy trên đó (SPEC §6, §10.1).
 
-Mỗi biến thể là một schema chứa view `lineitem` và `orders` có đúng cột như bảng TPC-H gốc. Báo cáo chạy với
-`SET search_path = '<schema>,main'` và SQL không sửa đổi. View tính từ `cur` + `lastclean` (cài đặt tăng dần).
+Mỗi biến thể là một schema DuckDB chứa view `lineitem` và `orders` có đúng cột như bảng TPC-H gốc. Báo cáo chạy với
+`SET search_path = '<schema>,main'` và SQL không sửa đổi. View tính từ trạng thái tăng dần (`incremental.py`).
+
+| Biến thể | Schema | Nghĩa |
+|---|---|---|
+| `truth` | `v_truth` | luồng sạch: đáp án, chỉ dùng để đánh giá |
+| `full` | `v_full` | luồng bẩn đầy đủ: cái người dùng thấy nếu không có cổng |
+| `revert` | `v_revert` | khung nhìn sạch, hoàn tác theo cột (§6) |
+| `drop` | `v_drop` | khung nhìn sạch, loại dòng nghi lỗi (đối chứng) |
+| `revert_event` | `v_revert_event` | khung nhìn sạch, hoàn tác theo sự kiện (§6.4, chiến lược chính) |
+| `hyp:<cột>:<tên>` | `v_hyp_<cột>_<tên>` | giả thuyết: giá trị nghi lỗi được thay theo một cách hiểu (§8.2) |
 """
 
 from __future__ import annotations
@@ -17,6 +26,8 @@ VARIANT_SCHEMA = {
     "drop": "v_drop",
     "revert_event": "v_revert_event",  # v2 (C13): hoàn tác theo sự kiện, §6.4
 }
+# Ba khung nhìn sạch, theo thứ tự của phần dư trong `IncidentStats` (residual, residual_drop, residual_event).
+CLEAN_VARIANTS = ["revert", "drop", "revert_event"]
 
 
 def hyp_schema(name: str) -> str:
@@ -27,11 +38,6 @@ def schema_of(variant: str) -> str:
     if variant.startswith("hyp:"):
         return hyp_schema(variant[4:])
     return VARIANT_SCHEMA[variant]
-
-
-def _cols(table: str, alias: str = "") -> str:
-    p = f"{alias}." if alias else ""
-    return ", ".join(f"{p}{c}" for c in S.names(table))
 
 
 def _cast(expr: str, column: str) -> str:
@@ -59,16 +65,16 @@ def revert_select() -> str:
 
 def drop_select() -> str:
     where = " AND ".join(f"NOT {S.sus_col(c)}" for c in S.MONITORED)
-    return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem WHERE {where}"
+    return f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem WHERE {where}"
 
 
 def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
     """V_hyp (§6): dòng có sự kiện mới nhất nghi lỗi ở cột `column` được thay bằng f_h(column)."""
     sus = S.sus_col(column)
     if kind == "drop":
-        return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem WHERE NOT {sus}"
+        return f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem WHERE NOT {sus}"
     if kind == "keep" or sql_expr is None:
-        return f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem"
+        return f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem"
     expr = _cast(sql_expr.replace("{col}", column), column)
     sel = [
         f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
@@ -84,13 +90,15 @@ def _create(con, schema: str, lineitem_sql: str, orders_sql: str) -> None:
 
 
 def create_static_views(con) -> None:
-    clean_o = f"SELECT {_cols('orders')} FROM main.clean_cur_orders"
-    dirty_o = f"SELECT {_cols('orders')} FROM main.dirty_cur_orders"
-    _create(con, "v_truth", f"SELECT {_cols('lineitem')} FROM main.clean_cur_lineitem", clean_o)
-    _create(con, "v_full", f"SELECT {_cols('lineitem')} FROM main.dirty_cur_lineitem", dirty_o)
+    clean_o = f"SELECT {S.col_list('orders')} FROM main.clean_cur_orders"
+    dirty_o = f"SELECT {S.col_list('orders')} FROM main.dirty_cur_orders"
+    _create(
+        con, "v_truth", f"SELECT {S.col_list('lineitem')} FROM main.clean_cur_lineitem", clean_o
+    )
+    _create(con, "v_full", f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem", dirty_o)
     _create(con, "v_revert", revert_select(), dirty_o)
     _create(con, "v_drop", drop_select(), dirty_o)
-    _create(con, "v_revert_event", f"SELECT {_cols('lineitem')} FROM main.{S.REPLAY}", dirty_o)
+    _create(con, "v_revert_event", f"SELECT {S.col_list('lineitem')} FROM main.{S.REPLAY}", dirty_o)
 
 
 def hyp_variant(column: str, name: str) -> str:
@@ -104,12 +112,6 @@ def create_hyp_view(con, name: str, column: str, kind: str, sql_expr: str | None
         con,
         schema,
         hyp_select(column, kind, sql_expr),
-        f"SELECT {_cols('orders')} FROM main.dirty_cur_orders",
+        f"SELECT {S.col_list('orders')} FROM main.dirty_cur_orders",
     )
     return schema
-
-
-def read_variant(con, variant: str, table: str = "lineitem"):
-    """Toàn bộ dòng của một biến thể, sắp theo khóa (dùng cho test)."""
-    keys = ", ".join(S.KEYS[table])
-    return con.execute(f"SELECT * FROM {schema_of(variant)}.{table} ORDER BY {keys}").fetchall()

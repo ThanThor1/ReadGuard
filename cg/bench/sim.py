@@ -1,6 +1,7 @@
-"""Mô phỏng một lần chạy: sinh lô → ghi log → bộ phát hiện → áp lô lên cur/lastclean (SPEC §10.2).
+"""Thế giới của một lần chạy: kết nối DuckDB, bộ sinh luồng, bộ phát hiện (SPEC §10.2).
 
-Dùng chung cho `bench/run.py` (thí nghiệm, kèm chạy báo cáo) và cho test (không chạy báo cáo).
+`Simulation` giữ trạng thái và cung cấp từng bước nhỏ (`generate`, `detect`, `apply`, `incident_stats`); thứ tự các
+bước trong một lô nằm ở `overview.simulate_batch`. Dùng chung cho `cg run`, cho M7 (`engines/trino.py`) và cho test.
 
 v2 (C12, §10.4): khi có cache luồng (`cache/streams/<khóa>/`), sự kiện của mỗi lô được nạp từ log đã lưu thay vì
 sinh lại; luồng sạch không cần áp nữa vì kết quả `truth` cũng lấy từ cache.
@@ -15,6 +16,8 @@ import shutil
 import tempfile
 import time
 import warnings
+from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -24,29 +27,39 @@ import pyarrow as pa
 
 from cg import schema as S
 from cg.config import Config
-from cg.detect.base import Incident, residual
+from cg.detect.base import Incident, IncidentStats, residual
 from cg.detect.oracle import OracleDetector
 from cg.detect.rules import RulesDetector
 from cg.gen.initial import _AUTO, default_cache_dir, load_initial
-from cg.gen.streams import BatchEvents, StreamGenerator, arrow_schema, write_log
+from cg.gen.streams import BatchEvents, StreamGenerator, write_log
 from cg.state.incremental import apply_batch
-from cg.state.views import create_static_views
+from cg.state.views import CLEAN_VARIANTS, VARIANT_SCHEMA, create_static_views
 
-SUS_SCHEMA = pa.schema(
-    [
-        ("table_name", pa.string()),
-        ("_lsn", pa.int64()),
-        ("column_name", pa.string()),
-        ("incident_id", pa.string()),
-    ]
-)
-TRUTH_SCHEMA = pa.schema(
-    [("table_name", pa.string()), ("_lsn", pa.int64()), ("column_name", pa.string())]
-)
-# Khung nhìn sạch của ba chiến lược cổng (revert, drop, revert_event); phần dư tính trên từng khung nhìn (C13).
-RESIDUAL_VIEWS = ["v_revert", "v_drop", "v_revert_event"]
+SUS_SCHEMA = S.arrow_schema(S.SUSPECT_COLS)
+TRUTH_SCHEMA = S.arrow_schema(S.TRUTH_COLS)
 # Mã nguồn quyết định nội dung luồng và kết quả truth/full: đổi mã thì khóa cache đổi theo, không dùng nhầm cache cũ.
-_KEY_SOURCES = ["cg/schema.py", "cg/config.py", "cg/gen/*.py", "cg/state/views.py", "reports/*.yaml"]
+_KEY_SOURCES = [
+    "cg/schema.py",
+    "cg/config.py",
+    "cg/gen/*.py",
+    "cg/state/views.py",
+    "reports/*.yaml",
+]
+
+
+class PhaseClock:
+    """Đo thời gian theo pha (`timing.parquet`, §10.3); cùng một pha đo nhiều lần thì cộng dồn."""
+
+    def __init__(self, *phases: str) -> None:
+        self.seconds: dict[str, float] = defaultdict(float, {ph: 0.0 for ph in phases})
+
+    @contextmanager
+    def __call__(self, phase: str):
+        t = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.seconds[phase] += time.perf_counter() - t
 
 
 def make_detector(cfg: Config, seed: int):
@@ -140,11 +153,13 @@ class CachedStream:
         )
         tf = pd.read_parquet(d / "results_truth_full.parquet")
         self.results = {
-            (r.report_id, int(r.batch), r.variant): r.result_json for r in tf.itertuples(index=False)
+            (r.report_id, int(r.batch), r.variant): r.result_json
+            for r in tf.itertuples(index=False)
         }
 
     def _arrow(self, sql: str, schema: pa.Schema) -> pa.Table:
-        with warnings.catch_warnings():  # DuckDB 2.0 cảnh báo bản sao thêm; bảng mỗi lô nhỏ nên chấp nhận
+        # DuckDB 2.0 cảnh báo bản sao thêm; bảng mỗi lô nhỏ nên chấp nhận.
+        with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             return self.con.execute(sql).to_arrow_table().cast(schema)
 
@@ -153,7 +168,7 @@ class CachedStream:
             s: {
                 t: self._arrow(
                     f"SELECT * FROM _cache_{s}_{t} WHERE _batch_id = {int(b)} ORDER BY _lsn",
-                    arrow_schema(S.log_cols(t)),
+                    S.arrow_schema(S.log_cols(t)),
                 )
                 for t in S.LOGGED_TABLES
             }
@@ -169,11 +184,12 @@ class CachedStream:
 
 @dataclass
 class BatchState:
+    """Kết quả của một lô (`overview.simulate_batch`): sự cố đang mở sau lô, sự kiện nghi lỗi của lô, thống kê."""
+
     batch: int
     incidents: list[Incident]
     suspects: pa.Table
-    # incident_id -> (widespread, n_suspect_cur, residual revert, residual drop, residual revert_event)
-    stats: dict[str, tuple[bool, int, int, int, int]]
+    stats: dict[str, IncidentStats]  # incident_id -> trạng thái sự cố ở cuối lô
     timing: dict[str, float] = field(default_factory=dict)
 
 
@@ -201,44 +217,46 @@ class Simulation:
         create_static_views(self.con)
         self.init_seconds = time.perf_counter() - t
 
-    def step(self, b: int) -> BatchState:
-        con, timing = self.con, {}
-        t = time.perf_counter()
-        if b == 0:
-            ev = None
-            events_df = None
-        else:
-            ev: BatchEvents = self.gen.batch(b)
-            write_log(con, ev)
-            events_df = ev.events["dirty"]["lineitem"].to_pandas()
-        timing["gen"] = time.perf_counter() - t
+    def __enter__(self) -> Simulation:
+        return self
 
-        t = time.perf_counter()
-        _, sus_df = self.detector.observe(
-            b, events_df if events_df is not None else pd.DataFrame(columns=["_lsn", "_op"]), con
+    def __exit__(self, *exc) -> None:
+        self.con.close()
+
+    def generate(self, B: int) -> BatchEvents | None:
+        """Sự kiện của lô B ở hai luồng (sinh mới hoặc nạp từ cache), đã ghi vào *_log. Lô 0 đã nạp sẵn: None."""
+        if B == 0:
+            return None
+        ev: BatchEvents = self.gen.batch(B)
+        write_log(self.con, ev)
+        return ev
+
+    def detect(self, B: int, events: BatchEvents | None) -> pa.Table:
+        """Bộ phát hiện xem sự kiện bẩn của lô B, mở sự cố, trả sự kiện nghi lỗi (đã ghi vào suspect_events)."""
+        dirty = (
+            events.events["dirty"]["lineitem"].to_pandas()
+            if events is not None
+            else pd.DataFrame(columns=["_lsn", "_op"])
         )
+        _, sus_df = self.detector.observe(B, dirty, self.con)
         sus = pa.Table.from_pandas(sus_df, schema=SUS_SCHEMA, preserve_index=False)
         if sus.num_rows:
-            con.register("_reg_sus", sus)
-            con.execute("INSERT INTO suspect_events SELECT * FROM _reg_sus")
-            con.unregister("_reg_sus")
-        timing["detect"] = time.perf_counter() - t
+            self.con.register("_reg_sus", sus)
+            self.con.execute("INSERT INTO suspect_events SELECT * FROM _reg_sus")
+            self.con.unregister("_reg_sus")
+        return sus
 
-        t = time.perf_counter()
-        if ev is not None:
-            # Có cache thì kết quả truth đã có sẵn, không cần duy trì luồng sạch.
-            if self.cached is None:
-                apply_batch(con, "clean", b, ev.events["clean"])
-            apply_batch(con, "dirty", b, ev.events["dirty"], sus)
-        timing["apply"] = time.perf_counter() - t
+    def apply(self, B: int, events: BatchEvents | None, suspects: pa.Table) -> None:
+        """Áp lô B lên trạng thái tăng dần của hai luồng (luồng bẩn kèm cờ nghi lỗi)."""
+        if events is None:
+            return
+        # Có cache thì kết quả truth đã có sẵn, không cần duy trì luồng sạch.
+        if self.cached is None:
+            apply_batch(self.con, "clean", B, events.events["clean"])
+        apply_batch(self.con, "dirty", B, events.events["dirty"], suspects)
 
-        t = time.perf_counter()
-        incidents = self.detector.after_apply(b, con)
-        stats = self.incident_stats(incidents)
-        timing["detect"] += time.perf_counter() - t
-        return BatchState(b, incidents, sus, stats, timing)
-
-    def incident_stats(self, incidents: list[Incident]) -> dict[str, tuple]:
+    def incident_stats(self, incidents: list[Incident]) -> dict[str, IncidentStats]:
+        """Lỗi lan rộng và phần dư của từng khung nhìn sạch, cho mỗi sự cố đang mở (§7.1)."""
         out = {}
         if not incidents:
             return out
@@ -247,10 +265,10 @@ class Simulation:
             n = self.con.execute(
                 f"SELECT COUNT(*) FROM dirty_cur_lineitem WHERE {S.sus_col(inc.column)}"
             ).fetchone()[0]
-            # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
-            out[inc.incident_id] = (
+            out[inc.incident_id] = IncidentStats(
+                # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
                 total > 0 and n / total > 0.5,
                 int(n),
-                *(residual(self.con, inc, f"{v}.lineitem") for v in RESIDUAL_VIEWS),
+                *(residual(self.con, inc, f"{VARIANT_SCHEMA[v]}.lineitem") for v in CLEAN_VARIANTS),
             )
         return out

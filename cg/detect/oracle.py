@@ -8,6 +8,9 @@ import pandas as pd
 from cg.config import Config
 from cg.detect.base import BaseDetector, Incident, lot0_params
 
+# Generator riêng của nhiễu precision/recall (§7.2): Generator(seed + 7919).
+NOISE_SEED_OFFSET = 7919
+
 
 class OracleDetector(BaseDetector):
     def __init__(self, cfg: Config, seed: int) -> None:
@@ -15,7 +18,7 @@ class OracleDetector(BaseDetector):
         self.spec = cfg.drift
         self.p = float(cfg.detector.event_precision)
         self.r = float(cfg.detector.event_recall)
-        self.rng = np.random.Generator(np.random.PCG64(seed + 7919))
+        self.rng = np.random.Generator(np.random.PCG64(seed + NOISE_SEED_OFFSET))
         self.lot0: dict | None = None
 
     def _certainty(self) -> str:

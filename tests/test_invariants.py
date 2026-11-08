@@ -8,8 +8,8 @@ import pandas as pd
 import pytest
 
 from cg.bench.configs import base_new_value, base_unit
-from cg.bench.replay import RunLog, replay_seed
-from cg.bench.run import run_one
+from cg.bench.replay import RunLog
+from cg.overview import replay_seed, run_one
 
 REFRESH = [1, 3]
 COMBOS = [(0.0, r, 0.0, 0.0, "default", None) for r in REFRESH]

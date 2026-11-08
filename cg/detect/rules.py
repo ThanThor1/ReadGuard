@@ -8,9 +8,8 @@ import numpy as np
 import pandas as pd
 
 from cg import schema as S
-from cg.detect.base import BaseDetector, Incident, lot0_params
+from cg.detect.base import UNIT_RATIO, BaseDetector, Incident, lot0_params
 
-UNIT_RATIO = 5.0
 BATCH_MEDIAN = 1.05
 NULL_MARGIN = 0.10
 
