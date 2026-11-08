@@ -23,11 +23,19 @@ ROOT = OUT.parents[1]
 BASE = "http://localhost:18088/superset/dashboard/{slug}/?standalone=2"
 MIN_BYTES = 100_000
 MAX_TRY = 6
+# Chú thích dưới biểu đồ bốn đường của màn 1; số lấy từ BAO_CAO_BENCHMARK.md, mục 2.2 (base_unit, 20 seed, cả cửa sổ
+# đánh giá của sự cố).
+NOTE_MAN1 = (
+    "**Dải xanh nhạt** = khoảng [min, max] của cổng (`range_min`–`range_max` trong `report_results`), chỉ ở các lô có "
+    "sự cố: biên của mọi cách hiểu giá trị nghi lỗi (giữ nguyên, ÷ 1000).\n\n"
+    "Trên benchmark (`base_unit`, 20 seed, cả cửa sổ sự cố, BAO_CAO_BENCHMARK.md mục 2.2): **err_mean** của cổng "
+    "**0,0062**, của circuit breaker từng nhánh **0,0122**; **range_coverage = 1,0** (đáp án luôn nằm trong khoảng)."
+)
 SCENES = {
     1: {"run": "runs/base_unit/seed=0", "ns": "cg_unit", "slug": "contractgate-man1",
         "title": "ContractGate · Màn 1: đổi đơn vị giá (base_unit)", "demo_config": None, "q1": False,
-        "charts": "rev_total,rev_total_zoom",
-        "shots": [(9, "binh_thuong"), (12, "dang_drift"), (20, "lo_sua"), (25, "sau_sua")], "height": 1450},
+        "charts": "rev_total_band,rev_total_zoom", "note": NOTE_MAN1,
+        "shots": [(9, "binh_thuong"), (12, "dang_drift"), (20, "lo_sua"), (25, "sau_sua")], "height": 1650},
     2: {"run": "runs/base_new_value/seed=0", "ns": "cg", "slug": "contractgate-man2",
         "title": "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)",
         "demo_config": "deploy/demo/nguong_demo_man2.yaml", "q1": True, "charts": "rev_total,return_rate",
@@ -45,7 +53,8 @@ def serve(sc: dict, until: int, reset: bool) -> None:
 
 def build(sc: dict) -> None:
     cmd = [sys.executable, "deploy/superset/build_dashboard.py", "--ns", sc["ns"], "--slug", sc["slug"],
-           "--title", sc["title"], "--charts", sc["charts"]] + (["--q1"] if sc["q1"] else [])
+           "--title", sc["title"], "--charts", sc["charts"]] + (["--q1"] if sc["q1"] else []) \
+        + (["--note", sc["note"]] if sc.get("note") else [])
     subprocess.run(cmd, check=True, cwd=ROOT)
 
 

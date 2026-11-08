@@ -57,10 +57,15 @@ NOW_HBS = """<h1>Lô {{data.[0].lo}}</h1>
 {{this.n_suspect_cur}} dòng nghi lỗi</li>{{/each}}</ul>
 {{else}}<h3>🟩 Không có sự cố đang mở</h3>{{/if}}"""
 
-COMPARE_SQL = """SELECT report_id, batch, value_gate, value_nothing, value_cb_branch, value_truth,
-  CASE WHEN batch BETWEEN drift_start AND drift_end THEN 1 END AS vung_drift,
-  CASE WHEN batch = fix_batch THEN 1 END AS lo_sua
-FROM {ns}.report_compare"""
+# Khoảng [range_min, range_max] của cổng lấy từ report_results; chỉ có ở lô mà cổng có khoảng (pass, clean: có sự
+# cố đang mở). Dải tô vẽ bằng hai lớp vùng xếp chồng: lớp dưới = range_min (trong suốt), lớp trên = range_max − range_min.
+COMPARE_SQL = """SELECT c.report_id, c.batch, lpad(CAST(c.batch AS VARCHAR), 2, '0') AS lo_txt, c.value_gate, c.value_nothing, c.value_cb_branch, c.value_truth,
+  CASE WHEN c.batch BETWEEN c.drift_start AND c.drift_end THEN 1 END AS vung_drift,
+  CASE WHEN c.batch = c.fix_batch THEN 1 END AS lo_sua,
+  CASE WHEN c.batch = c.fix_batch THEN c.value_truth END AS lo_sua_gia,
+  r.range_min AS khoang_duoi, r.range_max - r.range_min AS khoang_rong
+FROM {ns}.report_compare c
+LEFT JOIN {ns}.report_results r ON r.report_id = c.report_id AND r.batch = c.batch"""
 
 # q1 ở lô hiện tại, theo nhóm (l_returnflag, l_linestatus): count_order của từng biến thể. Biến thể làm sạch chỉ có ở
 # lô có sự cố mở; lô khác ghi "—". (Trino `format('%,d', NULL)` trả chuỗi "null", nên kiểm NULL trước.)
@@ -92,9 +97,13 @@ Q1_HBS = """<table>
 LINES = [("value_truth", "Đáp án"), ("value_nothing", "Không làm gì"),
          ("value_cb_branch", "Circuit breaker từng nhánh"), ("value_gate", "Cổng (gate_revert_event)")]
 BARS = [("vung_drift", "Lô drift"), ("lo_sua", "Lô sửa F")]
+BAND = [("khoang_duoi", "Khoảng của cổng: cận dưới"), ("khoang_rong", "Khoảng [min, max] của cổng")]
+F_POINT = ("lo_sua_gia", "Lô sửa F")
 # Màu cố định theo nhãn (cùng màu với hình của báo cáo benchmark, cg/bench/plots.py).
 LABEL_COLORS = {"Đáp án": "#212121", "Không làm gì": "#9e9e9e", "Circuit breaker từng nhánh": "#e65100",
-                "Cổng (gate_revert_event)": "#1b5e20", "Lô drift": "#9e9e9e", "Lô sửa F": "#c62828"}
+                "Cổng (gate_revert_event)": "#1b5e20", "Lô drift": "#9e9e9e", "Lô sửa F": "#c62828",
+                # Lớp dưới của dải chỉ để xếp chồng: trong suốt.
+                "Khoảng của cổng: cận dưới": "rgba(0,0,0,0)", "Khoảng [min, max] của cổng": "#43a047"}
 
 
 class Api:
@@ -151,20 +160,32 @@ def _flt(rid: str) -> list[dict]:
              "clause": "WHERE"}]
 
 
-def line_params(rid: str, log: bool, fmt: str, lines=LINES) -> dict:
+def line_params(rid: str, log: bool, fmt: str, lines=LINES, band: bool = False) -> dict:
+    if band:
+        # Truy vấn B trên trục chính: dải [min, max] của cổng (hai lớp xếp chồng), không điểm đánh dấu.
+        # Superset xếp lớp theo tổng giảm dần (sort_series_typeB = "sum"), làm lớp độ rộng nằm dưới; xếp theo tên
+        # giảm dần để lớp "cận dưới" (trong suốt) nằm dưới và lớp độ rộng chồng lên trên nó.
+        # Trục x dạng danh mục (lô "00".."30"): khi cả hai trục là trục số, echarts xếp chồng theo chiều x (dải bị
+        # dời sang phải, trục x kéo tới 38); trục danh mục thì xếp chồng theo y.
+        b = {"metrics_b": [_metric(c, lbl) for c, lbl in BAND], "stackB": "Stack", "markerEnabledB": False,
+             "markerSizeB": 0, "yAxisIndexB": 0, "opacityB": 0.25, "sort_series_typeB": "name",
+             "sort_series_ascendingB": False, "x_axis": "lo_txt", "x_axis_sort": "lo_txt", "x_axis_sort_asc": True}
+    else:
+        # Truy vấn B trên trục phụ 0–1: "Lô drift" là vùng tô (area), "Lô sửa F" là một điểm ở đỉnh.
+        b = {"metrics_b": [_metric(c, lbl) for c, lbl in BARS], "markerEnabledB": True, "markerSizeB": 12,
+             "yAxisIndexB": 1, "opacityB": 0.2}
     return {
         "x_axis": "batch", "time_grain_sqla": None,
+        **({k: b.pop(k) for k in ("x_axis", "x_axis_sort", "x_axis_sort_asc")} if band else {}),
         "metrics": [_metric(c, lbl) for c, lbl in lines], "groupby": [], "adhoc_filters": _flt(rid),
-        "metrics_b": [_metric(c, lbl) for c, lbl in BARS], "groupby_b": [], "adhoc_filters_b": _flt(rid),
-        # Truy vấn B trên trục phụ 0–1: "Lô drift" là vùng tô (area), "Lô sửa F" là một điểm ở đỉnh.
-        "seriesType": "line", "seriesTypeB": "line", "area": False, "areaB": True, "opacity": 1, "opacityB": 0.2,
-        "markerEnabled": True, "markerSize": 5, "markerEnabledB": True, "markerSizeB": 12,
-        "yAxisIndex": 0, "yAxisIndexB": 1,
+        "groupby_b": [], "adhoc_filters_b": _flt(rid), **b,
+        "seriesType": "line", "seriesTypeB": "line", "area": False, "areaB": True, "opacity": 1,
+        "markerEnabled": True, "markerSize": 5, "yAxisIndex": 0,
         # Mặc định Superset xếp chuỗi theo tổng giảm dần; xếp theo tên giảm dần để đường "Cổng" vẽ sau đường
         # "Không làm gì" (hai đường trùng nhau ở một số báo cáo, ví dụ rev_total của new_value).
         "sort_series_type": "name", "sort_series_ascending": False,
         "logAxis": log, "logAxisSecondary": False, "y_axis_bounds_secondary": [0, 1],
-        "truncateYAxis": not log, "show_legend": True, "legendOrientation": "top", "legendType": "scroll",
+        "truncateYAxis": not log, "truncateXAxis": True, "show_legend": True, "legendOrientation": "top", "legendType": "scroll",
         "x_axis_title": "Lô", "x_axis_title_margin": 30, "row_limit": 1000, "row_limit_b": 1000,
         "y_axis_format": fmt, "y_axis_format_secondary": "SMART_NUMBER", "zoomable": False,
         "color_scheme": "supersetColors",
@@ -181,8 +202,10 @@ def main() -> None:
     ap.add_argument("--title", default="ContractGate")
     ap.add_argument("--q1", action="store_true", help="thêm bảng q1 theo nhóm (cần report_variants)")
     ap.add_argument("--charts", default="rev_total,return_rate",
-                    help="biểu đồ đường, cách bằng dấu phẩy: tên báo cáo scalar (bốn đường), hoặc <tên>_zoom (bỏ "
-                         "đường 'Không làm gì' để phóng to ba đường còn lại, ví dụ khi drift đổi đơn vị)")
+                    help="biểu đồ đường, cách bằng dấu phẩy: tên báo cáo scalar (bốn đường), <tên>_zoom (bỏ đường "
+                         "'Không làm gì' để phóng to ba đường còn lại), hoặc <tên>_band (bốn đường + dải [min, max] "
+                         "của cổng ở các lô có sự cố + điểm lô sửa F)")
+    ap.add_argument("--note", default="", help="chú thích Markdown đặt ngay dưới biểu đồ đường đầu tiên")
     ap.add_argument("--log-reports", default="",
                     help="báo cáo vẽ trục log (cách bằng dấu phẩy; auto: khi 'không làm gì' lệch đáp án quá 10 lần "
                          "ở dữ liệu lúc dựng). Mặc định không dùng trục log.")
@@ -228,18 +251,25 @@ def main() -> None:
     fmts = {"rev_total": ",.5~s", "return_rate": ",.4f"}
     c_lines = []
     for spec in a.charts.split(","):
-        rid = spec.removesuffix("_zoom")
-        zoom = spec.endswith("_zoom")
-        title = f"{rid} theo lô, phóng to (bỏ đường Không làm gì)" if zoom else f"{rid} theo lô"
-        lines = [x for x in LINES if x[0] != "value_nothing"] if zoom else LINES
+        rid = spec.removesuffix("_zoom").removesuffix("_band")
+        zoom, band = spec.endswith("_zoom"), spec.endswith("_band")
+        if zoom:
+            title, lines = f"{rid} theo lô, phóng to (bỏ đường Không làm gì)", [x for x in LINES
+                                                                               if x[0] != "value_nothing"]
+        elif band:
+            title, lines = f"{rid} theo lô, kèm khoảng [min, max] của cổng", [*LINES, F_POINT]
+        else:
+            title, lines = f"{rid} theo lô", LINES
         c_lines.append(chart(api, pre + title, "mixed_timeseries", ds_cmp,
-                             line_params(rid, rid in log, fmts.get(rid, ",.5~s"), lines)))
+                             line_params(rid, rid in log, fmts.get(rid, ",.5~s"), lines, band)))
 
     layout = [  # (id biểu đồ hoặc markdown, rộng, cao)
         [(c_now, 5, 36), ("md", 7, 36)],
         [(c_status, 12, 72)],
         [(c_lines[0], 6, 60), (c_lines[1], 6, 60)],
     ]
+    if a.note:
+        layout.append([("note", 6, 22)])
     charts = [c_now, c_status, *c_lines]
     if a.q1:
         ds_q1 = dataset(api, db_id, ns, pre + "q1 theo nhóm", Q1_SQL)
@@ -258,11 +288,12 @@ def main() -> None:
         pos[rid] = {"type": "ROW", "id": rid, "children": [], "parents": ["ROOT_ID", "GRID_ID"],
                     "meta": {"background": "BACKGROUND_TRANSPARENT"}}
         for j, (cid, w, h) in enumerate(row):
-            key = f"{'MARKDOWN' if cid == 'md' else 'CHART'}-{i}-{j}"
+            key = f"{'MARKDOWN' if cid in ('md', 'note') else 'CHART'}-{i}-{j}"
             pos[rid]["children"].append(key)
-            if cid == "md":
+            if cid in ("md", "note"):
+                code = MODE_LEGEND if cid == "md" else a.note
                 pos[key] = {"type": "MARKDOWN", "id": key, "children": [], "parents": ["ROOT_ID", "GRID_ID", rid],
-                            "meta": {"code": MODE_LEGEND, "width": w, "height": h}}
+                            "meta": {"code": code, "width": w, "height": h}}
             else:
                 pos[key] = {"type": "CHART", "id": key, "children": [], "parents": ["ROOT_ID", "GRID_ID", rid],
                             "meta": {"chartId": cid, "width": w, "height": h}}

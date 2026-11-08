@@ -954,6 +954,50 @@ def sec_cost(d: Data) -> str:
               "thấp hơn (§10.4).")
 
 
+TRINO_CFGS = ["base_unit", "base_new_value"]
+TRINO_PHASES = [("full", "16 báo cáo trên `full`"), ("clean_views", "`revert_event` × báo cáo đọc cột của sự cố"),
+                ("hyp", "Giả thuyết × báo cáo đọc cột của sự cố"),
+                ("revert_event_update", "Cập nhật `revert_event_lineitem` (áp lô, ghi đè bảng Iceberg, tag)"),
+                ("views", "Tạo view của lô"), ("decide", "Quyết định (`decide_core`)"),
+                ("write", "Ghi `report_results`"), ("total", "**Tổng một lô**")]
+
+
+def sec_trino_cost(runs: Path) -> str:
+    """Chi phí trên Trino (M7, `cg serve-trino --production`), đọc runs/m7/t4_production_<cấu hình>.json."""
+    import json
+
+    from cg.engines.trino import t4_path
+
+    parts = ["## 7b. Chi phí trên Trino (chế độ production)",
+             "Đo bằng `cg serve-trino --production` (M7, SPEC §14): chỉ chạy những gì sản phẩm cần để quyết định và "
+             "hiển thị (16 báo cáo trên `full`; `revert_event` và các giả thuyết cho báo cáo đọc cột của sự cố đang "
+             "mở), Trino một nút, 4 truy vấn song song, seed 0, mọi lô 0–30. Lô có sự cố: có ít nhất một sự cố mở. "
+             "Cột \"÷ full\" là tỉ lệ so với chạy 16 báo cáo trên `full` ở cùng loại lô. Nguồn: "
+             "`runs/m7/t4_production_<cấu hình>.json`."]
+    hdr = ["Phần", "Lô có sự cố: ms/lô", "÷ full", "Lô không có sự cố: ms/lô", "÷ full"]
+    for i, cid in enumerate(TRINO_CFGS, 1):
+        p = t4_path(Path(runs), cid)
+        rec = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        k = rec["ms_by_kind"] if rec else {}
+        rows = []
+        for key, label in TRINO_PHASES:
+            row = [label]
+            for kind in ("co_su_co", "khong_su_co"):
+                d = k.get(kind)
+                if not d:
+                    row += ["—", "—"]
+                    continue
+                v, f = d.get(key, 0.0), d["full"]
+                row += [f"{v:.0f}", f"{v / f:.2f}" if f else "—"]
+            rows.append(row)
+        info = ("chưa đo" if rec is None else
+                f"SF {rec['sf']:g}, {k.get('co_su_co', {}).get('n', 0)} lô có sự cố, "
+                f"{k.get('khong_su_co', {}).get('n', 0)} lô không có; so với DuckDB: {rec['n_checked']} kết quả, "
+                f"lệch {rec['mismatch']}; quyết định lệch {rec['decision_mismatch']}")
+        parts.append(f"### 7b.{i} `{cid}` ({info})\n\n" + _table(hdr, rows))
+    return "\n\n".join(parts)
+
+
 def sec_all(d: Data, ids: list[str]) -> str:
     cols = [("err_mean", MAIN), ("err_mean", "gate_revert"), ("err_mean", "gate_drop"),
             ("err_mean", "cb_branch"), ("err_mean_scalar", MAIN), ("err_mean_scalar", "cb_branch"),
@@ -1146,7 +1190,7 @@ def write_report(runs: Path, out: Path) -> Path:
     body = [head, sec_key(d, h, ids), sec_info(d, ids), sec_setup(d), sec_main(d), sec_modes(d),
             sec_clean_vs_nothing(d, ids), sec_headtohead(h), sec_ablation(d), sec_quick(d), sec_ch1(d),
             sec_pareto(d),
-            sec_ch2(d), sec_ch3(d), sec_cost(d), sec_all(d, ids), sec_invariants(d),
+            sec_ch2(d), sec_ch3(d), sec_cost(d), sec_trino_cost(runs), sec_all(d, ids), sec_invariants(d),
             sec_figures(runs, out), sec_limits(h)]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")
     return Path(out)

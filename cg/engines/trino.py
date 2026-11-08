@@ -460,7 +460,26 @@ def serve_trino(run: Path, until: int | None = None, next_: bool = False, reset:
     pool.shutdown()
     conn.close()
     state.con.close()
-    return summarize(run)
+    out = summarize(run)
+    if production and not next_ and until is None and done == -1:
+        # Lần đo T4 trọn vẹn (từ lô 0 tới lô cuối): lưu riêng, các lần chạy demo không ghi đè (báo cáo mục 7b đọc).
+        write_t4(run, out, cfg)
+    return out
+
+
+def t4_path(runs: Path, cfg_id: str) -> Path:
+    return Path(runs) / "m7" / f"t4_production_{cfg_id}.json"
+
+
+def write_t4(run: Path, summary: dict, cfg) -> Path:
+    p = t4_path(Path(run).parents[1], cfg.id)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    rec = {"config": cfg.id, "seed": _seed(run), "sf": cfg.sf, "namespace": ns(), "workers": WORKERS,
+           "batches": len(summary["batches"]), "n_checked": summary["n_checked"],
+           "mismatch": len(summary["mismatch"]), "decision_mismatch": len(summary["decision_mismatch"]),
+           "ms_by_kind": summary["ms_by_kind"]}
+    p.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    return p
 
 
 def _serve_batch(b, cfg, reports, reads, schema, true_value, true_factor, cat, cur, state, made, pool, duck,

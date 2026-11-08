@@ -737,3 +737,18 @@ trên các báo cáo bị ảnh hưởng, cổng vẫn thắng (0.0062 so với 
 **Q1 ở lô 14 trên dashboard màn 2** khớp từng số với bảng "Ba cách làm sạch" ở trên (seed 0, lô 14): (N, F) đáp án
 3 670, theo cột 4 065, theo sự kiện 3 678; (N, O) theo sự kiện 303 161; (R, F) đáp án 147 338, các cách khác 146 943;
 (X, F) 395 chỉ ở "Không làm gì".
+
+## M7: dải khoảng của cổng và mục chi phí Trino trong báo cáo (2026-11-08)
+
+- **Biểu đồ `rev_total` bốn đường (màn 1)** có thêm dải tô [`range_min`, `range_max`] của cổng, lấy từ
+  `report_results`, chỉ ở các lô có sự cố (lô 10–19). Ở base_unit, mép dưới của dải đúng bằng đáp án (giả thuyết
+  ÷ 1000), còn mép trên bằng giá trị "Không làm gì" (giả thuyết giữ nguyên). Ví dụ lô 19: [15,507; 133,142] tỷ, đáp án
+  15,507 tỷ. Dưới biểu đồ có chú thích: err_mean trên cả cửa sổ sự cố (cổng 0,0062, circuit breaker từng nhánh
+  0,0122) và range_coverage = 1,0, lấy từ `BAO_CAO_BENCHMARK.md` mục 2.2. Kịch bản ở lô 19 nói thẳng là circuit
+  breaker tình cờ gần hơn, rồi chỉ vào dải khoảng. Ảnh màn 1 đã chụp lại.
+- **Báo cáo benchmark có mục mới "7b. Chi phí trên Trino (chế độ production)"**, đọc
+  `runs/m7/t4_production_<cấu hình>.json`. Lần đo T4 ở trên có `serve_summary.json` đã bị các lần chạy demo sau đó
+  (`--reset`) ghi đè, nên hai file JSON được dựng lại từ log của lần đo đó (`runs/m7/*_production.log`, mỗi lô một
+  dòng). Số trùng bảng ở mục "M7: hoàn thiện", trừ hai ô lệch 1 ms vì log ghi ms đã làm tròn: tổng lô có sự cố của
+  base_new_value 11 191 (bảng trên ghi 11 192), `decide_core` lô có sự cố của base_unit 10 (bảng trên ghi 9). Từ nay
+  `serve-trino --production` chạy trọn từ lô 0 tự ghi file này, các lần chạy demo không ghi đè.
