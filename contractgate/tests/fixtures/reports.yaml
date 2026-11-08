@@ -1,8 +1,8 @@
-# Bao cao SQL (dialect Trino). SQL nam trong reports/<report_id>.sql.
-# `group`: nhom nhat quan (SPEC muc 9.1) - mot bao cao hold trong nhom bi giu thi ca nhom bi giu
-# o cung snapshot, de hai dashboard lien quan khong lech so nhau.
-# `hold_max_batches` (SPEC muc 11.1): qua N lo chua ai xu ly ho so thi bao cao chuyen Tam giu -> Canh bao.
-# Khai bao rieng tung bao cao de ghi de; `.inf` = giu toi khi co nguoi xu ly.
+# Báo cáo SQL (dialect Trino). SQL nằm trong reports/<report_id>.sql.
+# `group`: nhóm nhất quán (SPEC mục 9.1) - một báo cáo hold trong nhóm bị giữ thì cả nhóm bị giữ
+# ở cùng snapshot, để hai dashboard liên quan không lệch số nhau.
+# `hold_max_batches` (SPEC mục 11.1): quá N lô chưa ai xử lý hồ sơ thì báo cáo chuyển Tạm giữ -> Cảnh báo.
+# Khai báo riêng từng báo cáo để ghi đè; `.inf` = giữ tới khi có người xử lý.
 defaults:
   hold_max_batches: 10
 groups:

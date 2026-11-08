@@ -99,12 +99,12 @@ pre.sql { background: #f6f8fa; padding: .7rem; border-radius: 6px; white-space: 
 .raw { overflow: auto; } .raw table { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .raw h3 { margin: 1rem 0 .3rem; }
 
-/* Lien ket giua khu xem va khu duyet (SPEC 3.1 muc 14). */
+/* Liên kết giữa khu xem và khu duyệt (SPEC 3.1 mục 14). */
 .navlink { color: var(--accent); font-weight: 600; text-decoration: none; padding: .45rem .6rem; }
 .navlink.light { color: #fff; }
 .navlink:hover { text-decoration: underline; }
 
-/* Khu duyet SPEC 3.2: dong nghi loi, ghi chu, hop tha. */
+/* Khu duyệt SPEC 3.2: dòng nghi lỗi, ghi chú, hộp thả. */
 .who { display: inline-block; margin: .2rem 0 .8rem; }
 input[type=text], textarea { font: inherit; font-size: 1rem; padding: .4rem .55rem; border: 1px solid var(--line);
   border-radius: 6px; }
@@ -114,7 +114,7 @@ textarea { width: 100%; margin-top: .3rem; }
 ul.notes { margin: .4rem 0; padding-left: 1.2rem; }
 .warn-box { background: var(--hold-bg); border: 1px solid #f0c9a3; border-radius: 6px; padding: .6rem .8rem; }
 
-/* Trang Dieu khien demo (demo/, ngoai ContractGate): vien xam de khong lan voi trang cua ContractGate. */
+/* Trang Điều khiển demo (demo/, ngoài ContractGate): viền xám để không lẫn với trang của ContractGate. */
 .top.demo { background: #3a3f47; }
 .sim { border-left: 3px solid var(--grey); padding-left: .6rem; }
 .sim select { font: inherit; font-size: 1rem; padding: .35rem; }

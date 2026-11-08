@@ -1,10 +1,10 @@
-"""Dong lenh cua demo:
+"""Dòng lệnh của demo:
 
-python -m cgdemo app                         trang Dieu khien demo (cong CGDEMO_PORT, mac dinh 8010)
-python -m cgdemo seed                        gui 5 lo binh thuong neu nguon con rong (service demo-seed)
-python -m cgdemo reset                       xoa du lieu demo, gui 5 lo, ContractGate khoi tao lai
-python -m cgdemo lo unit_change [--cho]      ung dung nguon gui mot lo
-python -m cgdemo sua-nguon 3 sua [--cho]     doi nguon sua cac dong cua ho so #3
+python -m cgdemo app                         trang Điều khiển demo (cổng CGDEMO_PORT, mặc định 8010)
+python -m cgdemo seed                        gửi 5 lô bình thường nếu nguồn còn rỗng (service demo-seed)
+python -m cgdemo reset                       xóa dữ liệu demo, gửi 5 lô, ContractGate khởi tạo lại
+python -m cgdemo lo unit_change [--cho]      ứng dụng nguồn gửi một lô
+python -m cgdemo sua-nguon 3 sua [--cho]     đội nguồn sửa các dòng của hồ sơ #3
 """
 
 from __future__ import annotations

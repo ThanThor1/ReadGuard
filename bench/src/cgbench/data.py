@@ -1,10 +1,10 @@
-"""Du lieu benchmark tren DuckDB trong bo nho (muc 13).
+"""Dữ liệu benchmark trên DuckDB trong bộ nhớ (mục 13).
 
-- TpchLab: TPC-H SF 0,1 nap "kieu CDC" theo o_orderdate thanh cac lo (moi thang mot lo). Snapshot tai
-  lo b = moi lo <= b. Drift chi cham cac don cua lo b (ti le f don, chon theo hash co dinh theo seed),
-  tiem bang VIEW (CASE ... END) nen khong chep du lieu.
-- StructLab: 50 CSDL ngau nhien nho (lay mau dong that cua TPC-H SF 0,01, noi lai khoa ngoai), moi
-  don co co `_new`; dung de tra loi "drift CO THE doi ket qua bao cao khong" (dap an cau truc).
+- TpchLab: TPC-H SF 0,1 nạp "kiểu CDC" theo o_orderdate thành các lô (mỗi tháng một lô). Snapshot tại
+  lô b = mọi lô <= b. Drift chỉ chạm các đơn của lô b (tỉ lệ f đơn, chọn theo hash cố định theo seed),
+  tiêm bằng VIEW (CASE ... END) nên không chép dữ liệu.
+- StructLab: 50 CSDL ngẫu nhiên nhỏ (lấy mẫu dòng thật của TPC-H SF 0,01, nối lại khóa ngoại), mỗi
+  đơn có cờ `_new`; dùng để trả lời "drift CÓ THỂ đổi kết quả báo cáo không" (đáp án cấu trúc).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ NEW_TOKEN = "GIA_TRI_MOI"
 @dataclass(frozen=True)
 class DriftSpec:
     kind: str  # unit_change | new_value | null_spike | valid_change
-    columns: tuple[tuple[str, str], ...]  # (bang, cot)
+    columns: tuple[tuple[str, str], ...]  # (bảng, cột)
     k: float | None = None
     fraction: float = 1.0
 
@@ -34,7 +34,7 @@ class DriftSpec:
         return f"{self.kind}{k}_{cols}_f{int(self.fraction * 100)}"
 
     def signature(self) -> tuple:
-        """Dap an cau truc khong phu thuoc ti le f."""
+        """Đáp án cấu trúc không phụ thuộc tỉ lệ f."""
         return (self.kind, self.columns, self.k)
 
 
@@ -44,7 +44,7 @@ def _drift_expr(spec: DriftSpec, table: str, col: str, cond: str, seed: int) -> 
     if spec.kind == "unit_change":
         new = f"{col} * {spec.k}"
     elif spec.kind == "valid_change":
-        # Tang gia THAT 5-20% (ca am): khong phai drift, bao cao phai cap nhat binh thuong.
+        # Tăng giá THẬT 5-20% (cả âm): không phải drift, báo cáo phải cập nhật bình thường.
         new = f"{col} * (1.05 + (hash({_key(table)}, {seed}, 7) % 151) / 1000.0)"
     elif spec.kind == "new_value":
         new = f"'{NEW_TOKEN}'"
@@ -80,7 +80,7 @@ class TpchLab(_ViewMixin):
         self.con.execute(f"CALL dbgen(sf={sf})")
         for t in TABLES:
             self.con.execute(f"ALTER TABLE {t} RENAME TO raw_{t}")
-        # Lo = thang cua o_orderdate; _h = hash cua don (chon don bi drift theo seed).
+        # Lô = tháng của o_orderdate; _h = hash của đơn (chọn đơn bị drift theo seed).
         self.con.execute(
             "CREATE TABLE base_orders AS SELECT *, "
             "(year(o_orderdate) - 1992) * 12 + month(o_orderdate) - 1 AS _batch, hash(o_orderkey) AS _h "
@@ -119,7 +119,7 @@ class TpchLab(_ViewMixin):
         seed: int = 0,
         exclude: dict[str, str] | None = None,
     ) -> None:
-        """Schema `schema` = snapshot sau lo `upto`; spec: drift tiem vao lo b; exclude: loai dong vi pham (B2)."""
+        """Schema `schema` = snapshot sau lô `upto`; spec: drift tiêm vào lô b; exclude: loại dòng vi phạm (B2)."""
         self.con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
         for t in TABLES:
             if t in ("lineitem", "orders"):
@@ -131,14 +131,14 @@ class TpchLab(_ViewMixin):
             self.con.execute(f"CREATE OR REPLACE VIEW {schema}.{t} AS {sel}")
 
     def batch_rows(self, table: str, b: int, spec: DriftSpec | None, seed: int) -> list[dict]:
-        """Dong cua lo b (anh sau, sau drift) - dau vao cua bo phat hien drift."""
+        """Dòng của lô b (ảnh sau, sau drift) - đầu vào của bộ phát hiện drift."""
         cur = self.con.execute(self._select(table, f"_batch = {b}", spec, b, seed))
         names = [d[0] for d in cur.description]
         return to_float([dict(zip(names, r, strict=True)) for r in cur.fetchall()])
 
 
 class StructLab(_ViewMixin):
-    """CSDL ngau nhien nho cho dap an cau truc."""
+    """CSDL ngẫu nhiên nhỏ cho đáp án cấu trúc."""
 
     def __init__(self, n_db: int = 50, seed: int = 13, n_orders: int = 80) -> None:
         self.n_db = n_db
@@ -233,7 +233,7 @@ class StructLab(_ViewMixin):
 
 
 def _lit(v) -> str:
-    # executemany cua DuckDB cham (~30 giay cho 50 CSDL); mot cau VALUES dang chuoi gan nhu tuc thi.
+    # executemany của DuckDB chậm (~30 giây cho 50 CSDL); một câu VALUES dạng chuỗi gần như tức thì.
     if v is None:
         return "NULL"
     if isinstance(v, bool):
@@ -250,7 +250,7 @@ def to_float(rows: list[dict]) -> list[dict]:
 
 
 def src_types(cols: list[str]) -> dict[str, str]:
-    """Kieu cot TPC-H theo ten (on dinh, khong phu thuoc phien ban dbgen)."""
+    """Kiểu cột TPC-H theo tên (ổn định, không phụ thuộc phiên bản dbgen)."""
     out = {}
     for c in cols:
         if c.endswith(("key", "_linenumber")) or c in ("p_size", "ps_availqty", "o_shippriority"):

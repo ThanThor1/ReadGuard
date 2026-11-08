@@ -37,7 +37,13 @@ pip install ./contractgate                      # hoặc: pip install -e "contra
 export CG_CONTRACT=config/contract.yaml CG_REPORTS=config/reports.yaml CG_TABLE=raw.orders
 export CG_TRINO_HOST=localhost CG_TRINO_PORT=8080
 python -m contractgate.run --host 0.0.0.0 --port 8000
+python -m contractgate.run --khong-web          # chỉ vòng kiểm, không trang quản trị (xem dưới)
 ```
+
+**Chạy không web** (`--khong-web`): vòng kiểm mỗi 5 giây luôn chạy (không cần bật Tự động), vẫn tự giữ, tự thả khi
+nguồn đã sửa và hết hạn giữ sau N lô; lý do giữ vẫn nằm trong cột `_ly_do` của bảng báo cáo. **Giới hạn:** không có
+Ghi chú và nút Thả, nên báo cáo bị giữ oan (thay đổi có chủ đích) nằm ở Tạm giữ cho tới khi hết hạn N lô. Có web thì
+vòng kiểm chạy theo chế độ Từng bước/Tự động chọn trên trang `/` (mặc định Từng bước).
 
 Hoặc bằng Docker (image không chứa cấu hình nào; gắn folder cấu hình vào `/config`):
 

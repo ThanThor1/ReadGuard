@@ -1,12 +1,12 @@
-"""Dieu khien demo (SPEC 3.3 muc 14.2): dong vai cac he thong BEN NGOAI ContractGate.
+"""Điều khiển demo (SPEC 3.3 mục 14.2): đóng vai các hệ thống BÊN NGOÀI ContractGate.
 
-- ung dung nguon: gui lo don vao Postgres (nguon.send_batch);
-- doi nguon: sua/xoa dung cac don cua mot ho so (nguon.apply_source_fix);
-- Reset: xoa Postgres nguon va truth, xoa raw.orders va bao_cao.*, gui 5 lo, roi goi khoi tao lai cua
+- ứng dụng nguồn: gửi lô đơn vào Postgres (nguon.send_batch);
+- đội nguồn: sửa/xóa đúng các đơn của một hồ sơ (nguon.apply_source_fix);
+- Reset: xóa Postgres nguồn và truth, xóa raw.orders và bao_cao.*, gửi 5 lô, rồi gọi khởi tạo lại của
   ContractGate.
 
-ContractGate chi duoc goi qua HTTP API (khong doc so sach cua no). Kho chi duoc doc, tru cac lenh DROP
-cua Reset: demo don bang cua chinh moi truong demo, ContractGate khong co lenh nao nhu vay.
+ContractGate chỉ được gọi qua HTTP API (không đọc sổ sách của nó). Kho chỉ được đọc, trừ các lệnh DROP
+của Reset: demo dọn bảng của chính môi trường demo, ContractGate không có lệnh nào như vậy.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def _trino(sql: str):
     return cur.fetchall()
 
 
-# ---- bo nap CDC (doc status.json cua no) ------------------------------------------------------
+# ---- bộ nạp CDC (đọc status.json của nó) ------------------------------------------------------
 def cdc_status() -> dict:
     try:
         st = json.loads(CDC_STATUS.read_text())
@@ -62,7 +62,7 @@ def cdc_status() -> dict:
 
 
 def wait_cdc_ready(timeout: float = 300) -> None:
-    """Khi ca he thong vua duoc dung, Java + Debezium can them thoi gian sau khi Postgres, Trino healthy."""
+    """Khi cả hệ thống vừa được dựng, Java + Debezium cần thêm thời gian sau khi Postgres, Trino healthy."""
     end = time.time() + timeout
     while time.time() < end:
         if cdc_status().get("ok"):
@@ -72,7 +72,7 @@ def wait_cdc_ready(timeout: float = 300) -> None:
 
 
 def wait_cdc_idle(timeout: float = 60) -> None:
-    """Cho bo nap CDC con song va khong con su kien chua ghi."""
+    """Chờ bộ nạp CDC còn sống và không còn sự kiện chưa ghi."""
     end = time.time() + timeout
     while time.time() < end:
         st = cdc_status()
@@ -84,12 +84,12 @@ def wait_cdc_idle(timeout: float = 60) -> None:
     )
 
 
-# ---- kho (chi doc) ----------------------------------------------------------------------------
+# ---- kho (chỉ đọc) ----------------------------------------------------------------------------
 _adapter = None
 
 
 def adapter():
-    """IcebergTrinoAdapter cua ContractGate, dung nhu thu vien chi doc (danh sach snapshot, chay SQL)."""
+    """IcebergTrinoAdapter của ContractGate, dùng như thư viện chỉ đọc (danh sách snapshot, chạy SQL)."""
     global _adapter
     if _adapter is None:
         from contractgate.adapters.iceberg_trino import IcebergTrinoAdapter
@@ -103,7 +103,7 @@ def snapshot_ids() -> list[int]:
 
 
 def wait_new_snapshot(before: list[int], timeout: float = 40, must_contain=None) -> int:
-    """Cho CDC tao snapshot moi (sau `before`). must_contain: ham kiem tra snapshot moi."""
+    """Chờ CDC tạo snapshot mới (sau `before`). must_contain: hàm kiểm tra snapshot mới."""
     end = time.time() + timeout
     while time.time() < end:
         fresh = [i for i in snapshot_ids() if i not in before]
@@ -125,7 +125,7 @@ def _raw_count() -> int | None:
 
 # ---- ContractGate qua HTTP --------------------------------------------------------------------
 class ContractGate:
-    """HTTP API cua ContractGate. Demo khong doc so sach cua no, chi doc nhung gi no cong bo."""
+    """HTTP API của ContractGate. Demo không đọc sổ sách của nó, chỉ đọc những gì nó công bố."""
 
     def __init__(self, url: str = CONTRACTGATE_URL, client: httpx.Client | None = None) -> None:
         self.c = client or httpx.Client(base_url=url, timeout=120)
@@ -147,9 +147,9 @@ class ContractGate:
         return r.json()
 
 
-# ---- ung dung nguon, doi nguon ----------------------------------------------------------------
+# ---- ứng dụng nguồn, đội nguồn ----------------------------------------------------------------
 def gui_lo(scenario: str, ti_le_loi: float = 1.0, wait: bool = False) -> dict:
-    """Ung dung nguon ghi mot lo vao Postgres. wait: cho CDC tao snapshot cua lo do."""
+    """Ứng dụng nguồn ghi một lô vào Postgres. wait: chờ CDC tạo snapshot của lô đó."""
     if scenario not in SCENARIOS:
         raise ValueError(f"Kịch bản không hợp lệ: {scenario}")
     before = snapshot_ids() if wait else []
@@ -160,7 +160,7 @@ def gui_lo(scenario: str, ti_le_loi: float = 1.0, wait: bool = False) -> dict:
 
 
 def sua_nguon_dong(row_keys: list[int], params: dict, mode: str, wait: bool = False) -> dict:
-    """Doi nguon sua/xoa dung cac don nay o Postgres nguon (mot giao dich)."""
+    """Đội nguồn sửa/xóa đúng các đơn này ở Postgres nguồn (một giao dịch)."""
     if mode not in FIX_MODES:
         raise ValueError(f"Chế độ không hợp lệ: {mode}")
     before = snapshot_ids() if wait else []
@@ -173,7 +173,7 @@ def sua_nguon_dong(row_keys: list[int], params: dict, mode: str, wait: bool = Fa
 def sua_nguon(
     incident_id: int, mode: str, cg: ContractGate | None = None, wait: bool = False
 ) -> dict:
-    """Nut mo phong doi nguon: lay row_keys va tham so cua ho so qua API cua ContractGate."""
+    """Nút mô phỏng đội nguồn: lấy row_keys và tham số của hồ sơ qua API của ContractGate."""
     inc = (cg or ContractGate()).incident(incident_id)
     params = {"drift_type": inc["drift_type"], "columns": inc["columns"], **inc["params"]}
     return sua_nguon_dong(inc["row_keys"], params, mode, wait)
@@ -192,10 +192,10 @@ def _drop_demo_tables() -> None:
 
 
 def xoa_du_lieu(timeout: float = 60) -> None:
-    """Xoa Postgres nguon va truth, raw.orders va bao_cao.*.
+    """Xóa Postgres nguồn và truth, raw.orders và bao_cao.*.
 
-    Thu tu: xoa o nguon truoc va cho CDC mang thao tac xoa sang Iceberg, roi moi DROP raw.orders; nhu vay
-    bo nap khong con su kien cu nao ghi vao bang moi.
+    Thứ tự: xóa ở nguồn trước và chờ CDC mang thao tác xóa sang Iceberg, rồi mới DROP raw.orders; như vậy
+    bộ nạp không còn sự kiện cũ nào ghi vào bảng mới.
     """
     wait_cdc_idle(timeout)
     nguon.reset_source()
@@ -211,7 +211,7 @@ def xoa_du_lieu(timeout: float = 60) -> None:
 def reset_toan_bo(
     khoi_tao: Callable[[], object] | None = None, n_batches: int = INIT_BATCHES, timeout: float = 60
 ):
-    """Xoa toan bo du lieu demo, gui n lo binh thuong, roi ContractGate khoi tao lai (mac dinh qua HTTP)."""
+    """Xóa toàn bộ dữ liệu demo, gửi n lô bình thường, rồi ContractGate khởi tạo lại (mặc định qua HTTP)."""
     xoa_du_lieu(timeout)
     for i in range(n_batches):
         info = gui_lo("normal", wait=True)

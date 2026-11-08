@@ -1,8 +1,8 @@
-"""Bang tinh huong giai doan 5 (SPEC 3.2 muc 15) tren he thong bo nho, khong can Docker.
+"""Bảng tình huống giai đoạn 5 (SPEC 3.2 mục 15) trên hệ thống bộ nhớ, không cần Docker.
 
-Doi nguon do MemSystem.source_fix dong vai (cung bon che do voi bo sinh cua demo/, ban chep o
-du_lieu.py); ContractGate chi duoc kiem lai dung cac dong trong row_keys (B8), khong sua du lieu.
-"ContractGate khong mo ket noi Postgres" do test_architecture kiem: san pham khong import psycopg.
+Đội nguồn do MemSystem.source_fix đóng vai (cùng bốn chế độ với bộ sinh của demo/, bản chép ở
+du_lieu.py); ContractGate chỉ được kiểm lại đúng các dòng trong row_keys (B8), không sửa dữ liệu.
+"ContractGate không mở kết nối Postgres" do test_architecture kiểm: sản phẩm không import psycopg.
 """
 
 from dataclasses import replace
@@ -87,7 +87,7 @@ def test_unit_change_sua_mot_phan_van_ghim():
     inc = drift(s)
     base = pins(s)["doanh_thu_ngay"].snapshot_id
     res = fix(s, inc, "sua_mot_phan")
-    # Phan thay doi cua snapshot sua (nua so don da chia lai) sach: B8 cu se go ghim o day.
+    # Phần thay đổi của snapshot sửa (nửa số đơn đã chia lại) sạch: B8 cũ sẽ gỡ ghim ở đây.
     assert res.processed[-1].status == "clean"
     assert s.state.get_incident(inc.incident_id).status == "cho_duyet"
     p = pins(s)
@@ -95,7 +95,7 @@ def test_unit_change_sua_mot_phan_van_ghim():
 
 
 def test_sua_mot_phan_roi_sua_tu_tha():
-    # Kich ban muc 16 buoc 8: doi nguon sua thieu, roi sua not phan con lai.
+    # Kịch bản mục 16 bước 8: đội nguồn sửa thiếu, rồi sửa nốt phần còn lại.
     s = make()
     inc = drift(s)
     fix(s, inc, "sua_mot_phan")
@@ -151,7 +151,7 @@ def test_lo_tron_new_value_chi_dong_loi_vao_row_keys_roi_tu_tha():
 
 
 def test_lo_tron_unit_change_khong_co_nhan_thi_khong_co_ho_so():
-    # Gioi han 11.3 muc 2: nua lo nhan 1000 lam median lech it, bo phat hien (dong bang) bo sot.
+    # Giới hạn 11.3 mục 2: nửa lô nhân 1000 làm median lệch ít, bộ phát hiện (đóng băng) bỏ sót.
     s = make()
     start = s.next_id
     sid = s.send("unit_change", ti_le_loi=0.5)
@@ -195,14 +195,14 @@ def test_het_han_roi_nguon_moi_sua():
         assert out[0]["_trang_thai"] == "Bình thường" and out[0]["_ly_do"] == ""
 
 
-# ---- Tha va Ghi chu qua API (muc 11, 14) -----------------------------------------------------
+# ---- Thả và Ghi chú qua API (mục 11, 14) -----------------------------------------------------
 
 
 @pytest.fixture
 def client():
     svc = MemService()
     svc.reset()
-    c = TestClient(create_app(svc, start_auto=False))
+    c = TestClient(create_app(svc))
     c.svc = svc
     return c
 

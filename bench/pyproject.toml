@@ -2,8 +2,8 @@
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-# Can cai truoc: contractgate (../contractgate, lan loi) va contractgate-demo (../demo, bo sinh lo).
-# Khong ghi vao `dependencies` de pip khong di tim ten trung tren PyPI.
+# Cần cài trước: contractgate (../contractgate, làm lõi) và contractgate-demo (../demo, bộ sinh lô).
+# Không ghi vào `dependencies` để pip không đi tìm tên trùng trên PyPI.
 [project]
 name = "contractgate-bench"
 version = "0.3.3"

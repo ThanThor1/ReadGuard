@@ -1,4 +1,4 @@
-"""cgdemo/nguon.py (SPEC 3.2 muc 6.4): lo tron ti_le_loi va plan_source_fix bon che do."""
+"""cgdemo/nguon.py (SPEC 3.2 mục 6.4): lô trộn ti_le_loi và plan_source_fix bốn chế độ."""
 
 from datetime import timedelta
 
@@ -12,7 +12,7 @@ def _batch(scenario, **kw):
 
 
 def test_default_ti_le_loi_keeps_old_sequence():
-    # Chuoi ngau nhien cu (truoc 3.2) da duoc dung de tinh moi so trong NOTES: khong duoc doi.
+    # Chuỗi ngẫu nhiên cũ (trước 3.2) đã được dùng để tính mọi số trong NOTES: không được đổi.
     for sc in ("normal", "unit_change", "new_value", "null_spike"):
         assert _batch(sc) == _batch(sc, ti_le_loi=1.0)
     src, clean = _batch("unit_change")
@@ -45,7 +45,7 @@ def test_plan_source_fix_modes():
     up, _ = plan_source_fix(cur, truth, ids, "sua_nham", p)
     assert all(abs(r["price"] - 10 * truth[r["order_id"]]["price"]) < 1e-6 for r in up)
     assert plan_source_fix(cur, truth, [*ids, 999_999], "xoa", p) == ([], ids)
-    # Sua mot phan roi Sua (kich ban muc 16, buoc 8): nua da sua khong bi chia lan hai.
+    # Sửa một phần rồi Sửa (kịch bản mục 16, bước 8): nửa đã sửa không bị chia lần hai.
     half, _ = plan_source_fix(cur, truth, ids, "sua_mot_phan", p)
     after = {**cur, **{r["order_id"]: r for r in half}}
     up, _ = plan_source_fix(after, truth, ids, "sua", p)
@@ -53,7 +53,7 @@ def test_plan_source_fix_modes():
     assert (
         plan_source_fix({**after, **{r["order_id"]: r for r in up}}, truth, ids, "sua", p)[0] == []
     )
-    # new_value / null_spike: doi nguon tra ve gia tri dung cua don.
+    # new_value / null_spike: đội nguồn trả về giá trị đúng của đơn.
     nv, nclean = _batch("new_value")
     cur = {r["order_id"]: r for r in nv}
     truth = {r["order_id"]: r for r in nclean}

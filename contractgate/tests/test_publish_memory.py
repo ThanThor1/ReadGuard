@@ -1,4 +1,4 @@
-"""B9 tren adapter bo nho: hold chay tai snapshot ghim, khac chay tai moc da kiem."""
+"""B9 trên adapter bộ nhớ: hold chạy tại snapshot ghim, khác chạy tại mốc đã kiểm."""
 
 from memsys import MemSystem, T
 
@@ -28,12 +28,12 @@ def test_publish_hold_uses_pinned_snapshot_and_skips_rewrite_khong_nhom():
     assert {r["_snapshot_id"] for r in held} == {str(base)}
     assert {r["_trang_thai"] for r in held} == {"Tạm giữ"}
     assert [r["doanh_thu"] for r in held] == [r["doanh_thu"] for r in before]
-    # Bao cao warn: chay tai moc moi, gan co.
+    # Báo cáo warn: chạy tại mốc mới, gắn cờ.
     warn = s.lake.results["don_gia_tri_cao"]
     assert warn[0]["_trang_thai"] == "Cảnh báo" and warn[0]["_snapshot_id"] == str(
         s.state.get_checked_snapshot(T)
     )
-    # Lan kiem sau: hold da ung voi snapshot ghim -> khong chay lai.
+    # Lần kiểm sau: hold đã ứng với snapshot ghim -> không chạy lại.
     n_runs = len(s.lake.sql_runs)
     s.send("normal")
     s.gate.check_once()

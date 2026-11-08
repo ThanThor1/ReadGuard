@@ -1,7 +1,7 @@
-"""Test tich hop toan he thong (can `cd demo && docker compose up -d`).
+"""Test tích hợp toàn hệ thống (cần `cd demo && docker compose up -d`).
 
-ContractGate chay ngay trong tien trinh test (so sach rieng trong tmp_path) tren kho that, cau hinh
-demo/config; lo, doi nguon va Reset do cong cu demo (cgdemo.dieu_khien) lam, nhu khi trinh bay.
+ContractGate chạy ngay trong tiến trình test (sổ sách riêng trong tmp_path) trên kho thật, cấu hình
+demo/config; lô, đội nguồn và Reset do công cụ demo (cgdemo.dieu_khien) làm, như khi trình bày.
 """
 
 from dataclasses import replace
@@ -18,8 +18,8 @@ CONFIG = Path(__file__).resolve().parents[2] / "config"
 
 
 class HeThong(Service):
-    """Service cua ContractGate + cong cu demo dong vai ben ngoai. Chi ton tai o phia test: ContractGate
-    khong co ham gui lo, sua nguon hay reset."""
+    """Service của ContractGate + công cụ demo đóng vai bên ngoài. Chỉ tồn tại ở phía test: ContractGate
+    không có hàm gửi lô, sửa nguồn hay reset."""
 
     def reset(self):
         return dieu_khien.reset_toan_bo(lambda: self.khoi_tao(lam_lai=True))
@@ -68,7 +68,7 @@ def make(tmp_path) -> HeThong:
 
 @pytest.fixture
 def svc_no_group(tmp_path):
-    """Cau hinh khong khai bao nhom nhat quan (P3a cua SPEC v2)."""
+    """Cấu hình không khai báo nhóm nhất quán (P3a của SPEC v2)."""
     s = make(tmp_path)
     s.reports = [replace(r, group_id=None) for r in s.reports]
     s.groups = []

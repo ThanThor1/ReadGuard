@@ -1,4 +1,4 @@
-"""StateStore bang SQLite (muc 9). So sach rieng cua ContractGate: data/cg_state.sqlite."""
+"""StateStore bằng SQLite (mục 9). Sổ sách riêng của ContractGate: data/cg_state.sqlite."""
 
 from __future__ import annotations
 
@@ -88,11 +88,11 @@ class SqliteState:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._lock = threading.RLock()
         self._db.executescript(SCHEMA)
-        # File so sach tao tu SPEC v1 chua co cot reports.group_id (muc 9 v2): them vao cho.
-        # File so sach cu (SPEC v1/v2) thieu cot cua ban sau: them tai cho, khong mat du lieu.
+        # File sổ sách tạo từ SPEC v1 chưa có cột reports.group_id (mục 9 v2): thêm vào chỗ.
+        # File sổ sách cũ (SPEC v1/v2) thiếu cột của bản sau: thêm tại chỗ, không mất dữ liệu.
         for table, col, typ in (
             ("reports", "group_id", "TEXT"),
-            ("reports", "hold_max_batches", "REAL"),  # REAL de luu duoc vo han (N = inf)
+            ("reports", "hold_max_batches", "REAL"),  # REAL để lưu được vô hạn (N = inf)
             ("pins", "pinned_seq", "INTEGER"),
             ("pins", "reason", "TEXT"),
             ("incidents", "row_keys", "TEXT"),  # SPEC 3.2
@@ -104,11 +104,11 @@ class SqliteState:
         self._migrate_v32()
 
     def _migrate_v32(self) -> None:
-        """So sach tu ban truoc 3.2 (co Sua/Chap nhan/Bo): doi trang thai ho so (muc 15.2 viec 2).
+        """Sổ sách từ bản trước 3.2 (có Sửa/Chấp nhận/Bỏ): đổi trạng thái hồ sơ (mục 15.2 việc 2).
 
-        da_sua/da_bo -> tu_dong_sach, chap_nhan -> da_tha. Ho so da dong ma con nam trong ghim (B8 cu
-        chua kip go) thi B8 moi khong bao gio xet lai: go incident_id do khoi moi ghim ngay tai day.
-        Ho so cu khong co row_keys (NULL = rong): khong tu dong, chi Tha hoac het han.
+        da_sua/da_bo -> tu_dong_sach, chap_nhan -> da_tha. Hồ sơ đã đóng mà còn nằm trong ghim (B8 cũ
+        chưa kịp gỡ) thì B8 mới không bao giờ xét lại: gỡ incident_id đó khỏi mọi ghim ngay tại đây.
+        Hồ sơ cũ không có row_keys (NULL = rỗng): không tự đóng, chỉ Thả hoặc hết hạn.
         """
         old = {"da_sua": "tu_dong_sach", "da_bo": "tu_dong_sach", "chap_nhan": "da_tha"}
         with self.transaction():
@@ -145,9 +145,9 @@ class SqliteState:
 
     @contextmanager
     def transaction(self):
-        """B5 + B6 trong mot giao dich: chet giua chung thi khong de lai ho so ma chua ghim."""
+        """B5 + B6 trong một giao dịch: chết giữa chừng thì không để lại hồ sơ mà chưa ghim."""
         with self._lock:
-            if self._db.in_transaction:  # long nhau: giao dich ngoai lo
+            if self._db.in_transaction:  # lồng nhau: giao dịch ngoài lo
                 yield
                 return
             self._db.execute("BEGIN")
@@ -349,7 +349,7 @@ class SqliteState:
             )
         ]
 
-    # ---- incident_notes (SPEC 3.2 muc 11: Ghi chu) -------------------------------------------
+    # ---- incident_notes (SPEC 3.2 mục 11: Ghi chú) -------------------------------------------
     def add_note(self, incident_id: int, nguoi_ghi: str, noi_dung: str) -> None:
         self._x(
             "INSERT INTO incident_notes VALUES (?,?,?,?)",
@@ -412,7 +412,7 @@ class SqliteState:
         rows = self._q("SELECT rowid AS id, * FROM events ORDER BY rowid DESC LIMIT ?", (limit,))
         return [dict(r) for r in reversed(rows)]
 
-    # ---- renders (B9): bao cao da hien snapshot nao ----------------------------------------
+    # ---- renders (B9): báo cáo đã hiện snapshot nào ----------------------------------------
     def add_render(
         self, report_id: str, snapshot_id: int | None, state: str, incident_ids: list[int]
     ) -> None:

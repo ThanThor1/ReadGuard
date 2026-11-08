@@ -1,9 +1,9 @@
-"""B9: chay SQL cua tung bao cao tai dung snapshot va ghi bao_cao.<report_id> (muc 10).
+"""B9: chạy SQL của từng báo cáo tại đúng snapshot và ghi bao_cao.<report_id> (mục 10).
 
-    hold -> chay tai pins.snapshot_id (snapshot da kiem truoc drift)
-    khac -> chay tai checked_snapshot (KHONG BAO GIO dung snapshot chua kiem)
-Moi dong kem cot _snapshot_id, _tinh_den_lo, _trang_thai, _ly_do de Superset hien thi.
-Moi bao cao, moi lan chay B9, ghi mot dong vao `renders` (nhat ky: bao cao da hien snapshot nao).
+    hold -> chạy tại pins.snapshot_id (snapshot đã kiểm trước drift)
+    khác -> chạy tại checked_snapshot (KHÔNG BAO GIỜ dùng snapshot chưa kiểm)
+Mỗi dòng kèm cột _snapshot_id, _tinh_den_lo, _trang_thai, _ly_do để Superset hiển thị.
+Mỗi báo cáo, mỗi lần chạy B9, ghi một dòng vào `renders` (nhật ký: báo cáo đã hiện snapshot nào).
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ RENDER_STATE = {"ok": "normal", "hold": "hold", "warn": "warn"}
 
 
 def held_by_group(state: StateStore, report: Report, pin: Pin | None) -> bool:
-    """Bao cao bi giu chi vi cung nhom (ghim ly do 'nhom'; so sach cu chua co cot reason thi suy ra:
-    khong ho so nao cua ghim co ten no trong `affected`)."""
+    """Báo cáo bị giữ chỉ vì cùng nhóm (ghim lý do 'nhom'; sổ sách cũ chưa có cột reason thì suy ra:
+    không hồ sơ nào của ghim có tên nó trong `affected`)."""
     if pin is None or pin.state != "hold" or not report.group_id:
         return False
     if pin.reason is not None:
@@ -34,14 +34,14 @@ def held_by_group(state: StateStore, report: Report, pin: Pin | None) -> bool:
     return True
 
 
-# Ma luat trong trace, vd "(U1)", "(U2, PARTIAL)", "(U5, SCALED(1000))": bo khi hien cho nguoi xem
-# dashboard (ho can nguyen nhan, ma luat da co o trang quan tri).
+# Mã luật trong trace, vd "(U1)", "(U2, PARTIAL)", "(U5, SCALED(1000))": bỏ khi hiện cho người xem
+# dashboard (họ cần nguyên nhân, mã luật đã có ở trang quản trị).
 _RULE_CODE = re.compile(r"\s*\((?:[UNZG]\d+b?)(?:[^()]|\([^()]*\))*\)")
 _VERDICT_TAIL = re.compile(r"\s*→\s*(SAI|KHÔNG CHẮC|KHÔNG SAI)\s*$")
 
 
 def reason_from_trace(trace: str) -> str:
-    """Trace cua bo luat -> cau ly do ngan: giu chuoi nguyen nhan, bo ma luat va chu ket luan."""
+    """Trace của bộ luật -> câu lý do ngắn: giữ chuỗi nguyên nhân, bỏ mã luật và chữ kết luận."""
     return _VERDICT_TAIL.sub("", _RULE_CODE.sub("", trace)).strip()
 
 
@@ -60,9 +60,9 @@ def _reason(
     lo: int | None,
     hold_default: float = DEFAULT_HOLD_MAX_BATCHES,
 ) -> str:
-    """Ly do hien tren dashboard (muc 10, B9), ba truong hop: lay tu trace cua bo luat cho chinh bao
-    cao nay; giu theo nhom (trace cua bao cao cung nhom da keo no theo); da giu qua N lo (muc 11.1).
-    So tam giu goi la "so tinh den lo X (truoc loi)", khong goi la so dung (SPEC v3 muc 1)."""
+    """Lý do hiện trên dashboard (mục 10, B9), ba trường hợp: lấy từ trace của bộ luật cho chính báo
+    cáo này; giữ theo nhóm (trace của báo cáo cùng nhóm đã kéo nó theo); đã giữ quá N lô (mục 11.1).
+    Số tạm giữ gọi là "số tính đến lô X (trước lỗi)", không gọi là số đúng (SPEC v3 mục 1)."""
     if pin is None:
         return ""
     lo_txt = f"lô {lo}" if lo is not None else f"snapshot {snapshot_id}"
@@ -77,7 +77,7 @@ def _reason(
         if report.report_id in inc.affected and not by_group:
             why = _trace_of(state, iid, report.report_id)
         else:
-            # Bao cao khong bi bo luat ket luan voi ho so nay: ly do la cua thanh vien cung nhom.
+            # Báo cáo không bị bộ luật kết luận với hồ sơ này: lý do là của thành viên cùng nhóm.
             src = next(
                 (
                     r.report_id
@@ -115,7 +115,7 @@ def _reason(
 
 
 def batch_seq(state: StateStore, table: str, snapshot_id: int | None) -> int | None:
-    """Thu tu lo (seq trong chuoi cha -> con) cua snapshot - gia tri cot _tinh_den_lo."""
+    """Thứ tự lô (seq trong chuỗi cha -> con) của snapshot - giá trị cột _tinh_den_lo."""
     for r in state.list_snapshots_seen(table):
         if r["snapshot_id"] == snapshot_id:
             return r["seq"]
@@ -123,7 +123,7 @@ def batch_seq(state: StateStore, table: str, snapshot_id: int | None) -> int | N
 
 
 def target_for(state: StateStore, report: Report, table: str) -> tuple[int | None, str, Pin | None]:
-    """(snapshot dung de chay, trang thai, ghim) cho mot bao cao."""
+    """(snapshot dùng để chạy, trạng thái, ghim) cho một báo cáo."""
     pin = state.get_pin(report.report_id)
     if pin is not None and pin.state == "hold":
         return pin.snapshot_id, "hold", pin
@@ -143,7 +143,7 @@ def refresh_report(
     if snap is None:
         return False
     tt = TRANG_THAI[status]
-    # Nhat ky renders ghi MOI lan, ke ca khi bo qua ghi lai bang: do lech nhom theo tung lo can no.
+    # Nhật ký renders ghi MỌI lần, kể cả khi bỏ qua ghi lại bảng: đo lệch nhóm theo từng lô cần nó.
     state.add_render(report.report_id, snap, RENDER_STATE[status], pin.incident_ids if pin else [])
     pub = state.get_published(report.report_id)
     if (
@@ -153,12 +153,12 @@ def refresh_report(
         and pub["snapshot_id"] == snap
         and pub["trang_thai"] == tt
     ):
-        # Bao cao hold ma ket qua da ung voi pins.snapshot_id: bo qua, khong ghi lai (muc 10, B9).
+        # Báo cáo hold mà kết quả đã ứng với pins.snapshot_id: bỏ qua, không ghi lại (mục 10, B9).
         return False
     rows = adapter.run_sql_at(report.sql, table, snap)
     lo = batch_seq(state, table, snap)
     reason = _reason(state, report, pin, snap, lo, hold_default)
-    # _snapshot_id ghi dang chuoi: so 19 chu so bi JavaScript (Superset) lam tron neu de BIGINT.
+    # _snapshot_id ghi dạng chuỗi: số 19 chữ số bị JavaScript (Superset) làm tròn nếu để BIGINT.
     meta = {"_snapshot_id": str(snap), "_tinh_den_lo": lo, "_trang_thai": tt, "_ly_do": reason}
     out = [{**r, **meta} for r in rows] or [dict(meta)]
     adapter.write_report_result(report.report_id, out)

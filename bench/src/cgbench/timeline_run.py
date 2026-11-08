@@ -1,6 +1,6 @@
-"""Chay thi nghiem dong thoi gian (SPEC v3 muc 13.2): cau hinh mac dinh + nam duong cong do nhay,
->= 20 seed (chay song song theo seed), khoang tin cay 95%, so sanh theo cap cung seed, diem giao,
-bieu do PNG. Chi so: W0 (sai khong co), W1 (sai co co), S (giu oan), D (do tre), Wp = W0 + p*W1."""
+"""Chạy thí nghiệm dòng thời gian (SPEC v3 mục 13.2): cấu hình mặc định + năm đường cong độ nhạy,
+>= 20 seed (chạy song song theo seed), khoảng tin cậy 95%, so sánh theo cặp cùng seed, điểm giao,
+biểu đồ PNG. Chỉ số: W0 (sai không cờ), W1 (sai có cờ), S (giữ oan), D (độ trễ), Wp = W0 + p*W1."""
 
 from __future__ import annotations
 
@@ -28,11 +28,11 @@ from cgbench.timeline import (
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "bench" / "results"
-TAU = 0.001  # nguong chinh 0,1%
-PS = (0.0, 0.5, 1.0)  # ti le nguoi xem bo qua co (Wp)
+TAU = 0.001  # ngưỡng chính 0,1%
+PS = (0.0, 0.5, 1.0)  # tỉ lệ người xem bỏ qua cờ (Wp)
 INF = math.inf
 
-# Nam tham so cua muc 13.2, moi lan doi mot tham so tu cau hinh mac dinh.
+# Năm tham số của mục 13.2, mỗi lần đổi một tham số từ cấu hình mặc định.
 SWEEPS = {
     "ti_le_bao_cao_dung_cot_drift": [0.1, 0.3, 0.5, 0.7, 0.9],
     "thoi_gian_cho_sua_M": [1, 2, 4, 8, 15],
@@ -40,8 +40,8 @@ SWEEPS = {
     "ti_le_bo_sot": [0.0, 0.1, 0.2, 0.3, 0.5],
     "han_giu_N": [5, 10, 15, INF],
 }
-# Bo sung: o M = 4 mac dinh, nguoi duyet luon sua truoc han N >= 5 nen duong cong N phang; xem N khi
-# nguoi duyet cham (M = 15).
+# Bổ sung: ở M = 4 mặc định, người duyệt luôn sửa trước hạn N >= 5 nên đường cong N phẳng; xem N khi
+# người duyệt chậm (M = 15).
 EXTRA_SWEEPS = {"han_giu_N_khi_M15": [5, 10, 15, INF]}
 SWEEP_VI = {
     "ti_le_bao_cao_dung_cot_drift": "Tỉ lệ báo cáo dùng cột bị drift",
@@ -57,7 +57,7 @@ DEFAULT_PARAM = {
     "ti_le_bo_sot": 0.0,
     "han_giu_N": 10,
 }
-# Bo sung: drift cham mot phan lo, dung BO PHAT HIEN THAT (muc 8.1) thay cho nhan biet truoc.
+# Bổ sung: drift chạm một phần lô, dùng BỘ PHÁT HIỆN THẬT (mục 8.1) thay cho nhãn biết trước.
 DRIFT_FRACS = [1.0, 0.5, 0.1]
 
 
@@ -65,7 +65,7 @@ def configs_for(sweep: str, value) -> Config:
     base = Config()
     name = f"{sweep}={value}"
     if sweep == "ti_le_bao_cao_dung_cot_drift":
-        # Chi su kien doi don vi tren nhom cot tien: "cot bi drift" xac dinh ro cho tham so nay.
+        # Chỉ sự kiện đổi đơn vị trên nhóm cột tiền: "cột bị drift" xác định rõ cho tham số này.
         return replace(base, name=name, report_frac=value, kinds=("unit_change",))
     if sweep == "thoi_gian_cho_sua_M":
         return replace(base, name=name, m=int(value))
@@ -85,7 +85,7 @@ def _pval(v) -> str:
 
 
 def run_seed(seed: int) -> tuple[list[dict], list[dict], float]:
-    """Moi cau hinh cho mot seed (chay trong tien trinh con)."""
+    """Mọi cấu hình cho một seed (chạy trong tiến trình con)."""
     t0 = time.time()
     reports = bench_reports()
     sim = Simulator("tpch", Config().n_lots, seed, Config())
@@ -105,7 +105,7 @@ def run_seed(seed: int) -> tuple[list[dict], list[dict], float]:
         for v in values:
             cfg = configs_for(sweep, v)
             if DEFAULT_PARAM.get(sweep) == v:
-                add(base, sweep, _pval(v))  # dung lai ket qua mac dinh (cung cau hinh)
+                add(base, sweep, _pval(v))  # dùng lại kết quả mặc định (cùng cấu hình)
                 continue
             reps = reports
             if cfg.report_frac is not None:
@@ -141,7 +141,7 @@ def _sf_seed(args) -> list[dict]:
 
 
 def run_sf(seeds: list[int], sf: float = 0.1, log=print) -> list[dict]:
-    """Kiem tra do ben: cau hinh mac dinh o TPC-H SF lon hon, it seed."""
+    """Kiểm tra độ bền: cấu hình mặc định ở TPC-H SF lớn hơn, ít seed."""
     rows: list[dict] = []
     with ProcessPoolExecutor(max_workers=min(len(seeds), os.cpu_count() or 2)) as ex:
         for seed, r in zip(seeds, ex.map(_sf_seed, [(s, sf) for s in seeds]), strict=True):
@@ -191,7 +191,7 @@ def _rows(res, sweep: str, param) -> list[dict]:
 
 
 # --------------------------------------------------------------------------------------------
-# Tong hop
+# Tổng hợp
 # --------------------------------------------------------------------------------------------
 
 METRICS = (
@@ -261,7 +261,7 @@ PAIR_KEYS = ("W0", "W1", "S", "D", "Wp_0.5", "Wp_1.0", "lech_nhom")
 
 
 def paired(rows: list[dict], sweep="mac_dinh", param="", base="P3") -> list[dict]:
-    """So sanh theo cap cung seed: hieu (cach khac - P3)."""
+    """So sánh theo cặp cùng seed: hiệu (cách khác - P3)."""
     out = []
     for other in POLICIES:
         if other == base:
@@ -274,7 +274,7 @@ def paired(rows: list[dict], sweep="mac_dinh", param="", base="P3") -> list[dict
     return out
 
 
-# Diem giao (muc 13.2): loi the cua P3 = chi so cua cach kia - chi so cua P3 (lon hon 0 la P3 hon).
+# Điểm giao (mục 13.2): lợi thế của P3 = chỉ số của cách kia - chỉ số của P3 (lớn hơn 0 là P3 hơn).
 CROSS = (("P1", "S"), ("P1", "D"), ("P2", "W1"), ("P2", "Wp_0.5"), ("P2", "Wp_1.0"))
 
 
@@ -321,7 +321,7 @@ def crossings(rows: list[dict]) -> list[dict]:
 
 
 # --------------------------------------------------------------------------------------------
-# Bieu do (bang mau da kiem bang validate_palette.js cua skill dataviz, che do sang)
+# Biểu đồ (bảng màu đã kiểm bằng validate_palette.js của skill dataviz, chế độ sáng)
 # --------------------------------------------------------------------------------------------
 
 COLORS = {
@@ -343,7 +343,7 @@ PANELS = (
 
 
 def _xpos(values) -> dict:
-    """Vi tri truc x; vo han ve o ben phai gia tri huu han lon nhat."""
+    """Vị trí trục x; vô hạn vẽ ở bên phải giá trị hữu hạn lớn nhất."""
     finite = [float(v) for v in values if v != INF]
     pos = {_pval(v): float(v) for v in values if v != INF}
     if INF in values:
@@ -412,8 +412,8 @@ def plot(summary: list[dict], out_dir: Path) -> list[Path]:
 
 
 def _direct_labels(ax, summary, sweep, key, pos) -> None:
-    """Nhan truc tiep o dau phai moi duong; cac duong cung gia tri gom thanh mot nhan; gian cach
-    toi thieu de khong de chu len nhau."""
+    """Nhãn trực tiếp ở đầu phải mỗi đường; các đường cùng giá trị gom thành một nhãn; giãn cách
+    tối thiểu để không đè chữ lên nhau."""
     last_key = max(pos, key=pos.get)
     last = pos[last_key]
     by_val: dict[float, list[str]] = {}
@@ -694,7 +694,7 @@ def report(rows: list[dict], sf_rows: list[dict], seeds: list[int], elapsed: flo
 
 
 def main(seeds: list[int], phan: str = "tat_ca", sf_seeds: list[int] | None = None) -> None:
-    """phan: 'chinh' (moi cau hinh) | 'sf01' (SF 0,1, 5 seed) | 'tong_hop' (chi dung bang) | 'tat_ca'."""
+    """phan: 'chinh' (mọi cấu hình) | 'sf01' (SF 0,1, 5 seed) | 'tong_hop' (chỉ dựng bảng) | 'tat_ca'."""
     t0 = time.time()
     sf_seeds = sf_seeds or [1, 2, 3, 4, 5]
     if phan in ("chinh", "tat_ca"):

@@ -1,5 +1,5 @@
-// Khu xem (/): dong thoi gian snapshot, the bao cao, nhat ky. Khong co thao tac duyet (SPEC 3.2 muc 14).
-// Chi co hai dieu khien van hanh khong doi du lieu: che do Tung buoc/Tu dong va Chay buoc kiem (SPEC 3.3).
+// Khu xem (/): dòng thời gian snapshot, thẻ báo cáo, nhật ký. Không có thao tác duyệt (SPEC 3.2 mục 14).
+// Chỉ có hai điều khiển vận hành không đổi dữ liệu: chế độ Từng bước/Tự động và Chạy bước kiểm (SPEC 3.3).
 "use strict";
 
 function renderTimeline(st) {
@@ -92,7 +92,7 @@ async function showInternals() {
     ${tbl("groups", d.groups)}${tbl("renders (gần nhất)", d.renders.slice(-25))}</div>`;
 }
 
-// ---- su kien --------------------------------------------------------------------------------
+// ---- sự kiện --------------------------------------------------------------------------------
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button");
   if (!t) return;

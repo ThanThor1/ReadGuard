@@ -1,9 +1,9 @@
-"""Workload benchmark (muc 13): 22 truy van TPC-H + 40 bao cao mau tren luoc do TPC-H.
+"""Workload benchmark (mục 13): 22 truy vấn TPC-H + 40 báo cáo mẫu trên lược đồ TPC-H.
 
-Bao cao mau duoc viet sao cho moi phep toan (SUM, AVG, COUNT, MIN/MAX, ti so cung dong, ti so cua
-tong, nguong WHERE, CASE, GROUP BY) xuat hien nhieu lan, kem vai cau truc chua co luat (window,
-subquery) phai ra "Khong chac". Mot phan bao cao mau duoc GIU RIENG lam tap kiem thu, chi chay khi
-bo luat da dong bang bang git tag `rules-frozen`.
+Báo cáo mẫu được viết sao cho mỗi phép toán (SUM, AVG, COUNT, MIN/MAX, tỉ số cùng dòng, tỉ số của
+tổng, ngưỡng WHERE, CASE, GROUP BY) xuất hiện nhiều lần, kèm vài cấu trúc chưa có luật (window,
+subquery) phải ra "Không chắc". Một phần báo cáo mẫu được GIỮ RIÊNG làm tập kiểm thử, chỉ chạy khi
+bộ luật đã đóng băng bằng git tag `rules-frozen`.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ N_TEST = 12
 class BenchReport:
     report_id: str
     group: str  # 'tpch' | 'mau_dev' | 'mau_test'
-    sql_run: str  # SQL chay tren DuckDB
-    sql_trino: str  # SQL dua cho bo luat (dialect Trino)
+    sql_run: str  # SQL chạy trên DuckDB
+    sql_trino: str  # SQL đưa cho bộ luật (dialect Trino)
 
 
 TEMPLATES: list[tuple[str, str]] = [

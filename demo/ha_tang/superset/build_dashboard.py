@@ -17,15 +17,15 @@ BASE = "http://localhost:8088"
 OUT = Path(__file__).parent / "dashboards" / "bao_cao_ban_hang.zip"
 DASH_TITLE = "Báo cáo bán hàng"
 CHARTS = [
-    # (bang, tieu de bieu do, cot du lieu)
+    # (bảng, tiêu đề biểu đồ, cột dữ liệu)
     ("doanh_thu_ngay", "Doanh thu theo ngày", ["ngay", "doanh_thu"]),
     ("so_don_ngay", "Số đơn theo ngày", ["ngay", "so_don"]),
     ("don_gia_tri_cao", "Đơn giá trị cao (> 1 triệu đồng)", ["so_don"]),
     ("ti_le_khuyen_mai", "Tỉ lệ khuyến mãi trung bình mỗi đơn", ["ti_le"]),
     ("don_theo_trang_thai", "Đơn theo trạng thái", ["status", "so_don"]),
 ]
-# Cot trang thai do ContractGate ghi kem moi dong (muc 10, B9); dat truoc cot so lieu de nguoi xem
-# thay trang thai truoc khi doc so. Ten hien thi tieng Viet dat qua verbose_name cua dataset.
+# Cột trạng thái do ContractGate ghi kèm mỗi dòng (mục 10, B9); đặt trước cột số liệu để người xem
+# thấy trạng thái trước khi đọc số. Tên hiển thị tiếng Việt đặt qua verbose_name của dataset.
 META = ["_trang_thai", "_tinh_den_lo", "_ly_do", "_snapshot_id"]
 META_VI = {
     "_trang_thai": "Trạng thái",
@@ -67,7 +67,7 @@ def find(c: httpx.Client, resource: str, col: str, value: str) -> dict | None:
 
 
 def label_columns(c: httpx.Client, ds_id: int) -> None:
-    """Dat ten hien thi tieng Viet cho cac cot trang thai (verbose_name), giu nguyen cot khac."""
+    """Đặt tên hiển thị tiếng Việt cho các cột trạng thái (verbose_name), giữ nguyên cột khác."""
     cols = ok(c.get(f"/api/v1/dataset/{ds_id}"))["result"]["columns"]
     body = [
         {
@@ -87,7 +87,7 @@ def main() -> None:
     if db is None:
         sys.exit("Chưa có kết nối trino_iceberg (bootstrap.sh tạo khi Superset khởi động)")
 
-    # Xoa dashboard/chart/dataset cu cung ten de script chay lai duoc.
+    # Xóa dashboard/chart/dataset cũ cùng tên để script chạy lại được.
     old = find(c, "dashboard", "dashboard_title", DASH_TITLE)
     if old:
         ok(c.delete(f"/api/v1/dashboard/{old['id']}"))
@@ -116,7 +116,7 @@ def main() -> None:
             "server_page_length": 10,
             "table_timestamp_format": "%Y-%m-%d",
             "conditional_formatting": [],
-            # Thanh mau trong o so lam cot "tinh den lo" trong nhu mot so do; tat de bang de doc.
+            # Thanh màu trong ô số làm cột "tính đến lô" trông như một số đo; tắt để bảng dễ đọc.
             "show_cell_bars": False,
         }
         chart = ok(
@@ -133,7 +133,7 @@ def main() -> None:
         )
         chart_ids.append(chart["id"])
 
-    # Bo cuc: moi bieu do mot hang, rong toan trang.
+    # Bố cục: mỗi biểu đồ một hàng, rộng toàn trang.
     position = {
         "DASHBOARD_VERSION_KEY": "v2",
         "ROOT_ID": {"type": "ROOT", "id": "ROOT_ID", "children": ["GRID_ID"]},

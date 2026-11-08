@@ -1,8 +1,8 @@
-# Toan bo demo trong mot file (SPEC 3.3 muc 14.1): `cd demo && docker compose up -d`.
-# Cong va tham so doc tu .env (mau: .env.example); thieu .env thi dung gia tri mac dinh ben duoi.
-# Thanh phan: ha tang (Postgres, MinIO, REST catalog, Trino, Superset) + bo nap cdc (../cdc) +
-# ContractGate (../contractgate, cau hinh gan tu ./config) + demo-seed (chay mot lan) + trang Dieu khien.
-# Ten project rieng `contractgate-demo`: khong dung lai container/volume cua stack truoc SPEC 3.3.
+# Toàn bộ demo trong một file (SPEC 3.3 mục 14.1): `cd demo && docker compose up -d`.
+# Cổng và tham số đọc từ .env (mẫu: .env.example); thiếu .env thì dùng giá trị mặc định bên dưới.
+# Thành phần: hạ tầng (Postgres, MinIO, REST catalog, Trino, Superset) + bộ nạp cdc (../cdc) +
+# ContractGate (../contractgate, cấu hình gắn từ ./config) + demo-seed (chạy một lần) + trang Điều khiển.
+# Tên project riêng `contractgate-demo`: không dùng lại container/volume của stack trước SPEC 3.3.
 name: contractgate-demo
 
 x-minio-env: &minio-env
@@ -35,7 +35,7 @@ services:
 
   minio:
     image: minio/minio:RELEASE.2024-06-13T22-53-53Z
-    # Tao san thu muc = bucket `warehouse` (MinIO che do mot o dia), khoi can container mc.
+    # Tạo sẵn thư mục = bucket `warehouse` (MinIO chế độ một ổ đĩa), khỏi cần container mc.
     entrypoint: ["sh", "-c", "mkdir -p /data/warehouse && exec minio server /data --console-address :9001"]
     environment:
       MINIO_ROOT_USER: minioadmin
@@ -48,7 +48,7 @@ services:
       retries: 30
     mem_limit: 384m
 
-  # Kho luu catalog Iceberg: Postgres rieng, khong dung chung Postgres nguon (L12, NOTES.md).
+  # Kho lưu catalog Iceberg: Postgres riêng, không dùng chung Postgres nguồn (L12, NOTES.md).
   catalog-db:
     image: postgres:16.14
     environment:
@@ -71,8 +71,8 @@ services:
       CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
       CATALOG_S3_ENDPOINT: http://minio:9000
       CATALOG_S3_PATH__STYLE__ACCESS: "true"
-      # Catalog JDBC tren Postgres thay cho file SQLite: SQLite khoa ca file khi ghi, pool ket noi
-      # cua JdbcCatalog ghi dong thoi thi gap SQLITE_BUSY va co luc ket han (L12).
+      # Catalog JDBC trên Postgres thay cho file SQLite: SQLite khóa cả file khi ghi, pool kết nối
+      # của JdbcCatalog ghi đồng thời thì gặp SQLITE_BUSY và có lúc kẹt hẳn (L12).
       CATALOG_URI: jdbc:postgresql://catalog-db:5432/iceberg_catalog
       CATALOG_JDBC_USER: iceberg
       CATALOG_JDBC_PASSWORD: iceberg
@@ -97,10 +97,10 @@ services:
       test: ["CMD", "curl", "-sf", "http://localhost:8080/v1/info"]
       interval: 5s
       retries: 40
-    # jvm.config mac dinh cua image dat heap = 80% gioi han bo nho container.
+    # jvm.config mặc định của image đặt heap = 80% giới hạn bộ nhớ container.
     mem_limit: 1800m
 
-  # Bo nap CDC (thanh phan cdc/): Postgres WAL -> Iceberg raw.orders, moi lo mot snapshot.
+  # Bộ nạp CDC (thành phần cdc/): Postgres WAL -> Iceberg raw.orders, mỗi lô một snapshot.
   cdc:
     build: {context: ../cdc}
     image: contractgate-cdc:0.3.3
@@ -110,7 +110,7 @@ services:
       FLUSH_IDLE_SECONDS: "${FLUSH_IDLE_SECONDS:-3}"
       CDC_STATE_DIR: /state
     volumes:
-      # Offset Debezium + nhat ky su kien + status.json (demo doc de biet CDC da xa het).
+      # Offset Debezium + nhật ký sự kiện + status.json (demo đọc để biết CDC đã xả hết).
       - ./data/cdc:/state
     depends_on:
       postgres: {condition: service_healthy}
@@ -129,7 +129,7 @@ services:
       trino: {condition: service_healthy}
     mem_limit: 1200m
 
-  # Lan dung dau: nguon rong thi gui 5 lo binh thuong va cho CDC (cgdemo.seed), roi ket thuc.
+  # Lần dựng đầu: nguồn rỗng thì gửi 5 lô bình thường và chờ CDC (cgdemo.seed), rồi kết thúc.
   demo-seed:
     build: {context: .., dockerfile: demo/Dockerfile}
     image: contractgate-demo:0.3.3
@@ -148,8 +148,8 @@ services:
     restart: "no"
     mem_limit: 256m
 
-  # ContractGate (thanh phan contractgate/): image khong chua cau hinh, demo gan ./config vao.
-  # Khoi dong sau demo-seed nen tu hoc profile tu 5 lo seed (SPEC 3.3 muc 10); khong xoa gi.
+  # ContractGate (thành phần contractgate/): image không chứa cấu hình, demo gắn ./config vào.
+  # Khởi động sau demo-seed nên tự học profile từ 5 lô seed (SPEC 3.3 mục 10); không xóa gì.
   contractgate:
     build: {context: ../contractgate}
     image: contractgate:0.3.3
@@ -176,8 +176,8 @@ services:
     restart: unless-stopped
     mem_limit: 768m
 
-  # Trang Dieu khien demo (cgdemo.app, cong 8010): goi ContractGate qua HTTP trong mang noi bo, con
-  # duong dan cho trinh duyet dung cong tren may chu.
+  # Trang Điều khiển demo (cgdemo.app, cổng 8010): gọi ContractGate qua HTTP trong mạng nội bộ, còn
+  # đường dẫn cho trình duyệt dùng cổng trên máy chủ.
   demo:
     image: contractgate-demo:0.3.3
     command: ["python", "-m", "cgdemo", "app"]

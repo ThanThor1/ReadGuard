@@ -1,8 +1,8 @@
-"""Bo luat dong bang (SPEC v2 muc 15.0): 4 file giong het noi dung o tag `rules-frozen`.
+"""Bộ luật đóng băng (SPEC v2 mục 15.0): 4 file giống hệt nội dung ở tag `rules-frozen`.
 
-SPEC 3.3 chuyen ma vao folder `contractgate/`: duong dan duoi day tinh tu folder do khi doc file hien tai,
-con `git show <tag>:<duong dan>` tinh tu goc repo, dung cho duong dan cu o tag. So NOI DUNG, khong dung
-`git diff <tag> -- <duong dan>` (file chuyen cho se bi coi la moi them).
+SPEC 3.3 chuyển mã vào folder `contractgate/`: đường dẫn dưới đây tính từ folder đó khi đọc file hiện tại,
+còn `git show <tag>:<duong dan>` tính từ gốc repo, dùng cho đường dẫn cũ ở tag. So NỘI DUNG, không dùng
+`git diff <tag> -- <duong dan>` (file chuyển chỗ sẽ bị coi là mới thêm).
 """
 
 import subprocess

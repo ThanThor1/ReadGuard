@@ -2,8 +2,8 @@
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
-# Can cai truoc: contractgate (../contractgate). cgdemo dung no nhu thu vien chi doc (adapter Iceberg,
-# lineage, model). Khong ghi vao `dependencies` de pip khong di tim ten trung tren PyPI.
+# Cần cài trước: contractgate (../contractgate). cgdemo dùng nó như thư viện chỉ đọc (adapter Iceberg,
+# lineage, model). Không ghi vào `dependencies` để pip không đi tìm tên trùng trên PyPI.
 [project]
 name = "contractgate-demo"
 version = "0.3.3"
@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "duckdb==1.5.6"]
-# Chi de chup man hinh dashboard (docs/anh/chup_man_hinh.py), dung Chrome co san tren may.
+# Chỉ để chụp màn hình dashboard (docs/anh/chup_man_hinh.py), dùng Chrome có sẵn trên máy.
 anh = ["playwright==1.48.0"]
 
 [tool.setuptools.packages.find]
@@ -31,7 +31,7 @@ cgdemo = ["web/*.html", "web/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Mac dinh bo qua test can Docker; `pytest -m integration` ghi de.
+# Mặc định bỏ qua test cần Docker; `pytest -m integration` ghi đè.
 addopts = "-m 'not integration'"
 markers = [
     "integration: can Docker (cd demo && docker compose up -d)",

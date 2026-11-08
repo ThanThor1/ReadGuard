@@ -1,7 +1,7 @@
-"""Trang Dieu khien demo (SPEC 3.3 muc 14.2), cong 8010. Khong thuoc ContractGate.
+"""Trang Điều khiển demo (SPEC 3.3 mục 14.2), cổng 8010. Không thuộc ContractGate.
 
-Dong vai ung dung nguon (gui lo), doi nguon (sua o nguon) va nguoi cham (doi chieu voi dap an that).
-Doc ContractGate qua HTTP API (/api/state), doc kho qua IcebergTrinoAdapter (chi doc), ghi Postgres nguon
+Đóng vai ứng dụng nguồn (gửi lô), đội nguồn (sửa ở nguồn) và người chấm (đối chiếu với đáp án thật).
+Đọc ContractGate qua HTTP API (/api/state), đọc kho qua IcebergTrinoAdapter (chỉ đọc), ghi Postgres nguồn
 qua cgdemo.nguon.
 """
 
@@ -29,19 +29,19 @@ LINKS = {
         "CGDEMO_LINK_SUPERSET", "http://localhost:8088/superset/dashboard/bao-cao-ban-hang/"
     ),
 }
-MAX_BASELINES = 6  # so ho so gan nhat co bang so sanh B1/B4/ContractGate
+MAX_BASELINES = 6  # số hồ sơ gần nhất có bảng so sánh B1/B4/ContractGate
 
 
 def _int(v) -> int | None:
-    # ContractGate gui snapshot id 19 chu so dang chuoi (JavaScript lam tron so lon).
+    # ContractGate gửi snapshot id 19 chữ số dạng chuỗi (JavaScript làm tròn số lớn).
     return None if v is None else int(v)
 
 
 def create_app(cg: dieu_khien.ContractGate | None = None, adapter=None, dap_an=None) -> FastAPI:
     app = FastAPI(title="ContractGate · Điều khiển demo")
     cg = cg or dieu_khien.ContractGate()
-    busy = threading.Lock()  # Reset dang chay: cac nut khac doi
-    calc = threading.Lock()  # doi chieu chay SQL tren Trino va Postgres: moi luc mot lan
+    busy = threading.Lock()  # Reset đang chạy: các nút khác đợi
+    calc = threading.Lock()  # đối chiếu chạy SQL trên Trino và Postgres: mỗi lúc một lần
     memo: dict = {"cmp": (None, None), "base": {}}
 
     def kho():
@@ -91,7 +91,7 @@ def create_app(cg: dieu_khien.ContractGate | None = None, adapter=None, dap_an=N
         out: dict = {"links": LINKS, "cdc": dieu_khien.cdc_status(), "busy": busy.locked()}
         try:
             st = cg.state()
-        except Exception as e:  # noqa: BLE001 - ContractGate chua san sang: trang van hien nut
+        except Exception as e:  # noqa: BLE001 - ContractGate chưa sẵn sàng: trang vẫn hiện nút
             out["contractgate"] = {"ok": False, "error": str(e)}
             return out
         out["contractgate"] = {
@@ -121,7 +121,7 @@ def create_app(cg: dieu_khien.ContractGate | None = None, adapter=None, dap_an=N
         if st["initialized"] and not busy.locked():
             try:
                 cmp, base = doi_chieu(st)
-            except Exception as e:  # noqa: BLE001 - doi chieu la phu, khong lam hong trang
+            except Exception as e:  # noqa: BLE001 - đối chiếu là phụ, không làm hỏng trang
                 log.warning("Đối chiếu lỗi: %s", e)
                 out["doi_chieu_loi"] = str(e)
         out["reports"] = [

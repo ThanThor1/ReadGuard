@@ -1,7 +1,7 @@
-"""He thong thu nho trong bo nho: MemoryLakehouse + SqliteState(:memory:) + Gate.
+"""Hệ thống thu nhỏ trong bộ nhớ: MemoryLakehouse + SqliteState(:memory:) + Gate.
 
-Cau hinh lay tu fixtures/ (5 bao cao mau), du lieu tu du_lieu.py: chi can goi `contractgate`.
-Gui lo va doi nguon sua o day la ha tang TEST dong vai ben ngoai; ContractGate khong co cac ham do.
+Cấu hình lấy từ fixtures/ (5 báo cáo mẫu), dữ liệu từ du_lieu.py: chỉ cần gói `contractgate`.
+Gửi lô và đội nguồn sửa ở đây là hạ tầng TEST đóng vai bên ngoài; ContractGate không có các hàm đó.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ SETTINGS = config.Settings(
 
 
 class _NguonGia:
-    """Dong vai ung dung nguon + CDC tren kho bo nho: moi lo, moi lan sua la MOT snapshot."""
+    """Đóng vai ứng dụng nguồn + CDC trên kho bộ nhớ: mỗi lô, mỗi lần sửa là MỘT snapshot."""
 
     lake: MemoryLakehouse
 
@@ -61,7 +61,7 @@ class _NguonGia:
         return self.lake.commit(T, src)
 
     def _fix(self, order_ids, mode, params):
-        """Doi nguon sua o nguon + CDC (cung plan_source_fix voi Postgres that): MOT snapshot."""
+        """Đội nguồn sửa ở nguồn + CDC (cùng plan_source_fix với Postgres thật): MỘT snapshot."""
         cur = self.lake.tables[T].data[self.lake.latest(T)]
         updates, deletes = plan_source_fix(cur, self.truth, list(order_ids), mode, params)
         for i in deletes:
@@ -71,7 +71,7 @@ class _NguonGia:
 
 class MemSystem(_NguonGia):
     def __init__(self, publisher=None, groups: bool = True):
-        """groups=False: bo khai bao nhom nhat quan (cau hinh P3a cua SPEC v2, muc 13.2)."""
+        """groups=False: bỏ khai báo nhóm nhất quán (cấu hình P3a của SPEC v2, mục 13.2)."""
         self.lake = MemoryLakehouse()
         self.state = SqliteState(":memory:")
         self.contract = load_contract(CONTRACT)
@@ -101,8 +101,8 @@ class MemSystem(_NguonGia):
 
 
 class MemService(_NguonGia, Service):
-    """Service that (cung ma voi ban chay that) tren kho bo nho, cho TestClient. `send_batch`,
-    `source_fix`, `reset` la ha tang test dong vai ben ngoai, khong phai ham cua ContractGate."""
+    """Service thật (cùng mã với bản chạy thật) trên kho bộ nhớ, cho TestClient. `send_batch`,
+    `source_fix`, `reset` là hạ tầng test đóng vai bên ngoài, không phải hàm của ContractGate."""
 
     def __init__(self, table: bool = True):
         self.lake = MemoryLakehouse()
@@ -122,7 +122,7 @@ class MemService(_NguonGia, Service):
         return self._fix(inc.row_keys, mode, params)
 
     def reset(self, n=5):
-        """Nhu Reset cua demo: kho moi, n lo binh thuong, roi ContractGate khoi tao lai."""
+        """Như Reset của demo: kho mới, n lô bình thường, rồi ContractGate khởi tạo lại."""
         self.lake.drop_all()
         self.lake.create_table(T, COLS)
         self._reset_source()
@@ -131,13 +131,13 @@ class MemService(_NguonGia, Service):
         return self.khoi_tao(lam_lai=True)
 
 
-# Kho dap an dung lai giua cac lan goi cung tap don (giao dien goi /api/state lien tuc): dung kho moi
-# moi lan lam test API cham gap vai lan. Khoa theo noi dung nen truth doi thi dung kho moi.
+# Kho đáp án dùng lại giữa các lần gọi cùng tập đơn (giao diện gọi /api/state liên tục): dựng kho mới
+# mỗi lần làm test API chậm gấp vài lần. Khóa theo nội dung nên truth đổi thì dựng kho mới.
 _TRUTH_LAKES: dict = {}
 
 
 class MemTruth:
-    """Dap an sach trong bo nho: chay SQL Trino bang DuckDB tren cac don sach cua MemSystem."""
+    """Đáp án sạch trong bộ nhớ: chạy SQL Trino bằng DuckDB trên các đơn sạch của MemSystem."""
 
     def __init__(self, sys: _NguonGia):
         self.sys = sys

@@ -1,4 +1,4 @@
-"""Vong kiem B1-B8 tren adapter bo nho (cung kich ban voi test integration giai doan 3)."""
+"""Vòng kiểm B1-B8 trên adapter bộ nhớ (cùng kịch bản với test integration giai đoạn 3)."""
 
 from memsys import MemSystem, T
 
@@ -86,7 +86,7 @@ def test_multiple_snapshots_processed_in_order_each_logged():
     steps = [e["step"] for e in s.state.list_events()]
     for st in ("B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8"):
         assert st in steps
-    # Ghim hold tro ve snapshot da kiem truoc b, tuc la a.
+    # Ghim hold trỏ về snapshot đã kiểm trước b, tức là a.
     assert pins(s)["doanh_thu_ngay"].snapshot_id == a
 
 
@@ -116,11 +116,11 @@ def test_b8_release_only_after_fix_snapshot_clean():
     s.send("unit_change")
     s.gate.check_once()
     (inc,) = s.state.list_incidents()
-    # SPEC 3.2: doi nguon chia lai k o nguon, CDC tao snapshot sua; khong ai bam gi o ContractGate.
+    # SPEC 3.2: đội nguồn chia lại k ở nguồn, CDC tạo snapshot sửa; không ai bấm gì ở ContractGate.
     rows = s.lake.changed_rows(T, inc.prev_snapshot, inc.snapshot_id)
     fixed = [{**r, "price": r["price"] / 1000, "discount": r["discount"] / 1000} for r in rows]
     s.lake.commit(T, fixed)
-    assert pins(s)  # chua go truoc khi kiem
+    assert pins(s)  # chưa gỡ trước khi kiểm
     s.gate.check_once()
     assert pins(s) == {}
 
@@ -131,7 +131,7 @@ def test_early_release_guard_second_incident_keeps_pin():
     s.send("unit_change")
     s.gate.check_once()
     (inc1,) = s.state.list_incidents()
-    s.send("unit_change")  # lo drift thu hai, chua kiem
+    s.send("unit_change")  # lô drift thứ hai, chưa kiểm
     rows = s.lake.changed_rows(T, inc1.prev_snapshot, inc1.snapshot_id)
     s.lake.commit(
         T, [{**r, "price": r["price"] / 1000, "discount": r["discount"] / 1000} for r in rows]

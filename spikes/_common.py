@@ -1,4 +1,4 @@
-"""Ham dung chung cho cac spike giai doan 0."""
+"""Hàm dùng chung cho các spike giai đoạn 0."""
 
 import trino
 
@@ -13,6 +13,6 @@ def q(cur, sql: str):
     cur.execute(sql)
     try:
         rows = cur.fetchall()
-    except trino.exceptions.TrinoQueryError:  # cau lenh khong tra dong
+    except trino.exceptions.TrinoQueryError:  # câu lệnh không trả dòng
         rows = []
     return rows

@@ -1,4 +1,4 @@
-"""Ma tran ket luan bat buoc - muc 8.3 cua SPEC. Phai khop 100%. KHONG sua ky vong."""
+"""Ma trận kết luận bắt buộc - mục 8.3 của SPEC. Phải khớp 100%. KHÔNG sửa kỳ vọng."""
 
 import pytest
 
@@ -23,7 +23,7 @@ MATRIX = {
 
 @pytest.mark.parametrize("scenario", list(MATRIX))
 def test_matrix_from_detected_labels(scenario, scenario_labels, reports):
-    """Nhan lay tu bo phat hien drift tren du lieu cua bo sinh, khong tu dung tay."""
+    """Nhãn lấy từ bộ phát hiện drift trên dữ liệu của bộ sinh, không tự dựng tay."""
     labels = scenario_labels[scenario]
     assert labels, "kich ban phai co nhan"
     by_id = {r.report_id: r for r in reports}

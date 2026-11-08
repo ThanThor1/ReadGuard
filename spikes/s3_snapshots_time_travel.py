@@ -1,4 +1,4 @@
-"""Spike 3: liet ke snapshot kem parent_id; doc bang tai mot snapshot bang CTE trung ten."""
+"""Spike 3: liệt kê snapshot kèm parent_id; đọc bảng tại một snapshot bằng CTE trùng tên."""
 
 from _common import q, trino_cur
 
@@ -9,7 +9,7 @@ snaps = q(
 )
 for s in snaps:
     print(s)
-# Sap theo chuoi cha -> con (khong so sanh snapshot_id).
+# Sắp theo chuỗi cha -> con (không so sánh snapshot_id).
 by_parent = {s[1]: s for s in snaps}
 chain, cur_parent = [], None
 while cur_parent in by_parent:
@@ -22,7 +22,7 @@ report_sql = "SELECT COUNT(*) AS so_don, SUM(price) AS doanh_thu FROM orders"
 for sid in chain[-3:]:
     wrapped = f"WITH orders AS (SELECT * FROM iceberg.raw.spike_orders FOR VERSION AS OF {sid})\n{report_sql}"
     print(sid, q(cur, wrapped))
-# SQL bao cao co CTE rieng: CTE ngoai bi CTE trong che? Thu dang long nhau.
+# SQL báo cáo có CTE riêng: CTE ngoài bị CTE trong che? Thử dạng lồng nhau.
 nested = (
     f"WITH orders AS (SELECT * FROM iceberg.raw.spike_orders FOR VERSION AS OF {chain[1]})\n"
     "SELECT * FROM (WITH x AS (SELECT price FROM orders) SELECT MAX(price) m FROM x)"

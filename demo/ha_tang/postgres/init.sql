@@ -1,2 +1,2 @@
--- Database `truth` chua ban sach de doi chieu; CDC khong theo doi database nay.
+-- Database `truth` chứa bản sạch để đối chiếu; CDC không theo dõi database này.
 CREATE DATABASE truth;

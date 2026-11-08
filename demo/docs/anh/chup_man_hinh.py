@@ -28,14 +28,14 @@ URL = "http://localhost:8088/superset/dashboard/bao-cao-ban-hang/?standalone=2"
 
 def shoot(page, name: str) -> None:
     page.goto(URL, wait_until="networkidle", timeout=120_000)
-    # Bieu do nap theo khi cuon toi; cuon het trang roi cho bang du lieu hien du.
+    # Biểu đồ nạp theo khi cuộn tới; cuộn hết trang rồi chờ bảng dữ liệu hiện đủ.
     for _ in range(6):
         page.mouse.wheel(0, 1500)
         page.wait_for_timeout(700)
     page.wait_for_function(
         "document.querySelectorAll('table').length >= 5", timeout=60_000, polling=500
     )
-    # Thanh tieu de dinh (sticky) bi in de giua anh khi chup ca trang: dat ve vi tri tinh.
+    # Thanh tiêu đề dính (sticky) bị in đè giữa ảnh khi chụp cả trang: đặt về vị trí tĩnh.
     page.add_style_tag(
         content="* { position: static !important; } .dashboard-header { display: none; }"
     )
@@ -67,7 +67,7 @@ def main() -> None:
         dieu_khien.gui_lo("unit_change", wait=True)
         kiem()
         shoot(page, "2_tam_giu.png")
-        # Khong ai xu ly: qua N lo (mac dinh 10) thi Tam giu -> Canh bao (muc 11.1, B8b).
+        # Không ai xử lý: quá N lô (mặc định 10) thì Tạm giữ -> Cảnh báo (mục 11.1, B8b).
         n = int(float(os.environ.get("CG_HOLD_MAX_BATCHES", "10")))
         for _ in range(n):
             dieu_khien.gui_lo("normal", wait=True)

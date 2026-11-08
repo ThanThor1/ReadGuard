@@ -1,15 +1,15 @@
-"""Thi nghiem dong thoi gian (SPEC v2 muc 13.2): phoi nhiem (W) va giu oan (S).
+"""Thí nghiệm dòng thời gian (SPEC v2 mục 13.2): phơi nhiễm (W) và giữ oan (S).
 
-Mo phong mot chuoi N lo nap kieu CDC. Drift la mot su kien keo dai tu lo bat dau toi khi duoc sua
-(nguoi duyet sua sau M lo; lo sua khoi phuc du lieu dung). Thay doi hop le (tang gia that) xen giua,
-bo phat hien co the bao nham chung. O moi lo, moi cach lam (P0..P3b) quyet dinh bao cao nao hien so
-moi, so moi kem co, hay bi giu o snapshot cu; so voi dap an (du lieu sach) ta dem:
+Mô phỏng một chuỗi N lô nạp kiểu CDC. Drift là một sự kiện kéo dài từ lô bắt đầu tới khi được sửa
+(người duyệt sửa sau M lô; lô sửa khôi phục dữ liệu đúng). Thay đổi hợp lệ (tăng giá thật) xen giữa,
+bộ phát hiện có thể báo nhầm chúng. Ở mỗi lô, mỗi cách làm (P0..P3b) quyết định báo cáo nào hiện số
+mới, số mới kèm cờ, hay bị giữ ở snapshot cũ; so với đáp án (dữ liệu sạch) ta đếm:
 
-    W  (phoi nhiem): bao cao-lo hien so SAI ma khong co co
-    S  (giu oan):    bao cao-lo bi giu o so cu trong khi so moi that ra DUNG
+    W  (phơi nhiễm): báo cáo-lô hiện số SAI mà không có cờ
+    S  (giữ oan):    báo cáo-lô bị giữ ở số cũ trong khi số mới thật ra ĐÚNG
 
-Loi (bo phat hien drift, bo luat) duoc goi truc tiep, du lieu va dap an tinh bang DuckDB trong bo nho:
-khong can Docker, khong qua Iceberg (ghi ro trong README va NOTES.md).
+Lõi (bộ phát hiện drift, bộ luật) được gọi trực tiếp, dữ liệu và đáp án tính bằng DuckDB trong bộ nhớ:
+không cần Docker, không qua Iceberg (ghi rõ trong README và NOTES.md).
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from cgbench.data import to_float
 from cgbench.experiment import CONTRACTS, EPS, deviation
 
 POLICIES = ("P0", "P1", "P2", "P3", "P3a", "P3b")
-# Cach lam co vong doi tam giu (het han sau N lo, muc 11.1). P1 (kieu WAP) giu toi khi sua.
+# Cách làm có vòng đời tạm giữ (hết hạn sau N lô, mục 11.1). P1 (kiểu WAP) giữ tới khi sửa.
 HOLD_LIFECYCLE = ("P3", "P3a", "P3b")
 POLICY_VI = {
     "P0": "P0 Không chặn",
@@ -49,36 +49,36 @@ POLICY_VI = {
     "P3b": "P3b Giữ từng báo cáo theo lineage",
 }
 TAUS = (0.0, 0.001, 0.01, 0.05)
-PROFILE_LOTS = 10  # lo 0..9 chi de hoc profile, khong co su kien nao
+PROFILE_LOTS = 10  # lô 0..9 chỉ để học profile, không có sự kiện nào
 
 
 # --------------------------------------------------------------------------------------------
-# Cau hinh va su kien
+# Cấu hình và sự kiện
 # --------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Config:
     name: str = "mac_dinh"
-    dataset: str = "tpch"  # 'tpch' | 'orders' (5 bao cao mau)
+    dataset: str = "tpch"  # 'tpch' | 'orders' (5 báo cáo mẫu)
     n_lots: int = 200
     n_events: int = 6
-    m: int = 4  # so lo cho nguoi duyet sua
-    valid_rate: float = 0.10  # ti le lo co thay doi hop le (tang gia that)
-    # SPEC v3 muc 13.2: mac dinh bao nham 0%, bo sot 0% (ket qua la can tren), han giu N = 10.
-    p_fp: float = 0.0  # xac suat thay doi hop le bi bo phat hien gan nhan drift
-    p_miss: float = 0.0  # xac suat mot lo drift that khong duoc gan nhan nao
-    hold_n: float = 10  # han giu N (muc 11.1); math.inf = giu toi khi sua
+    m: int = 4  # số lô chờ người duyệt sửa
+    valid_rate: float = 0.10  # tỉ lệ lô có thay đổi hợp lệ (tăng giá thật)
+    # SPEC v3 mục 13.2: mặc định báo nhầm 0%, bỏ sót 0% (kết quả là cận trên), hạn giữ N = 10.
+    p_fp: float = 0.0  # xác suất thay đổi hợp lệ bị bộ phát hiện gắn nhãn drift
+    p_miss: float = 0.0  # xác suất một lô drift thật không được gắn nhãn nào
+    hold_n: float = 10  # hạn giữ N (mục 11.1); math.inf = giữ tới khi sửa
     labels: str = (
-        "biet_truoc"  # 'biet_truoc' (nhan dung) | 'phat_hien' (bo phat hien that, muc 8.1)
+        "biet_truoc"  # 'biet_truoc' (nhãn đúng) | 'phat_hien' (bộ phát hiện thật, mục 8.1)
     )
     kinds: tuple[str, ...] = ("unit_change", "unit_change", "new_value", "null_spike")
-    report_frac: float | None = None  # ti le bao cao dung cot bi drift (duong cong 1)
+    report_frac: float | None = None  # tỉ lệ báo cáo dùng cột bị drift (đường cong 1)
     report_subset: int = 20
-    max_m: int = 15  # vi tri su kien chon sao cho moi M <= max_m deu vua (so sanh cap)
-    drift_frac: float = 1.0  # ti le don trong lo bi loi backend cham toi (drift mot phan lo)
-    policy_mix: str = "hold"  # 'hold': moi bao cao hold; 'tron': nua hold, nua warn
-    sf: float = 0.01  # quy mo TPC-H
+    max_m: int = 15  # vị trí sự kiện chọn sao cho mọi M <= max_m đều vừa (so sánh cặp)
+    drift_frac: float = 1.0  # tỉ lệ đơn trong lô bị lỗi backend chạm tới (drift một phần lô)
+    policy_mix: str = "hold"  # 'hold': mọi báo cáo hold; 'tron': nửa hold, nửa warn
+    sf: float = 0.01  # quy mô TPC-H
 
 
 @dataclass(frozen=True)
@@ -86,11 +86,11 @@ class Event:
     eid: int
     kind: str
     start: int
-    fix: int  # lo sua: tu lo nay du lieu dung tro lai
-    frac: float = 1.0  # ti le don trong lo bi cham
+    fix: int  # lô sửa: từ lô này dữ liệu đúng trở lại
+    frac: float = 1.0  # tỉ lệ đơn trong lô bị chạm
 
     def last_drifted(self, t: int) -> int | None:
-        """Lo drift cuoi cung con hieu luc o lo t (None neu su kien chua bat dau hoac da sua)."""
+        """Lô drift cuối cùng còn hiệu lực ở lô t (None nếu sự kiện chưa bắt đầu hoặc đã sửa)."""
         if t < self.start or t >= self.fix:
             return None
         return t
@@ -99,28 +99,28 @@ class Event:
 @dataclass
 class Dataset:
     name: str
-    fact: dict[str, str]  # bang -> bieu thuc khoa (de chon dong bang hash)
+    fact: dict[str, str]  # bảng -> biểu thức khóa (để chọn dòng bằng hash)
     order_key: dict[
         str, str
-    ]  # bang -> cot ma don (drift mot phan chon theo DON, nhat quan giua hai bang)
+    ]  # bảng -> cột mã đơn (drift một phần chọn theo ĐƠN, nhất quán giữa hai bảng)
     money: list[tuple[str, str]]
     category: tuple[str, str]
     nulls: tuple[str, str]
     new_token: str
     contracts: dict[str, Contract]
-    price: tuple[str, str]  # cot tang gia that (thay doi hop le)
+    price: tuple[str, str]  # cột tăng giá thật (thay đổi hợp lệ)
 
 
 def plan_events(cfg: Config, seed: int) -> tuple[list[Event], list[int], dict[int, float]]:
-    """Vi tri su kien, lo thay doi hop le, va ngau nhien u cua tung lo hop le (bao nham neu u < p_fp).
+    """Vị trí sự kiện, lô thay đổi hợp lệ, và ngẫu nhiên u của từng lô hợp lệ (báo nhầm nếu u < p_fp).
 
-    Chi phu thuoc seed (khong phu thuoc M, p_fp) de so sanh theo cap giua cac cau hinh.
+    Chỉ phụ thuộc seed (không phụ thuộc M, p_fp) để so sánh theo cặp giữa các cấu hình.
     """
     rng = random.Random(seed * 7919 + 17)
     span = cfg.max_m + 1
     slots = list(range(PROFILE_LOTS + 2, cfg.n_lots - span - 1, span + 1))
     starts = sorted(rng.sample(slots, min(cfg.n_events, len(slots))))
-    # Loai su kien rut tu luong rieng: doi tap loai (duong cong 1) khong lam lech vi tri lo hop le.
+    # Loại sự kiện rút từ luồng riêng: đổi tập loại (đường cong 1) không làm lệch vị trí lô hợp lệ.
     rng_k = random.Random(seed * 104729 + 3)
     kinds = [rng_k.choice(cfg.kinds) for _ in starts]
     events = [Event(i, kinds[i], s, s + cfg.m, cfg.drift_frac) for i, s in enumerate(starts)]
@@ -133,14 +133,14 @@ def plan_events(cfg: Config, seed: int) -> tuple[list[Event], list[int], dict[in
 
 
 def miss_draws(cfg: Config, seed: int) -> dict[int, float]:
-    """Ngau nhien u cua tung lo (bo sot neu u < p_miss). Luong rieng, chi phu thuoc seed: cung mot
-    lo bi bo sot o moi muc p_miss lon hon (so sanh theo cap giua cac muc)."""
+    """Ngẫu nhiên u của từng lô (bỏ sót nếu u < p_miss). Luồng riêng, chỉ phụ thuộc seed: cùng một
+    lô bị bỏ sót ở mọi mức p_miss lớn hơn (so sánh theo cặp giữa các mức)."""
     rng = random.Random(seed * 15485863 + 11)
     return {t: rng.random() for t in range(cfg.n_lots)}
 
 
 # --------------------------------------------------------------------------------------------
-# Du lieu: TPC-H SF 0,01 hoac bang orders cua bo sinh, chia N lo
+# Dữ liệu: TPC-H SF 0,01 hoặc bảng orders của bộ sinh, chia N lô
 # --------------------------------------------------------------------------------------------
 
 
@@ -214,7 +214,7 @@ class TimelineLab:
         ):
             c.execute(f"DROP TABLE {t}")
         self.static = ["customer", "part", "supplier", "partsupp", "nation", "region"]
-        # Tien la DECIMAL trong TPC-H: doi sang DOUBLE de nhan k khong tran so chu so.
+        # Tiền là DECIMAL trong TPC-H: đổi sang DOUBLE để nhân k không tràn số chữ số.
         for t, col in self.ds.money:
             c.execute(f"ALTER TABLE base_{t} ALTER {col} TYPE DOUBLE")
 
@@ -246,7 +246,7 @@ class TimelineLab:
         self.static = []
 
     def apply_valid_changes(self, lots: list[int], seed: int) -> None:
-        """Tang gia that 5-20% o cac lo hop le: thay doi ca o du lieu mo phong lan dap an."""
+        """Tăng giá thật 5-20% ở các lô hợp lệ: thay đổi cả ở dữ liệu mô phỏng lẫn đáp án."""
         if not lots:
             return
         t, col = self.ds.price
@@ -256,16 +256,16 @@ class TimelineLab:
             f"WHERE _lot IN ({', '.join(map(str, lots))})"
         )
 
-    # ---- view tai mot lo ----------------------------------------------------------------------
+    # ---- view tại một lô ----------------------------------------------------------------------
     def _drift_cases(self, table: str, active: list[tuple[Event, int]]) -> dict[str, str]:
-        """cot -> bieu thuc sau drift, gop moi su kien dang hieu luc o lo dang xet."""
+        """cột -> biểu thức sau drift, gộp mọi sự kiện đang hiệu lực ở lô đang xét."""
         out: dict[str, str] = {}
         key = self.ds.fact[table]
         for ev, last in active:
             cond = f"_lot BETWEEN {ev.start} AND {last}"
             if ev.frac < 1.0:
-                # Loi backend cham mot phan don cua lo; chon theo ma don nen don bi cham o orders thi cac
-                # dong lineitem cua no cung bi cham. frac = 1 giu nguyen SQL cu (tai lap ket qua truoc).
+                # Lỗi backend chạm một phần đơn của lô; chọn theo mã đơn nên đơn bị chạm ở orders thì các
+                # dòng lineitem của nó cũng bị chạm. frac = 1 giữ nguyên SQL cũ (tái lập kết quả trước).
                 ok = self.ds.order_key[table]
                 cond += f" AND hash({ok}, {ev.eid}, 7) % 1000 < {round(ev.frac * 1000)}"
             if ev.kind == "unit_change":
@@ -310,8 +310,8 @@ class TimelineLab:
     def keyed_rows(
         self, table: str, lot: int, active: list[tuple[Event, int]], keys=None
     ) -> list[dict]:
-        """Dong cua lo `lot` kem khoa `_key` (bieu thuc khoa cua bang), tai trang thai drift `active`.
-        keys: chi lay cac dong co khoa nay (B8 doc lai dung row_keys cua ho so)."""
+        """Dòng của lô `lot` kèm khóa `_key` (biểu thức khóa của bảng), tại trạng thái drift `active`.
+        keys: chỉ lấy các dòng có khóa này (B8 đọc lại đúng row_keys của hồ sơ)."""
         key = self.ds.fact[table]
         cases = self._drift_cases(table, active)
         cols = ", ".join(f"{cases[c]} AS {c}" if c in cases else c for c in self.cols[table])
@@ -331,7 +331,7 @@ class TimelineLab:
 
 
 # --------------------------------------------------------------------------------------------
-# Bao cao cho mo phong
+# Báo cáo cho mô phỏng
 # --------------------------------------------------------------------------------------------
 
 
@@ -345,8 +345,8 @@ class SimReport:
     tables: frozenset[str]
 
 
-# Nhom nhat quan cho bo bao cao benchmark: moi nhom ghep bao cao tien voi bao cao dem/khac cot,
-# dung loai cap ma nguoi xem hay dat canh nhau (doanh thu va so don cung mot chieu).
+# Nhóm nhất quán cho bộ báo cáo benchmark: mỗi nhóm ghép báo cáo tiền với báo cáo đếm/khác cột,
+# đúng loại cặp mà người xem hay đặt cạnh nhau (doanh thu và số đơn cùng một chiều).
 BENCH_GROUPS = {
     "tong_quan": ["T01", "T05"],
     "theo_shipmode": ["T06", "T16", "T40"],
@@ -365,7 +365,7 @@ def bench_reports() -> list[SimReport]:
     gmap = {rid: g for g, ids in BENCH_GROUPS.items() for rid in ids}
     out = []
     for r in load_workload(qs, include_test=True):
-        # Moi bao cao benchmark co chinh sach hold: so sanh dung co che giu (P1 vs P3), khong tron canh bao.
+        # Mọi báo cáo benchmark có chính sách hold: so sánh đúng cơ chế giữ (P1 vs P3), không trộn cảnh báo.
         out.append(
             SimReport(
                 r.report_id,
@@ -410,14 +410,14 @@ def _refs(sql: str, pairs) -> bool:
 def pick_subset(
     reports: list[SimReport], ds: Dataset, frac: float, k: int, rng: random.Random
 ) -> list[SimReport]:
-    """Tap k bao cao trong do ti le `frac` dung cot tien (cot bi drift trong duong cong 1)."""
+    """Tập k báo cáo trong đó tỉ lệ `frac` dùng cột tiền (cột bị drift trong đường cong 1)."""
     money = [r for r in reports if _refs(r.sql_trino, ds.money)]
     other = [r for r in reports if r not in money]
     n_m = max(0, min(len(money), round(frac * k)))
     n_o = min(len(other), k - n_m)
     chosen = rng.sample(money, n_m) + rng.sample(other, n_o)
     ids = {r.report_id for r in chosen}
-    # Nhom chi giu khi du hai thanh vien trong tap.
+    # Nhóm chỉ giữ khi đủ hai thành viên trong tập.
     counts: dict[str, int] = {}
     for r in chosen:
         if r.group_id:
@@ -430,29 +430,29 @@ def pick_subset(
 
 
 # --------------------------------------------------------------------------------------------
-# Mo phong mot seed
+# Mô phỏng một seed
 # --------------------------------------------------------------------------------------------
 
 
 @dataclass
 class Incident:
     iid: int
-    # P1, P2: lo duoc go (lo sua cua su kien, hoac lo nguoi duyet Tha bao nham). P3, P3a, P3b (SPEC
-    # 3.2): chi ho so bao nham dung lo nay (Tha); ho so cua loi that tu dong khi B8 thay moi dong
-    # nghi loi da sach (Simulator.rows_clean), khong theo lo sua.
+    # P1, P2: lô được gỡ (lô sửa của sự kiện, hoặc lô người duyệt Thả báo nhầm). P3, P3a, P3b (SPEC
+    # 3.2): chỉ hồ sơ báo nhầm dùng lô này (Thả); hồ sơ của lỗi thật tự đóng khi B8 thấy mọi dòng
+    # nghi lỗi đã sạch (Simulator.rows_clean), không theo lô sửa.
     resolve: int
     true_event: int | None
-    lot: int = -1  # lo tao ho so
-    skey: tuple = ()  # khoa dong nghi loi cua ho so (Simulator.remember_suspects)
+    lot: int = -1  # lô tạo hồ sơ
+    skey: tuple = ()  # khóa dòng nghi lỗi của hồ sơ (Simulator.remember_suspects)
 
 
 @dataclass
 class PolicyState:
-    pins: dict[str, int] = field(default_factory=dict)  # bao cao -> lo dang giu
+    pins: dict[str, int] = field(default_factory=dict)  # báo cáo -> lô đang giữ
     pin_incs: dict[str, set[int]] = field(default_factory=dict)
-    pinned_seq: dict[str, int] = field(default_factory=dict)  # lo bat dau giu (muc 11.1)
+    pinned_seq: dict[str, int] = field(default_factory=dict)  # lô bắt đầu giữ (mục 11.1)
     flags: dict[str, set[int]] = field(default_factory=dict)
-    expired: set[str] = field(default_factory=set)  # da het han giu, dang Canh bao
+    expired: set[str] = field(default_factory=set)  # đã hết hạn giữ, đang Cảnh báo
 
 
 @dataclass
@@ -460,22 +460,22 @@ class RunResult:
     seed: int
     config: str
     param: float | None
-    metrics: dict[str, dict]  # policy -> chi so
+    metrics: dict[str, dict]  # policy -> chỉ số
     latency_ms: list[float]
     n_reports: int
     n_lots: int
     detected_events: int
     events: int
-    missed_lots: int = 0  # lo co drift that ma bo phat hien khong gan nhan
+    missed_lots: int = 0  # lô có drift thật mà bộ phát hiện không gắn nhãn
     drift_lots: int = 0
-    cases: list[dict] = field(default_factory=list)  # tung ca vi pham an toan cua P3
+    cases: list[dict] = field(default_factory=list)  # từng ca vi phạm an toàn của P3
     per_report: dict[str, dict[str, dict]] = field(
         default_factory=dict
-    )  # cach lam -> bao cao -> chi so
+    )  # cách làm -> báo cáo -> chỉ số
 
 
 class Simulator:
-    """Mot seed: du lieu, su kien, bo nho dem ket qua dung chung giua cac cau hinh cung seed."""
+    """Một seed: dữ liệu, sự kiện, bộ nhớ đệm kết quả dùng chung giữa các cấu hình cùng seed."""
 
     def __init__(self, dataset: str, n_lots: int, seed: int, base_cfg: Config) -> None:
         self.seed = seed
@@ -488,10 +488,10 @@ class Simulator:
         self._profiles = None
         self._verdicts: dict[tuple, dict[str, Verdict]] = {}
         self._truth_verdict: dict[tuple[str, str], Verdict] = {}
-        self._suspects: dict[tuple, list] = {}  # khoa ho so -> dong nghi loi (B5)
-        self._clean_rows: dict[tuple, bool] = {}  # (lo ho so, su kien phu lo do) -> da sach (B8)
+        self._suspects: dict[tuple, list] = {}  # khóa hồ sơ -> dòng nghi lỗi (B5)
+        self._clean_rows: dict[tuple, bool] = {}  # (lô hồ sơ, sự kiện phủ lô đó) -> đã sạch (B8)
 
-    # ---- ket qua bao cao ---------------------------------------------------------------------
+    # ---- kết quả báo cáo ---------------------------------------------------------------------
     def clean(self, t: int, rep: SimReport) -> list[dict]:
         key = (t, rep.report_id)
         if key not in self._clean:
@@ -537,19 +537,19 @@ class Simulator:
             }
         return self._verdicts[key]
 
-    # ---- B8 theo tung dong (SPEC 3.2 muc 10) ---------------------------------------------------
+    # ---- B8 theo từng dòng (SPEC 3.2 mục 10) ---------------------------------------------------
     def _keyed_contract(self, table: str) -> Contract:
         c = self.lab.ds.contracts[table]
         return Contract(c.table, {"_key": ColumnSpec("_key", "UBIGINT", "key"), **c.columns})
 
     @staticmethod
     def _cover(lot: int, active) -> tuple:
-        """Su kien dang hieu luc phu lo `lot`: chi chung quyet dinh gia tri cac dong cua lo do."""
+        """Sự kiện đang hiệu lực phủ lô `lot`: chỉ chúng quyết định giá trị các dòng của lô đó."""
         return tuple(sorted((e.eid, e.kind, e.frac) for e, _ in active if e.start <= lot))
 
     def remember_suspects(self, lot: int, labels: list[DriftLabel], active) -> tuple:
-        """B5: dong nghi loi cua ho so lo `lot` (resolve.suspect_rows), moi nhom nhan mot phan, kem
-        gia tri luc loi. Tra khoa de B8 doc lai; cac cach lam cung lo, cung nhan dung chung."""
+        """B5: dòng nghi lỗi của hồ sơ lô `lot` (resolve.suspect_rows), mỗi nhóm nhãn một phần, kèm
+        giá trị lúc lỗi. Trả khóa để B8 đọc lại; các cách làm cùng lô, cùng nhãn dùng chung."""
         sig = tuple(sorted((lb.drift_type.value, lb.table, lb.column, lb.k or 0) for lb in labels))
         skey = (lot, sig, self._cover(lot, active))
         if skey in self._suspects:
@@ -563,7 +563,7 @@ class Simulator:
         parts = []
         for (tb, kind, k), labs in groups.items():
             if tb == "structural":
-                parts.append(None)  # khong tu dong (chi Tha hoac het han)
+                parts.append(None)  # không tự đóng (chỉ Thả hoặc hết hạn)
                 continue
             rows = self.lab.keyed_rows(tb, lot, active)
             keys = resolve.suspect_rows(rows, labs, self.profiles()[tb], self._keyed_contract(tb))
@@ -578,8 +578,8 @@ class Simulator:
         return skey
 
     def rows_clean(self, skey: tuple, active) -> bool:
-        """B8: moi dong nghi loi cua ho so da sach hoac da xoa (resolve.check_rows) o trang thai
-        `active`. Dong cua lo ho so chi doi khi tap su kien phu lo do doi, nen nho theo tap do."""
+        """B8: mọi dòng nghi lỗi của hồ sơ đã sạch hoặc đã xóa (resolve.check_rows) ở trạng thái
+        `active`. Dòng của lô hồ sơ chỉ đổi khi tập sự kiện phủ lô đó đổi, nên nhớ theo tập đó."""
         lot = skey[0]
         sig = (skey, self._cover(lot, active))
         if sig not in self._clean_rows:
@@ -599,9 +599,9 @@ class Simulator:
             self._clean_rows[sig] = ok
         return self._clean_rows[sig]
 
-    # ---- phan loai vi pham an toan -------------------------------------------------------------
+    # ---- phân loại vi phạm an toàn -------------------------------------------------------------
     def truth_labels(self, kind: str) -> list[DriftLabel]:
-        """Nhan ma bo phat hien LE RA phai gan cho lo drift loai `kind`: dung cot, dung loai, dung k."""
+        """Nhãn mà bộ phát hiện LẼ RA phải gắn cho lô drift loại `kind`: đúng cột, đúng loại, đúng k."""
         ds = self.lab.ds
         if kind == "unit_change":
             return [
@@ -617,7 +617,7 @@ class Simulator:
         return [DriftLabel(c, DriftType.NULL_SPIKE, {"null_rate": 0.4}, {}, table=tb)]
 
     def truth_verdict(self, kind: str, rep: SimReport) -> Verdict:
-        """Ket luan cua bo luat cho bao cao khi co nhan dung cua loai drift `kind`."""
+        """Kết luận của bộ luật cho báo cáo khi có nhãn đúng của loại drift `kind`."""
         key = (kind, rep.report_id)
         if key not in self._truth_verdict:
             self._truth_verdict[key] = rules.evaluate(
@@ -628,12 +628,12 @@ class Simulator:
     def classify_violation(
         self, t: int, rep: SimReport, ev: Event, uses_rules: bool, tau: float = 0.001
     ) -> str:
-        """Vi sao mot bao cao duoc tha ('Khong sai' / khong dung cot co nhan) ma so moi that ra sai.
+        """Vì sao một báo cáo được thả ('Không sai' / không dùng cột có nhãn) mà số mới thật ra sai.
 
-        'thieu_nhan': voi nhan dung, bo luat (hoac lineage cot) da khong tha -> loi o bo phat hien.
-        'khac':       ke ca nhan dung cung tha, va do lech khong den tu dong cua lo t ma tu cac lo drift
-                      truoc do (lo bi bo sot hoan toan) -> khong phai ket luan sai ve lo t.
-        'bo_luat':    nhan dung van tha, va chinh dong cua lo t lam bao cao lech -> loi suy luan.
+        'thieu_nhan': với nhãn đúng, bộ luật (hoặc lineage cột) đã không thả -> lỗi ở bộ phát hiện.
+        'khac':       kể cả nhãn đúng cũng thả, và độ lệch không đến từ dòng của lô t mà từ các lô drift
+                      trước đó (lô bị bỏ sót hoàn toàn) -> không phải kết luận sai về lô t.
+        'bo_luat':    nhãn đúng vẫn thả, và chính dòng của lô t làm báo cáo lệch -> lỗi suy luận.
         """
         gt = self.truth_labels(ev.kind)
         if uses_rules:
@@ -645,10 +645,10 @@ class Simulator:
         return "bo_luat" if self.deviation_only_lot(t, rep, ev) > tau else "khac"
 
     def deviation_only_lot(self, t: int, rep: SimReport, ev: Event) -> float:
-        """Do lech cua bao cao khi CHI cac dong cua lo t bi drift (bo phan do cac lo drift truoc)."""
+        """Độ lệch của báo cáo khi CHỈ các dòng của lô t bị drift (bỏ phần do các lô drift trước)."""
         return deviation(self.sim(t, rep, [(replace(ev, start=t), t)]), self.clean(t, rep))
 
-    # ---- mot cau hinh ------------------------------------------------------------------------
+    # ---- một cấu hình ------------------------------------------------------------------------
     def run(
         self,
         cfg: Config,
@@ -660,7 +660,7 @@ class Simulator:
         u_miss = miss_draws(cfg, self.seed)
         ds = self.lab.ds
         if cfg.policy_mix == "tron":
-            # Nua bao cao hold, nua warn; chon theo seed (co dinh giua cac cach lam cua cung seed).
+            # Nửa báo cáo hold, nửa warn; chọn theo seed (cố định giữa các cách làm của cùng seed).
             ids = sorted(r.report_id for r in reports)
             random.Random(self.seed * 31 + 1).shuffle(ids)
             warn = set(ids[: len(ids) // 2])
@@ -706,9 +706,9 @@ class Simulator:
             active = [(e, e.last_drifted(t)) for e in events if e.last_drifted(t) is not None]
             cur_event = next((e for e, _ in active if e.start <= t), None)
 
-            # ---- nhan drift cua lo t -------------------------------------------------------
-            # Mac dinh (muc 13.2): nhan biet truoc (dung cot, dung k); bo sot mo phong bang cach bo het
-            # nhan cua lo drift voi xac suat p_miss. 'phat_hien': chay bo phat hien that (muc 8.1).
+            # ---- nhãn drift của lô t -------------------------------------------------------
+            # Mặc định (mục 13.2): nhãn biết trước (đúng cột, đúng k); bỏ sót mô phỏng bằng cách bỏ hết
+            # nhãn của lô drift với xác suất p_miss. 'phat_hien': chạy bộ phát hiện thật (mục 8.1).
             tic = time.perf_counter()
             if cfg.labels == "phat_hien":
                 labels = self.detect(t, active)
@@ -724,7 +724,7 @@ class Simulator:
                     )
                 )
             if labels and measure_latency:
-                # Do tre cua cong: bo phat hien that + bo luat that cho moi bao cao (khong bo nho dem).
+                # Độ trễ của cổng: bộ phát hiện thật + bộ luật thật cho mọi báo cáo (không bộ nhớ đệm).
                 self.detect(t, active)
                 for r in reports:
                     rules.evaluate(labels, r.sql_trino, "orders", r.report_id)
@@ -735,7 +735,7 @@ class Simulator:
             if cur_event is not None and not labels:
                 missed_lots += 1
 
-            # ---- do lech cua so moi (dap an) -----------------------------------------------
+            # ---- độ lệch của số mới (đáp án) -----------------------------------------------
             drifted_tables = set()
             for e, _ in active:
                 if e.kind == "unit_change":
@@ -749,7 +749,7 @@ class Simulator:
             def deviation_at(
                 rid: str, t=t, active=active, drifted_tables=drifted_tables, dev=dev
             ) -> float:
-                # Gia tri mac dinh gan bien cua lo hien tai (closure trong vong lap).
+                # Giá trị mặc định gắn biến của lô hiện tại (closure trong vòng lặp).
                 if rid not in dev:
                     rep = rep_by[rid]
                     if not active or not (rep.tables & drifted_tables):
@@ -758,7 +758,7 @@ class Simulator:
                         dev[rid] = deviation(self.sim(t, rep, active), self.clean(t, rep))
                 return dev[rid]
 
-            # ---- moi cach lam: ho so moi (B5, B6) ---------------------------------------------
+            # ---- mỗi cách làm: hồ sơ mới (B5, B6) ---------------------------------------------
             lab_pairs = [(lb.table, lb.column) for lb in labels if lb.column]
             if labels:
                 skey = self.remember_suspects(t, labels, active)
@@ -788,10 +788,10 @@ class Simulator:
                             st.pin_incs.setdefault(rid, set()).add(inc.iid)
                             st.pinned_seq.setdefault(rid, t)
                         else:
-                            # Ghim da het han giu nguyen Canh bao (cung luat voi decide.next_pin).
+                            # Ghim đã hết hạn giữ nguyên Cảnh báo (cùng luật với decide.next_pin).
                             st.flags.setdefault(rid, set()).add(inc.iid)
                     if p in ("P3", "P3b"):
-                        # Nhom nhat quan (muc 9.1): mot thanh vien bi giu -> ca nhom giu cung snapshot.
+                        # Nhóm nhất quán (mục 9.1): một thành viên bị giữ -> cả nhóm giữ cùng snapshot.
                         for members in groups.values():
                             held = [rid for rid in members if rid in st.pins]
                             if held:
@@ -806,18 +806,18 @@ class Simulator:
                                     st.pinned_seq[rid] = ps
                 next_iid += 1
 
-            # ---- vi pham an toan (chi o lo co drift that) ------------------------------------
-            # Bao cao duoc tha (khong nhan nao, hoac nhan khong lam no bi anh huong) ma so moi that ra
-            # sai. (a) thieu nhan: khong co nhan, hoac voi nhan dung bao cao da khong duoc tha, hoac do
-            # lech chi den tu lo drift truoc bi bo sot; (b) do bo luat: co nhan dung van tha va chinh
-            # dong cua lo t lam bao cao lech (classify_violation).
+            # ---- vi phạm an toàn (chỉ ở lô có drift thật) ------------------------------------
+            # Báo cáo được thả (không nhãn nào, hoặc nhãn không làm nó bị ảnh hưởng) mà số mới thật ra
+            # sai. (a) thiếu nhãn: không có nhãn, hoặc với nhãn đúng báo cáo đã không được thả, hoặc độ
+            # lệch chỉ đến từ lô drift trước bị bỏ sót; (b) do bộ luật: có nhãn đúng vẫn thả và chính
+            # dòng của lô t làm báo cáo lệch (classify_violation).
             if cur_event is not None:
                 for r in reports:
                     rid = r.report_id
                     if deviation_at(rid) <= 0.001:
                         continue
-                    # Bi tha khi da co nhan: bo luat ket luan Khong sai (P3, P3a), hoac bao cao khong
-                    # tham chieu cot co nhan (lineage cot: P2, P3b). Khong co nhan thi ca hai deu tha.
+                    # Bị thả khi đã có nhãn: bộ luật kết luận Không sai (P3, P3a), hoặc báo cáo không
+                    # tham chiếu cột có nhãn (lineage cột: P2, P3b). Không có nhãn thì cả hai đều thả.
                     freed_by = {
                         True: not labels or verdict[rid] is Verdict.KHONG_SAI,
                         False: not labels or not _refs(r.sql_trino, lab_pairs),
@@ -865,8 +865,8 @@ class Simulator:
                                 }
                             )
 
-            # ---- B8: go ghim / bo co khi ho so duoc giai quyet ---------------------------------
-            # P3, P3a, P3b theo B8 cua SPEC 3.2: doc lai dung cac dong nghi loi cua ho so o lo t.
+            # ---- B8: gỡ ghim / bỏ cờ khi hồ sơ được giải quyết ---------------------------------
+            # P3, P3a, P3b theo B8 của SPEC 3.2: đọc lại đúng các dòng nghi lỗi của hồ sơ ở lô t.
             for p in POLICIES:
                 st = states[p]
                 if p in HOLD_LIFECYCLE:
@@ -891,7 +891,7 @@ class Simulator:
                         del st.flags[rid]
                         st.expired.discard(rid)
 
-            # ---- B8b: het han giu sau N lo (muc 11.1), ca nhom cung luc ------------------------
+            # ---- B8b: hết hạn giữ sau N lô (mục 11.1), cả nhóm cùng lúc ------------------------
             if cfg.hold_n != math.inf:
                 for p in HOLD_LIFECYCLE:
                     st = states[p]
@@ -916,7 +916,7 @@ class Simulator:
                             per_report[p][rid]["het_han"] += 1
                             per_report[p][rid]["het_han_lo"].append(t)
 
-            # ---- hien thi va dem --------------------------------------------------------------
+            # ---- hiển thị và đếm --------------------------------------------------------------
             for p in POLICIES:
                 st, mp = states[p], m[p]
                 shown: dict[str, int] = {}
@@ -964,10 +964,10 @@ class Simulator:
 
 
 # --------------------------------------------------------------------------------------------
-# Thong ke
+# Thống kê
 # --------------------------------------------------------------------------------------------
 
-# Phan vi 0,975 cua phan phoi t (hai phia 95%), bac tu do 1..30; lon hon dung 1,96.
+# Phân vị 0,975 của phân phối t (hai phía 95%), bậc tự do 1..30; lớn hơn dùng 1,96.
 _T975 = [
     12.706,
     4.303,
@@ -1003,7 +1003,7 @@ _T975 = [
 
 
 def mean_ci(xs: list[float]) -> tuple[float, float, float]:
-    """(trung binh, can duoi, can tren) khoang tin cay 95% theo phan phoi t."""
+    """(trung bình, cận dưới, cận trên) khoảng tin cậy 95% theo phân phối t."""
     n = len(xs)
     if n == 0:
         return (math.nan, math.nan, math.nan)
@@ -1017,7 +1017,7 @@ def mean_ci(xs: list[float]) -> tuple[float, float, float]:
 
 
 def sign_test_p(diffs: list[float]) -> float:
-    """p hai phia cua kiem dinh dau (so sanh theo cap cung seed), bo cac cap bang nhau."""
+    """p hai phía của kiểm định dấu (so sánh theo cặp cùng seed), bỏ các cặp bằng nhau."""
     pos = sum(1 for d in diffs if d > 0)
     neg = sum(1 for d in diffs if d < 0)
     n = pos + neg

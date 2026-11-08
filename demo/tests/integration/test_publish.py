@@ -1,4 +1,4 @@
-"""Giai doan 4: B9 ghi bao_cao.* ; khi bi ghim, gia tri = gia tri o snapshot da kiem truoc do."""
+"""Giai đoạn 4: B9 ghi bao_cao.* ; khi bị ghim, giá trị = giá trị ở snapshot đã kiểm trước đó."""
 
 import httpx
 import pytest
@@ -21,7 +21,7 @@ def test_pinned_report_keeps_previous_checked_values_khong_nhom(svc_no_group):
     assert _vals(svc.adapter.read_report_result("doanh_thu_ngay")) == expected
 
     svc.send_batch("unit_change")
-    svc.gate.check_once()  # B1..B8 roi B9
+    svc.gate.check_once()  # B1..B8 rồi B9
     out = svc.adapter.read_report_result("doanh_thu_ngay")
     assert _vals(out) == expected
     assert {r["_trang_thai"] for r in out} == {"Tạm giữ"}
@@ -34,7 +34,7 @@ def test_pinned_report_keeps_previous_checked_values_khong_nhom(svc_no_group):
     assert {r["_trang_thai"] for r in ok} == {"Bình thường"}
     assert ok[0]["_snapshot_id"] == str(svc.state.get_checked_snapshot(T))
 
-    # Them lo normal: so don cap nhat, doanh thu van giu so cu (khong ghi lai).
+    # Thêm lô normal: số đơn cập nhật, doanh thu vẫn giữ số cũ (không ghi lại).
     svc.send_batch("normal")
     svc.gate.check_once()
     assert _vals(svc.adapter.read_report_result("doanh_thu_ngay")) == expected

@@ -1,4 +1,4 @@
-"""Spike 7: Superset ket noi Trino va doc duoc bang Iceberg (qua REST API SQL Lab)."""
+"""Spike 7: Superset kết nối Trino và đọc được bảng Iceberg (qua REST API SQL Lab)."""
 
 import httpx
 

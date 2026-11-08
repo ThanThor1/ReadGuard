@@ -1,7 +1,7 @@
-"""He thong nho trong bo nho cho test don vi cua demo (khong can Docker).
+"""Hệ thống nhỏ trong bộ nhớ cho test đơn vị của demo (không cần Docker).
 
-Service cua ContractGate tren MemoryLakehouse (contractgate dung nhu thu vien), lo tu bo sinh cua demo
-(cgdemo.nguon), cau hinh demo/config. Gui lo, doi nguon sua o day dong vai ben ngoai, nhu trang Dieu khien.
+Service của ContractGate trên MemoryLakehouse (contractgate dùng như thư viện), lô từ bộ sinh của demo
+(cgdemo.nguon), cấu hình demo/config. Gửi lô, đội nguồn sửa ở đây đóng vai bên ngoài, như trang Điều khiển.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ class HeThongNho(Service):
 
 
 class MemTruth:
-    """Dap an sach trong bo nho: chay SQL Trino bang DuckDB tren cac don sach cua HeThongNho."""
+    """Đáp án sạch trong bộ nhớ: chạy SQL Trino bằng DuckDB trên các đơn sạch của HeThongNho."""
 
     def __init__(self, sys: HeThongNho) -> None:
         self.sys = sys

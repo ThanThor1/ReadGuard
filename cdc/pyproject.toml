@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Debezium nhung can Java 17+; container cdc tu cai. Test don vi khong can.
+# Debezium nhúng cần Java 17+; container cdc tự cài. Test đơn vị không cần.
 debezium = ["pydbzengine==3.6.3.0"]
 dev = ["pytest>=8", "ruff>=0.6"]
 

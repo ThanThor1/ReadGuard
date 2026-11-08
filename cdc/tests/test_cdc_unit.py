@@ -1,4 +1,4 @@
-"""Phan thuan cua bo nap CDC: chuyen su kien Debezium -> MERGE (khong can Docker)."""
+"""Phần thuần của bộ nạp CDC: chuyển sự kiện Debezium -> MERGE (không cần Docker)."""
 
 import pytest
 
@@ -40,7 +40,7 @@ def test_latest_per_order_and_merge_text():
     latest = latest_per_order([e1, e2, e3])
     assert [e["order_id"] for e in latest] == [7, 8] and latest[0]["row"]["price"] == 999.0
     sql = build_merge([e1, e2, e3], "iceberg.raw.orders")
-    assert sql.count("BIGINT '7'") == 1  # moi order_id mot dong nguon
-    assert "a''b@x.vn" in sql  # dau nhay duoc thoat
+    assert sql.count("BIGINT '7'") == 1  # mỗi order_id một dòng nguồn
+    assert "a''b@x.vn" in sql  # dấu nháy được thoát
     assert "WHEN MATCHED AND s.op = 'd' THEN DELETE" in sql
     assert "CAST(NULL AS DOUBLE)" in sql

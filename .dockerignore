@@ -1,4 +1,4 @@
-# Context goc repo chi dung cho image demo (demo/Dockerfile): can contractgate/src va demo/src.
+# Context gốc repo chỉ dùng cho image demo (demo/Dockerfile): cần contractgate/src và demo/src.
 .venv
 .git
 **/data

@@ -1,6 +1,6 @@
-"""Kieu du lieu cua loi ContractGate.
+"""Kiểu dữ liệu của lõi ContractGate.
 
-Chi dung thu vien chuan va pyyaml. Moi chuoi hien thi cho nguoi dung viet tieng Viet.
+Chỉ dùng thư viện chuẩn và pyyaml. Mọi chuỗi hiển thị cho người dùng viết tiếng Việt.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ class Verdict(str, enum.Enum):
 
     @property
     def severity(self) -> int:
-        # Thu tu gop nhan: Sai > Khong chac > Khong sai (muc 8.2).
+        # Thứ tự gộp nhãn: Sai > Không chắc > Không sai (mục 8.2).
         return {Verdict.KHONG_SAI: 0, Verdict.KHONG_CHAC: 1, Verdict.SAI: 2}[self]
 
     @property
@@ -65,13 +65,13 @@ class SnapshotInfo:
 
 @dataclass(frozen=True)
 class DriftLabel:
-    """Mot nhan drift: (column, drift_type, params, evidence) - muc 8.1."""
+    """Một nhãn drift: (column, drift_type, params, evidence) - mục 8.1."""
 
-    column: str | None  # None voi drift cau truc (ca bang)
+    column: str | None  # None với drift cấu trúc (cả bảng)
     drift_type: DriftType
     params: dict[str, Any] = field(default_factory=dict)
     evidence: dict[str, Any] = field(default_factory=dict)
-    # Bang chua cot; None = bang nguon dang kiem (truong hop thuong, mot bang).
+    # Bảng chứa cột; None = bảng nguồn đang kiểm (trường hợp thường, một bảng).
     table: str | None = None
 
     @property
@@ -81,7 +81,7 @@ class DriftLabel:
 
 @dataclass
 class LabelGroup:
-    """Cac nhan duoc xet chung tren mot cay: unit_change cung snapshot cung k gop lam mot (muc 8.2)."""
+    """Các nhãn được xét chung trên một cây: unit_change cùng snapshot cùng k gộp làm một (mục 8.2)."""
 
     drift_type: DriftType
     labels: list[DriftLabel]
@@ -159,19 +159,19 @@ class Report:
     sql: str
     policy: str  # 'hold' | 'warn'
     owner: str = ""
-    # Nhom nhat quan (muc 9.1): bao cao cung nhom luon doc cung mot snapshot khi co ghim hold.
+    # Nhóm nhất quán (mục 9.1): báo cáo cùng nhóm luôn đọc cùng một snapshot khi có ghim hold.
     group_id: str | None = None
-    # Han giu N (muc 11.1): qua N lo chua ai xu ly thi Tam giu -> Canh bao. None = mac dinh cau hinh;
-    # float('inf') = giu toi khi co nguoi xu ly.
+    # Hạn giữ N (mục 11.1): quá N lô chưa ai xử lý thì Tạm giữ -> Cảnh báo. None = mặc định cấu hình;
+    # float('inf') = giữ tới khi có người xử lý.
     hold_max_batches: float | None = None
 
 
-# Han giu mac dinh (muc 11.1) khi reports.yaml khong khai bao `defaults.hold_max_batches`.
+# Hạn giữ mặc định (mục 11.1) khi reports.yaml không khai báo `defaults.hold_max_batches`.
 DEFAULT_HOLD_MAX_BATCHES = 10
 
 
 def load_hold_default(path: str | Path) -> float:
-    """`defaults.hold_max_batches` cua config/reports.yaml (`.inf` = khong het han)."""
+    """`defaults.hold_max_batches` của config/reports.yaml (`.inf` = không hết hạn)."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     v = (data.get("defaults") or {}).get("hold_max_batches", DEFAULT_HOLD_MAX_BATCHES)
     return float("inf") if v is None else v
@@ -184,7 +184,7 @@ class ReportGroup:
 
 
 def load_groups(path: str | Path) -> list[ReportGroup]:
-    """Muc `groups` cua config/reports.yaml (ten hien thi cua nhom nhat quan)."""
+    """Mục `groups` của config/reports.yaml (tên hiển thị của nhóm nhất quán)."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     declared = {g["group_id"]: g.get("name", g["group_id"]) for g in data.get("groups") or []}
     for r in data["reports"]:
@@ -194,7 +194,7 @@ def load_groups(path: str | Path) -> list[ReportGroup]:
 
 
 def load_reports(path: str | Path, base_dir: str | Path | None = None) -> list[Report]:
-    """Doc config/reports.yaml. SQL nam ngay trong yaml (`sql`) hoac trong file (`sql_file`)."""
+    """Đọc config/reports.yaml. SQL nằm ngay trong yaml (`sql`) hoặc trong file (`sql_file`)."""
     path = Path(path)
     base = Path(base_dir) if base_dir else path.parent.parent
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -228,16 +228,16 @@ class Incident:
     evidence: dict[str, Any]
     affected: list[str]
     priority: str  # 'thap' | 'khan'
-    status: str = "cho_duyet"  # 'cho_duyet' | 'da_tha' | 'tu_dong_sach' (SPEC 3.2 muc 9)
-    fix_snapshot: int | None = None  # snapshot ma B8 thay moi dong nghi loi da sach
+    status: str = "cho_duyet"  # 'cho_duyet' | 'da_tha' | 'tu_dong_sach' (SPEC 3.2 mục 9)
+    fix_snapshot: int | None = None  # snapshot mà B8 thấy mọi dòng nghi lỗi đã sạch
     created_at: str = ""
     incident_id: int | None = None
-    # order_id cac dong nghi loi cua lo (muc 8.1, core/resolve.py); B8 kiem lai dung cac dong nay.
+    # order_id các dòng nghi lỗi của lô (mục 8.1, core/resolve.py); B8 kiểm lại đúng các dòng này.
     row_keys: list[int] = field(default_factory=list)
     closed_at: str | None = None
 
 
-# Trang thai ho so (SPEC 3.2 muc 9, 11): chi 'cho_duyet' con mo; ca hai trang thai dong deu go ghim.
+# Trạng thái hồ sơ (SPEC 3.2 mục 9, 11): chỉ 'cho_duyet' còn mở; cả hai trạng thái đóng đều gỡ ghim.
 INCIDENT_STATUS_VI = {
     "cho_duyet": "Chờ duyệt",
     "da_tha": "Đã thả (không phải lỗi)",
@@ -251,7 +251,7 @@ class Pin:
     state: str  # 'hold' | 'warn'
     snapshot_id: int | None
     incident_ids: list[int]
-    # Vong doi (muc 11.1). Khong tinh vao ==: hai ghim cung trang thai, snapshot, ho so la mot ghim;
-    # noi nao can so ca vong doi (group_hold) thi so tuong minh.
-    pinned_seq: int | None = field(default=None, compare=False)  # thu tu lo luc bat dau giu
+    # Vòng đời (mục 11.1). Không tính vào ==: hai ghim cùng trạng thái, snapshot, hồ sơ là một ghim;
+    # nơi nào cần so cả vòng đời (group_hold) thì so tường minh.
+    pinned_seq: int | None = field(default=None, compare=False)  # thứ tự lô lúc bắt đầu giữ
     reason: str | None = field(default=None, compare=False)  # 'luat' | 'nhom' | 'het_han'

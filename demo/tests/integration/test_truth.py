@@ -1,4 +1,4 @@
-"""Giai doan 7 tren he thong that: dap an tu database `truth` (Postgres)."""
+"""Giai đoạn 7 trên hệ thống thật: đáp án từ database `truth` (Postgres)."""
 
 import pytest
 

@@ -1,4 +1,4 @@
-"""Bo nap CDC la thanh phan rieng (SPEC 3.3 muc 5): khong import ContractGate, demo hay bench."""
+"""Bộ nạp CDC là thành phần riêng (SPEC 3.3 mục 5): không import ContractGate, demo hay bench."""
 
 import ast
 from pathlib import Path

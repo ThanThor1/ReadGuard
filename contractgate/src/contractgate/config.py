@@ -1,7 +1,7 @@
-"""Cau hinh ContractGate tu bien moi truong CG_* (SPEC 3.3 muc 14).
+"""Cấu hình ContractGate từ biến môi trường CG_* (SPEC 3.3 mục 14).
 
-Moi duong dan tuong doi tinh tu thu muc dang chay. Cau hinh ket noi kho (CG_TRINO_*, CG_ICEBERG_REST,
-CG_S3_*, CG_REPORT_SCHEMA) do adapters/iceberg_trino.py tu doc.
+Mọi đường dẫn tương đối tính từ thư mục đang chạy. Cấu hình kết nối kho (CG_TRINO_*, CG_ICEBERG_REST,
+CG_S3_*, CG_REPORT_SCHEMA) do adapters/iceberg_trino.py tự đọc.
 """
 
 from __future__ import annotations
@@ -15,15 +15,15 @@ import yaml
 
 @dataclass(frozen=True)
 class Settings:
-    contract: Path  # contract cua bang nguon (cot, kind, allowed)
-    reports: Path  # reports.yaml; `sql_file` tinh tu folder chua file nay
-    table: str  # bang Iceberg duoc kiem, dang schema.ten
-    state: Path  # so sach SQLite cua ContractGate
-    hold_max_batches: float | None  # N mac dinh; None = theo `defaults` cua reports.yaml
+    contract: Path  # contract của bảng nguồn (cột, kind, allowed)
+    reports: Path  # reports.yaml; `sql_file` tính từ folder chứa file này
+    table: str  # bảng Iceberg được kiểm, dạng schema.ten
+    state: Path  # sổ sách SQLite của ContractGate
+    hold_max_batches: float | None  # N mặc định; None = theo `defaults` của reports.yaml
 
 
 def _table_of(contract: Path) -> str:
-    # Contract chi ghi ten bang nguon (`orders`); bang CDC nap vao Iceberg nam o schema raw (SPEC muc 6.2).
+    # Contract chỉ ghi tên bảng nguồn (`orders`); bảng CDC nạp vào Iceberg nằm ở schema raw (SPEC mục 6.2).
     name = yaml.safe_load(contract.read_text(encoding="utf-8"))["table"]
     return name if "." in name else f"raw.{name}"
 

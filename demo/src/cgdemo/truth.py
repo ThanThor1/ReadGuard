@@ -1,14 +1,14 @@
-"""Dap an that va so sanh baseline (muc 12). CHI DE CHUNG MINH, khong anh huong quyet dinh.
+"""Đáp án thật và so sánh baseline (mục 12). CHỈ ĐỂ CHỨNG MINH, không ảnh hưởng quyết định.
 
-Thuoc demo/ (SPEC 3.3): chi file nay va benchmark duoc doc dap an sach (`truth`); ContractGate khong biet
-database do ton tai. Thong tin cua ContractGate (bao cao, snapshot dang dung, ho so) lay qua HTTP API cua
-no, khong doc so sach cua no; kho doc qua adapter (chi doc).
+Thuộc demo/ (SPEC 3.3): chỉ file này và benchmark được đọc đáp án sạch (`truth`); ContractGate không biết
+database đó tồn tại. Thông tin của ContractGate (báo cáo, snapshot đang dùng, hồ sơ) lấy qua HTTP API của
+nó, không đọc sổ sách của nó; kho đọc qua adapter (chỉ đọc).
 
-Moi bao cao tinh ba gia tri:
-  1. Neu khong co ContractGate: chay SQL tren snapshot moi nhat cua raw.orders.
-  2. ContractGate cho xem:      noi dung bao_cao.<report_id>.
-  3. Dap an that:               chay SQL tren database `truth`.
-"Thuc su sai" khi (1) lech (3): o so nao lech qua 0,1%, hoac tap dong khac.
+Mỗi báo cáo tính ba giá trị:
+  1. Nếu không có ContractGate: chạy SQL trên snapshot mới nhất của raw.orders.
+  2. ContractGate cho xem:      nội dung bao_cao.<report_id>.
+  3. Đáp án thật:               chạy SQL trên database `truth`.
+"Thực sự sai" khi (1) lệch (3): ô số nào lệch quá 0,1%, hoặc tập dòng khác.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ TOLERANCE = 0.001  # 0,1%
 
 class TruthSource(Protocol):
     def run(self, sql: str, order_ids: list[int] | None = None) -> list[dict]:
-        """Chay SQL bao cao (dialect Trino) tren ban sach; order_ids: chi xet cac don nay."""
+        """Chạy SQL báo cáo (dialect Trino) trên bản sạch; order_ids: chỉ xét các đơn này."""
         ...
 
 
@@ -44,7 +44,7 @@ class PostgresTruth:
         pg_sql = sqlglot.transpile(sql, read="trino", write="postgres")[0]
         params: tuple = ()
         if order_ids is not None:
-            # CTE trung ten che bang: chi giu cac don dang co trong snapshot duoc doi chieu.
+            # CTE trùng tên che bảng: chỉ giữ các đơn đang có trong snapshot được đối chiếu.
             pg_sql = (
                 "WITH orders AS (SELECT * FROM public.orders WHERE order_id = ANY(%s))\n" + pg_sql
             )
@@ -56,7 +56,7 @@ class PostgresTruth:
 
 
 # --------------------------------------------------------------------------------------------
-# So khop ket qua
+# So khớp kết quả
 # --------------------------------------------------------------------------------------------
 
 
@@ -77,7 +77,7 @@ def _strip(rows: list[dict]) -> list[dict]:
 
 
 def _split(rows: list[dict]) -> dict:
-    """Khop theo cac cot khong phai so (sau khi sap xep): khoa -> danh sach gia tri so."""
+    """Khớp theo các cột không phải số (sau khi sắp xếp): khóa -> danh sách giá trị số."""
     out: dict = {}
     for r in _strip(rows):
         key = tuple(
@@ -133,7 +133,7 @@ def summary(rows: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------------------------------
-# Ba gia tri cho moi bao cao
+# Ba giá trị cho mỗi báo cáo
 # --------------------------------------------------------------------------------------------
 
 
@@ -146,8 +146,8 @@ def _order_ids(adapter, table: str, snapshot_id: int) -> list[int]:
 def compare_reports(
     adapter, reports: list, shown_snaps: dict[str, int | None], truth: TruthSource, table: str
 ) -> dict[str, dict]:
-    """reports: co `report_id`, `sql`; shown_snaps: snapshot ContractGate dang cho xem moi bao cao
-    (truong `snapshot_used` cua /api/state)."""
+    """reports: có `report_id`, `sql`; shown_snaps: snapshot ContractGate đang cho xem mỗi báo cáo
+    (trường `snapshot_used` của /api/state)."""
     snaps = adapter.list_snapshots(table)
     if not snaps:
         return {}
@@ -165,8 +165,8 @@ def compare_reports(
         truth_all = truth.run(r.sql)
         shown = adapter.read_report_result(r.report_id)
         shown_snap = shown_snaps.get(r.report_id)
-        # ContractGate cho xem ket qua tai mot snapshot da kiem (co the cu hon): doi chieu voi dap an
-        # that cua dung tap don cua snapshot do; do cu da hien bang "thieu N lo".
+        # ContractGate cho xem kết quả tại một snapshot đã kiểm (có thể cũ hơn): đối chiếu với đáp án
+        # thật của đúng tập đơn của snapshot đó; độ cũ đã hiện bằng "thiếu N lô".
         truth_shown = truth.run(r.sql, ids(shown_snap)) if shown_snap is not None else truth_all
         out[r.report_id] = {
             "shown": {
@@ -185,14 +185,14 @@ def compare_reports(
 
 
 # --------------------------------------------------------------------------------------------
-# So sanh baseline cho mot ho so (muc 12)
+# So sánh baseline cho một hồ sơ (mục 12)
 # --------------------------------------------------------------------------------------------
 
 
 def truly_wrong(
     adapter, truth: TruthSource, table: str, reports: list[Report], snapshot_id: int
 ) -> list[str]:
-    """Bao cao THAT SU sai tai snapshot cua ho so: ket qua lech dap an cua cung tap don."""
+    """Báo cáo THẬT SỰ sai tại snapshot của hồ sơ: kết quả lệch đáp án của cùng tập đơn."""
     ids = _order_ids(adapter, table, snapshot_id)
     return [
         r.report_id
@@ -202,9 +202,9 @@ def truly_wrong(
 
 
 def baseline_holds(inc: Incident, reports: list[Report], table: str) -> dict[str, list[str]]:
-    """Bao cao bi giu theo moi cach ('giu' tinh ca tam giu lan gan co)."""
+    """Báo cáo bị giữ theo mỗi cách ('giữ' tính cả tạm giữ lẫn gắn cờ)."""
     tname = table.split(".")[-1]
-    b1 = [r.report_id for r in reports]  # giu ca lo (Write-Audit-Publish): co drift la giu het
+    b1 = [r.report_id for r in reports]  # giữ cả lô (Write-Audit-Publish): có drift là giữ hết
     if inc.drift_type is DriftType.STRUCTURAL:
         b4 = list(b1)
     else:

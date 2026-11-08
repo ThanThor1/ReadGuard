@@ -1,7 +1,7 @@
-"""Vong kiem B1 -> B9 (muc 10).
+"""Vòng kiểm B1 -> B9 (mục 10).
 
-Thu tu bat buoc: B5 va B6 xong TRUOC B7. Neu chuong trinh dung giua chung, bao cao chi bi giu
-thua, khong bao gio doc snapshot sai chua ghim.
+Thứ tự bắt buộc: B5 và B6 xong TRƯỚC B7. Nếu chương trình dừng giữa chừng, báo cáo chỉ bị giữ
+thừa, không bao giờ đọc snapshot sai chưa ghim.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from contractgate.core.profile import learn_profiles
 
 TABLE = "raw.orders"
 
-# Mot khoa cho moi thao tac doi so sach (vong kiem, Tha cua nguoi duyet): Tha va B8 cung go ghim,
-# khong duoc chen giua nhau.
+# Một khóa cho mọi thao tác đổi sổ sách (vòng kiểm, Thả của người duyệt): Thả và B8 cùng gỡ ghim,
+# không được chen giữa nhau.
 GATE_LOCK = threading.RLock()
 
 
@@ -43,7 +43,7 @@ class SnapshotResult:
     labels: list[DriftLabel] = field(default_factory=list)
     incident_ids: list[int] = field(default_factory=list)
     released: list[int] = field(default_factory=list)
-    expired: list[str] = field(default_factory=list)  # bao cao het han giu o B8b
+    expired: list[str] = field(default_factory=list)  # báo cáo hết hạn giữ ở B8b
 
 
 @dataclass
@@ -72,16 +72,16 @@ class Gate:
         self.table = table
         self.publisher = publisher
         self.hold_max_default = hold_max_default
-        # B8: dong cua ho so tai snapshot cua ho so (bat bien) - doc mot lan, dung lai moi lo.
+        # B8: dòng của hồ sơ tại snapshot của hồ sơ (bất biến) - đọc một lần, dùng lại mọi lô.
         self._rows_then: dict[int, list[dict]] = {}
 
     def clear_cache(self) -> None:
-        """Khoi tao lai xoa so sach: ma ho so dem lai tu 1, dong cache theo ma cu khong con dung."""
+        """Khởi tạo lại xóa sổ sách: mã hồ sơ đếm lại từ 1, dòng cache theo mã cũ không còn đúng."""
         self._rows_then.clear()
 
-    # ---- khoi tao (Service.khoi_tao) -----------------------------------------------------------
+    # ---- khởi tạo (Service.khoi_tao) -----------------------------------------------------------
     def initialize(self, reports: list[Report], groups: list[ReportGroup] | None = None) -> int:
-        """Hoc profile tu du lieu dang co trong bang va dat moc bang snapshot moi nhat."""
+        """Học profile từ dữ liệu đang có trong bảng và đặt mốc bằng snapshot mới nhất."""
         with GATE_LOCK:
             snaps = self.adapter.list_snapshots(self.table)
             if not snaps:
@@ -104,17 +104,17 @@ class Gate:
             )
             return latest
 
-    # ---- vong kiem ---------------------------------------------------------------------------
+    # ---- vòng kiểm ---------------------------------------------------------------------------
     def check_once(self) -> CheckResult:
         with GATE_LOCK:
             res = self._check_once()
-            # B1 "khong co snapshot moi -> dung": khong chay B9, khong ghi lai bao_cao.* thua.
+            # B1 "không có snapshot mới -> dừng": không chạy B9, không ghi lại bao_cao.* thừa.
             if res.processed and self.publisher is not None:
                 self.publisher()
             return res
 
     def pending_snapshots(self) -> list[tuple[int, int, int | None]]:
-        """(seq, snapshot_id, parent_id) cua cac snapshot nam SAU moc da kiem trong chuoi cha -> con."""
+        """(seq, snapshot_id, parent_id) của các snapshot nằm SAU mốc đã kiểm trong chuỗi cha -> con."""
         snaps = self.adapter.list_snapshots(self.table)
         checked = self.state.get_checked_snapshot(self.table)
         ids = [s.id for s in snaps]
@@ -125,7 +125,7 @@ class Gate:
 
     def _check_once(self) -> CheckResult:
         st, ad, t = self.state, self.adapter, self.table
-        # B1 - snapshot nam SAU moc da kiem, theo chuoi cha -> con (khong so sanh snapshot_id).
+        # B1 - snapshot nằm SAU mốc đã kiểm, theo chuỗi cha -> con (không so sánh snapshot_id).
         snaps = ad.list_snapshots(t)
         checked = st.get_checked_snapshot(t)
         ids = [s.id for s in snaps]
@@ -159,12 +159,12 @@ class Gate:
         self, sid: int, prev: int, seq: int, reports: list[Report]
     ) -> SnapshotResult:
         st, ad, t = self.state, self.adapter, self.table
-        # B2 - dong thay doi (anh sau) giua prev(S) va S; so danh sach cot de bat drift cau truc.
+        # B2 - dòng thay đổi (ảnh sau) giữa prev(S) và S; so danh sách cột để bắt drift cấu trúc.
         rows = ad.changed_rows(t, prev, sid)
         structural = detect_structural(ad.table_columns(t, prev), ad.table_columns(t, sid))
         st.log_event("B2", f"Snapshot {sid}: {len(rows)} dòng mới/bị đổi so với {prev}")
 
-        # B3 - gan nhan drift.
+        # B3 - gắn nhãn drift.
         det = detect(rows, st.get_profiles(), self.contract)
         labels = ([structural] if structural else []) + det.labels
         res = SnapshotResult(sid, seq, "drift" if labels else "clean", len(rows), labels)
@@ -181,21 +181,21 @@ class Gate:
             )
             st.log_event("B3", f"Snapshot {sid}: {desc}")
 
-            # B4 - ket luan cho moi bao cao bang phan tich SQL (khong chay lai bao cao).
+            # B4 - kết luận cho mỗi báo cáo bằng phân tích SQL (không chạy lại báo cáo).
             decisions = decide.decide(labels, reports, t)
             for d in decisions:
                 summary = ", ".join(f"{v.report_id}={v.verdict.vi}" for v in d.verdicts)
                 st.log_event("B4", f"{DRIFT_TYPE_VI[d.group.drift_type]}: {summary}")
 
-            # B5 + B6 trong MOT giao dich so sach: chet giua chung thi khong con ho so nao cua S
-            # (lan sau lam lai tu dau), khong bao gio co ho so ma chua ghim.
+            # B5 + B6 trong MỘT giao dịch sổ sách: chết giữa chừng thì không còn hồ sơ nào của S
+            # (lần sau làm lại từ đầu), không bao giờ có hồ sơ mà chưa ghim.
             protect: set[int] = set()
             with st.transaction():
                 self._b5_b6(decisions, reports, sid, prev, seq, res, protect, rows)
             for snap in sorted(protect):
                 self._protect(snap)
 
-        # B7 - dong dau DA KIEM. Chi den day khi B5, B6 da xong.
+        # B7 - đóng dấu ĐÃ KIỂM. Chỉ đến đây khi B5, B6 đã xong.
         st.set_checked_snapshot(t, sid)
         st.record_snapshot(
             t,
@@ -207,19 +207,19 @@ class Gate:
         )
         st.log_event("B7", f"Mốc đã kiểm = {sid}")
 
-        # B8 - tu kiem lai dung cac dong nghi loi cua moi ho so dang cho (SPEC 3.2 muc 10).
+        # B8 - tự kiểm lại đúng các dòng nghi lỗi của mỗi hồ sơ đang chờ (SPEC 3.2 mục 10).
         res.released = self._b8_recheck(sid, seq)
 
-        # B8b - het han giu (muc 11.1). Sau B8: ho so vua tu dong o S thi khong con cho_duyet.
+        # B8b - hết hạn giữ (mục 11.1). Sau B8: hồ sơ vừa tự đóng ở S thì không còn cho_duyet.
         res.expired = self._b8b_expire(seq, reports)
         return res
 
     def _b8_recheck(self, sid: int, seq: int) -> list[int]:
-        """Moi ho so 'cho_duyet' (tru structural) mo o snapshot truoc S: doc lai cac dong trong row_keys
-        tai S; moi dong da sach hoac da bi xoa thi ho so 'tu_dong_sach' va go ghim (ca nhom).
+        """Mọi hồ sơ 'cho_duyet' (trừ structural) mở ở snapshot trước S: đọc lại các dòng trong row_keys
+        tại S; mọi dòng đã sạch hoặc đã bị xóa thì hồ sơ 'tu_dong_sach' và gỡ ghim (cả nhóm).
 
-        Khong dua vao viec S sach: S sach chi noi cac dong MOI cua S khong co drift. Nguon chi sua mot
-        phan, sua nham he so, hay chi sua code ma quen sua dong cu thi ho so van mo, bao cao van giu.
+        Không dựa vào việc S sạch: S sạch chỉ nói các dòng MỚI của S không có drift. Nguồn chỉ sửa một
+        phần, sửa nhầm hệ số, hay chỉ sửa code mà quên sửa dòng cũ thì hồ sơ vẫn mở, báo cáo vẫn giữ.
         """
         st, ad, t = self.state, self.adapter, self.table
         seen = {r["snapshot_id"]: r["seq"] for r in st.list_snapshots_seen(t)}
@@ -314,14 +314,14 @@ class Gate:
         by_id = {r.report_id: r for r in reports}
         profiles = st.get_profiles()
         checked = st.get_checked_snapshot(t)
-        # Ho so cua S da ghi o lan chay truoc (chet sau B6, truoc B7): dung lai, khong tao trung.
+        # Hồ sơ của S đã ghi ở lần chạy trước (chết sau B6, trước B7): dùng lại, không tạo trùng.
         existing = {
             (i.drift_type, tuple(sorted(i.columns))): i.incident_id
             for i in st.list_incidents()
             if i.table_name == t and i.snapshot_id == sid
         }
         for d in decisions:
-            # B5 - ghi ho so (unit_change cung k da gop thanh mot nhom) va ket luan.
+            # B5 - ghi hồ sơ (unit_change cùng k đã gộp thành một nhóm) và kết luận.
             key = (d.group.drift_type, tuple(sorted(d.group.columns)))
             iid = existing.get(key)
             if iid is None:
@@ -348,7 +348,7 @@ class Gate:
                 )
             res.incident_ids.append(iid)
 
-            # B6 - ghim cac bao cao bi anh huong theo chinh sach chu bao cao.
+            # B6 - ghim các báo cáo bị ảnh hưởng theo chính sách chủ báo cáo.
             for rid in d.affected:
                 old = st.get_pin(rid)
                 pin = decide.next_pin(old, by_id[rid], iid, checked, seq)
@@ -364,7 +364,7 @@ class Gate:
                     f"{rid}: {'Tạm giữ tại snapshot ' + str(pin.snapshot_id) if pin.state == 'hold' else 'Cảnh báo'}{kept}{expired}",
                 )
 
-        # B6 (muc 9.1) - nhom nhat quan: mot bao cao hold thi ca nhom giu o cung snapshot.
+        # B6 (mục 9.1) - nhóm nhất quán: một báo cáo hold thì cả nhóm giữ ở cùng snapshot.
         groups: dict[str, list[Report]] = {}
         for r in reports:
             if r.group_id:
@@ -384,9 +384,9 @@ class Gate:
         seq = {r["snapshot_id"]: r["seq"] for r in self.state.list_snapshots_seen(self.table)}
         return min(snaps, key=lambda s: seq.get(s, 10**12))
 
-    # ---- go ghim -----------------------------------------------------------------------------
+    # ---- gỡ ghim -----------------------------------------------------------------------------
     def release_incident(self, incident_id: int, reason: str) -> list[str]:
-        """Xoa incident_id khoi moi ghim; ghim rong thi xoa dong ghim (B8 tu dong, va Tha)."""
+        """Xóa incident_id khỏi mọi ghim; ghim rỗng thì xóa dòng ghim (B8 tự động, và Thả)."""
         st = self.state
         freed: list[str] = []
         for pin in st.list_pins():
@@ -412,7 +412,7 @@ class Gate:
         if fn is not None:
             try:
                 fn(self.table, snapshot_id)
-            except Exception as e:  # noqa: BLE001 - bao ve la phong ho, khong chan vong kiem
+            except Exception as e:  # noqa: BLE001 - bảo vệ là phòng hờ, không chặn vòng kiểm
                 self.state.log_event("B6", f"Không gắn được tag bảo vệ snapshot {snapshot_id}: {e}")
 
     def _unprotect_if_unused(self, snapshot_id: int) -> None:
@@ -425,9 +425,9 @@ class Gate:
             except Exception as e:  # noqa: BLE001
                 self.state.log_event("B8", f"Không gỡ được tag bảo vệ snapshot {snapshot_id}: {e}")
 
-    # ---- tien ich cho giao dien --------------------------------------------------------------
+    # ---- tiện ích cho giao diện --------------------------------------------------------------
     def missing_batches(self, pin: Pin | None) -> int:
-        """So snapshot da kiem nam sau snapshot dang ghim ('so lo bi thieu')."""
+        """Số snapshot đã kiểm nằm sau snapshot đang ghim ('số lô bị thiếu')."""
         if pin is None or pin.snapshot_id is None:
             return 0
         seen = {r["snapshot_id"]: r["seq"] for r in self.state.list_snapshots_seen(self.table)}

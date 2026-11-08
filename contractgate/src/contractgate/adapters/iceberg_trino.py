@@ -1,11 +1,11 @@
-"""LakehouseAdapter cho Iceberg qua Trino (cu phap da xac minh o giai doan 0, xem NOTES.md).
+"""LakehouseAdapter cho Iceberg qua Trino (cú pháp đã xác minh ở giai đoạn 0, xem NOTES.md).
 
-- list_snapshots: bang metadata "$snapshots", di nguoc parent_id tu snapshot hien tai.
-- changed_rows:   EXCEPT giua hai phien ban (table_changes cua Trino khong ho tro snapshot co delete).
-- run_sql_at:     CTE trung ten bang (vd `orders`) boc FOR VERSION AS OF.
-- write_report_result: CREATE OR REPLACE TABLE <catalog>.<CG_REPORT_SCHEMA>.<report_id> (mot commit,
-  nguyen tu). Day la bang dau ra cua chinh ContractGate; adapter khong xoa hay sua bang nao khac.
-- protect/release_snapshot: tag Iceberg (PyIceberg) giu snapshot dang ghim khoi expire.
+- list_snapshots: bảng metadata "$snapshots", đi ngược parent_id từ snapshot hiện tại.
+- changed_rows:   EXCEPT giữa hai phiên bản (table_changes của Trino không hỗ trợ snapshot có delete).
+- run_sql_at:     CTE trùng tên bảng (vd `orders`) bọc FOR VERSION AS OF.
+- write_report_result: CREATE OR REPLACE TABLE <catalog>.<CG_REPORT_SCHEMA>.<report_id> (một commit,
+  nguyên tử). Đây là bảng đầu ra của chính ContractGate; adapter không xóa hay sửa bảng nào khác.
+- protect/release_snapshot: tag Iceberg (PyIceberg) giữ snapshot đang ghim khỏi expire.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ class IcebergTrinoAdapter:
         self._local = threading.local()
         self._catalog = None
 
-    # ---- tien ich ----------------------------------------------------------------------------
+    # ---- tiện ích ----------------------------------------------------------------------------
     def _conn(self):
         c = getattr(self._local, "conn", None)
         if c is None:
@@ -138,7 +138,7 @@ class IcebergTrinoAdapter:
         head = cur[0][0] if cur else max(by_id.values(), key=lambda s: s.committed_at).id
         chain: list[SnapshotInfo] = []
         sid = head
-        # Di nguoc cha tu snapshot hien tai: chi cac to tien cua nhanh main, dung thu tu cha -> con.
+        # Đi ngược cha từ snapshot hiện tại: chỉ các tổ tiên của nhánh main, đúng thứ tự cha -> con.
         while sid is not None and sid in by_id:
             chain.append(by_id[sid])
             sid = by_id[sid].parent_id
@@ -166,7 +166,7 @@ class IcebergTrinoAdapter:
         return [r[0] for r in rows]
 
     def wrap_sql(self, sql: str, table: str, snapshot_id: int) -> str:
-        """CTE trung ten bang che bang goc; SQL bao cao giu nguyen (muc 7)."""
+        """CTE trùng tên bảng che bảng gốc; SQL báo cáo giữ nguyên (mục 7)."""
         _, name = _split(table)
         cte = f"{name} AS (SELECT * FROM {self._fq(table)} FOR VERSION AS OF {int(snapshot_id)})"
         m = re.match(r"^\s*WITH\s+", sql, flags=re.IGNORECASE)
@@ -218,7 +218,7 @@ class IcebergTrinoAdapter:
         names, _, rows = self.query(f"SELECT * FROM {CATALOG}.{REPORT_SCHEMA}.{report_id}")
         return [dict(zip(names, r, strict=True)) for r in rows]
 
-    # ---- bao ve snapshot dang ghim (giai doan 0, viec 6) ----------------------------------
+    # ---- bảo vệ snapshot đang ghim (giai đoạn 0, việc 6) ----------------------------------
     def _iceberg_catalog(self):
         if self._catalog is None:
             from pyiceberg.catalog import load_catalog

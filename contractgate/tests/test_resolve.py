@@ -1,4 +1,4 @@
-"""core/resolve.py (SPEC 3.2 muc 8.1): dong nghi loi (B5) va kiem lai sau khi nguon sua (B8)."""
+"""core/resolve.py (SPEC 3.2 mục 8.1): dòng nghi lỗi (B5) và kiểm lại sau khi nguồn sửa (B8)."""
 
 import random
 
@@ -48,7 +48,7 @@ def test_mixed_batch_only_bad_rows_in_row_keys(profiles, contract):
     bad = {r["order_id"] for r in clean if rng.random() < 0.5}
     rows = _scale(clean, bad, 1000)
     assert suspect_rows(rows, UNIT, profiles, contract) == sorted(bad)
-    # new_value tron: chi dong co gia tri ngoai allowed.
+    # new_value trộn: chỉ dòng có giá trị ngoài allowed.
     nv = [{**r, "status": "HOAN_MOT_PHAN"} if r["order_id"] in bad else r for r in clean]
     labels = [DriftLabel("status", DriftType.NEW_VALUE, {"new_values": ["HOAN_MOT_PHAN"]})]
     assert suspect_rows(nv, labels, profiles, contract) == sorted(bad)
@@ -63,7 +63,7 @@ def test_divided_unit_and_null_and_structural(profiles, contract):
     nulls = [{**r, "customer_email": None} if r["order_id"] in ids else r for r in clean]
     lab = [DriftLabel("customer_email", DriftType.NULL_SPIKE, {})]
     got = set(suspect_rows(nulls, lab, profiles, contract))
-    assert ids <= got and len(got - ids) <= 3  # vai don sach von khong co email (~1%)
+    assert ids <= got and len(got - ids) <= 3  # vài đơn sạch vốn không có email (~1%)
     lab = [DriftLabel(None, DriftType.STRUCTURAL, {})]
     assert suspect_rows(rows, lab, profiles, contract) == []
 
@@ -73,21 +73,21 @@ def test_all_clean_unit_change_modes(profiles, contract):
     ids = sorted(r["order_id"] for r in clean)
     then = _scale(clean, set(ids), 1000)
     inc = _inc(DriftType.UNIT_CHANGE, ["price", "discount"], ids, k=1000.0)
-    # sua: chia lai k -> sach
+    # sua: chia lại k -> sạch
     fixed = _scale(then, set(ids), 1 / 1000)
     assert all_clean(inc, fixed, profiles, contract, then)
-    # sua_mot_phan: nua dau da chia, nua sau van nhan 1000
+    # sua_mot_phan: nửa đầu đã chia, nửa sau vẫn nhân 1000
     half = set(ids[: len(ids) // 2])
     part = _scale(then, half, 1 / 1000)
     chk = check_rows(inc, part, profiles, contract, then)
     assert not chk.ok and sorted(chk.dirty) == ids[len(ids) // 2 :]
     assert "vẫn lỗi" in chk.summary
-    # sua_nham: chia k/10 -> van gap 10 lan
+    # sua_nham: chia k/10 -> vẫn gấp 10 lần
     wrong = _scale(then, set(ids), 1 / 100)
     assert not all_clean(inc, wrong, profiles, contract, then)
-    # khong ai sua: dong van nhu luc loi
+    # không ai sửa: dòng vẫn như lúc lỗi
     assert not all_clean(inc, then, profiles, contract, then)
-    # xoa het, hoac xoa mot phan + sua phan con lai
+    # xóa hết, hoặc xóa một phần + sửa phần còn lại
     assert all_clean(inc, [], profiles, contract, then)
     mixed = [r for r in fixed if r["order_id"] not in half]
     chk = check_rows(inc, mixed, profiles, contract, then)

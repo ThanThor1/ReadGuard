@@ -1,7 +1,7 @@
-"""Bang tinh huong giai doan 5 (SPEC 3.2 muc 15) tren he thong that.
+"""Bảng tình huống giai đoạn 5 (SPEC 3.2 mục 15) trên hệ thống thật.
 
-Doi nguon do cgdemo.nguon.apply_source_fix (demo/) dong vai (ghi Postgres nguon, CDC mang sang Iceberg).
-Moi test kiem them: khong co ket noi nao tu ma ContractGate toi database nguon (SPEC 3.3: khong ngoai le).
+Đội nguồn do cgdemo.nguon.apply_source_fix (demo/) đóng vai (ghi Postgres nguồn, CDC mang sang Iceberg).
+Mỗi test kiểm thêm: không có kết nối nào từ mã ContractGate tới database nguồn (SPEC 3.3: không ngoại lệ).
 """
 
 import inspect
@@ -25,7 +25,7 @@ TRUTH_SQL = "SELECT CAST(created_at AS DATE) AS ngay, SUM(price) AS doanh_thu FR
 
 @pytest.fixture(autouse=True)
 def source_guard(monkeypatch):
-    """Ghi lai moi ket noi toi database nguon ma ngan goi co ma ContractGate (folder contractgate/)."""
+    """Ghi lại mọi kết nối tới database nguồn mà ngăn gọi có mã ContractGate (folder contractgate/)."""
     real = psycopg.connect
     seen: list[str] = []
     src = f"dbname={PgConfig().source_db}"
@@ -102,7 +102,7 @@ def test_xoa_tu_dong_sach(svc):
 def test_sua_mot_phan_van_ghim(svc):
     inc = drift(svc)
     res = fix(svc, inc, "sua_mot_phan")
-    assert res.processed[-1].status == "clean"  # snapshot sua "sach": B8 cu se tha som o day
+    assert res.processed[-1].status == "clean"  # snapshot sửa "sạch": B8 cũ sẽ thả sớm ở đây
     assert svc.state.get_incident(inc.incident_id).status == "cho_duyet"
     assert {pins(svc)[g].state for g in GROUP} == {"hold"}
 
@@ -185,7 +185,7 @@ def test_het_han_roi_nguon_moi_sua(svc):
 
 
 def test_tha_new_value_va_ghi_chu(svc):
-    c = TestClient(create_app(svc, start_auto=False))
+    c = TestClient(create_app(svc))
     inc = drift(svc, "new_value")
     iid = inc.incident_id
     before = svc.state.list_pins()

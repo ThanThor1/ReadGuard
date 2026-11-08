@@ -1,8 +1,8 @@
-"""Buoc 3, viec B: trang thai tren dashboard Superset (doc qua API du lieu cua Superset, dung duong
-giao dien dung), tu ve Binh thuong sau khi sua.
+"""Bước 3, việc B: trạng thái trên dashboard Superset (đọc qua API dữ liệu của Superset, đúng đường
+giao diện dùng), tự về Bình thường sau khi sửa.
 
-Hai cau hinh: co nhom (mac dinh, SPEC 9.1: so_don_ngay bi giu theo nhom cung doanh_thu_ngay, bao cao
-khong cung nhom van cap nhat) va khong nhom (P3a: so_don_ngay van cap nhat).
+Hai cấu hình: có nhóm (mặc định, SPEC 9.1: so_don_ngay bị giữ theo nhóm cùng doanh_thu_ngay, báo cáo
+không cùng nhóm vẫn cập nhật) và không nhóm (P3a: so_don_ngay vẫn cập nhật).
 """
 
 import httpx
@@ -55,15 +55,15 @@ def test_dashboard_hold_with_reason_then_auto_normal_after_fix(request, cau_hinh
     lo0 = one(dt0, "_tinh_den_lo")
     sd0 = sup.rows("so_don_ngay", ["ngay", "so_don"])
 
-    # Drift doi don vi -> kiem: doanh thu Tam giu kem ly do tu trace cua bo luat.
+    # Drift đổi đơn vị -> kiểm: doanh thu Tạm giữ kèm lý do từ trace của bộ luật.
     svc.send_batch("unit_change")
     svc.gate.check_once()
     dt1 = sup.rows("doanh_thu_ngay", ["ngay", "doanh_thu"])
     assert one(dt1, "_trang_thai") == "Tạm giữ"
-    assert one(dt1, "_tinh_den_lo") == lo0  # so lieu cua lo da kiem truoc drift
+    assert one(dt1, "_tinh_den_lo") == lo0  # số liệu của lô đã kiểm trước drift
     why = one(dt1, "_ly_do")
     assert "price của các đơn mới bị nhân 1000" in why and "SUM(price)" in why, why
-    assert "(U" not in why  # ma luat bo khi hien cho nguoi xem
+    assert "(U" not in why  # mã luật bỏ khi hiện cho người xem
     assert f"số tính đến lô {lo0} (trước lỗi)" in why and "số đúng" not in why
     assert sorted((r["ngay"], round(r["doanh_thu"], 4)) for r in dt1) == sorted(
         (r["ngay"], round(r["doanh_thu"], 4)) for r in dt0
@@ -80,18 +80,18 @@ def test_dashboard_hold_with_reason_then_auto_normal_after_fix(request, cau_hinh
         assert "theo nhóm ban_hang_ngay" in one(sd1, "_ly_do")
         assert "Doanh thu theo ngày" in one(sd1, "_ly_do")
     else:
-        # So don van cap nhat: them mot ngay moi (lo moi mang ngay moi).
+        # Số đơn vẫn cập nhật: thêm một ngày mới (lô mới mang ngày mới).
         assert one(sd1, "_trang_thai") == "Bình thường" and one(sd1, "_tinh_den_lo") > lo0
         assert len(sd1) == len(sd0) + 1
 
-    # Doi nguon sua o Postgres nguon -> CDC -> kiem: doanh thu tu ve Binh thuong, khong ai bam tha.
+    # Đội nguồn sửa ở Postgres nguồn -> CDC -> kiểm: doanh thu tự về Bình thường, không ai bấm thả.
     (inc,) = svc.state.list_incidents()
     svc.source_fix(inc.incident_id, "sua")
     svc.gate.check_once()
     dt2 = sup.rows("doanh_thu_ngay", ["ngay", "doanh_thu"])
     assert one(dt2, "_trang_thai") == "Bình thường" and one(dt2, "_ly_do") == ""
     assert one(dt2, "_tinh_den_lo") > one(khac, "_tinh_den_lo")
-    assert len(dt2) == len(dt0) + 1  # ngay cua lo drift (da sua) xuat hien
+    assert len(dt2) == len(dt0) + 1  # ngày của lô drift (đã sửa) xuất hiện
     sd2 = sup.rows("so_don_ngay", ["ngay", "so_don"])
     assert one(sd2, "_trang_thai") == "Bình thường"
     assert one(sup.rows("don_gia_tri_cao", ["so_don"]), "_trang_thai") == "Bình thường"

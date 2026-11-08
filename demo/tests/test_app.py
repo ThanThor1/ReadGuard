@@ -1,4 +1,4 @@
-"""Trang Dieu khien demo (SPEC 3.3 muc 14.2) noi voi ContractGate that (trong bo nho) qua HTTP API."""
+"""Trang Điều khiển demo (SPEC 3.3 mục 14.2) nói với ContractGate thật (trong bộ nhớ) qua HTTP API."""
 
 from contractgate.api import create_app as contractgate_app
 from fastapi.testclient import TestClient
@@ -11,7 +11,7 @@ from cgdemo import dieu_khien
 def make():
     svc = HeThongNho()
     svc.reset()
-    cg = dieu_khien.ContractGate(client=TestClient(contractgate_app(svc, start_auto=False)))
+    cg = dieu_khien.ContractGate(client=TestClient(contractgate_app(svc)))
     c = TestClient(demo_app.create_app(cg, adapter=svc.adapter, dap_an=MemTruth(svc)))
     return svc, cg, c
 
@@ -59,7 +59,7 @@ def test_buttons_validate_then_act_as_outside_systems(monkeypatch):
     iid = cg.state()["incidents"][0]["id"]
     assert c.post("/api/sua-nguon", json={"incident_id": iid, "mode": "sua"}).status_code == 200
     (_, row_keys, mode, params) = called[0]
-    # row_keys va tham so lay qua HTTP API cua ContractGate, khong doc so sach cua no.
+    # row_keys và tham số lấy qua HTTP API của ContractGate, không đọc sổ sách của nó.
     assert row_keys == svc.state.get_incident(iid).row_keys and mode == "sua"
     assert params["drift_type"] == "unit_change" and params["k"] == 1000.0
     assert c.post("/api/lo", json={"scenario": "normal", "ti_le_loi": 0.5}).status_code == 200

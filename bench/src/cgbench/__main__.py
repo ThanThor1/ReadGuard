@@ -1,7 +1,7 @@
 """Benchmark ContractGate.
 
-python -m cgbench rules      do chinh xac bo luat (muc 13.1) -> bench/results/rules_*
-python -m cgbench timeline   thi nghiem dong thoi gian W0/W1/S/D (muc 13.2) -> bench/results/timeline_*
+python -m cgbench rules      độ chính xác bộ luật (mục 13.1) -> bench/results/rules_*
+python -m cgbench timeline   thí nghiệm dòng thời gian W0/W1/S/D (mục 13.2) -> bench/results/timeline_*
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ from cgbench.workload import load_workload
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "bench" / "results"
-# SPEC v2 muc 15.0: dong bang dung 4 file cua bo luat (decide/model/ports duoc sua cho nhom nhat quan).
+# SPEC v2 mục 15.0: đóng băng đúng 4 file của bộ luật (decide/model/ports được sửa cho nhóm nhất quán).
 FROZEN_TAG = "rules-frozen-v2"
-# Duong dan o tag (truoc SPEC 3.3, tinh tu goc repo) -> duong dan hien tai (folder contractgate/).
+# Đường dẫn ở tag (trước SPEC 3.3, tính từ gốc repo) -> đường dẫn hiện tại (folder contractgate/).
 FROZEN_FILES = {
     f"src/contractgate/core/{n}": ROOT / "contractgate" / "src" / "contractgate" / "core" / n
     for n in ("drift.py", "lineage.py", "rules.py", "profile.py")
@@ -29,7 +29,7 @@ FROZEN_FILES = {
 
 
 def rules_frozen() -> tuple[bool, str]:
-    """Tap kiem thu chi chay khi co tag rules-frozen VA loi khong doi ke tu tag (chong thien lech)."""
+    """Tập kiểm thử chỉ chạy khi có tag rules-frozen VÀ lõi không đổi kể từ tag (chống thiên lệch)."""
     try:
         subprocess.run(
             ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{FROZEN_TAG}"],
@@ -39,8 +39,8 @@ def rules_frozen() -> tuple[bool, str]:
         )
     except (subprocess.CalledProcessError, FileNotFoundError):
         return False, f"chưa có git tag {FROZEN_TAG}"
-    # So NOI DUNG voi tag: file da chuyen sang folder contractgate/ (SPEC 3.3), `git diff <tag> -- <duong
-    # dan moi>` se coi la file moi them va bao sai "bo luat da doi".
+    # So NỘI DUNG với tag: file đã chuyển sang folder contractgate/ (SPEC 3.3), `git diff <tag> -- <duong
+    # dan moi>` sẽ coi là file mới thêm và báo sai "bộ luật đã đổi".
     for old, now in FROZEN_FILES.items():
         r = subprocess.run(["git", "show", f"{FROZEN_TAG}:{old}"], cwd=ROOT, capture_output=True)
         if r.returncode != 0 or not now.exists() or now.read_bytes() != r.stdout:

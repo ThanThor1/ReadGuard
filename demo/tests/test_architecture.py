@@ -1,8 +1,8 @@
-"""Demo la thanh phan rieng (SPEC 3.3 muc 5): dung ContractGate chi nhu thu vien CHI DOC va qua HTTP API.
+"""Demo là thành phần riêng (SPEC 3.3 mục 5): dùng ContractGate chỉ như thư viện CHỈ ĐỌC và qua HTTP API.
 
-Va hai ban chep phai khop: cau hinh 5 bao cao (demo/config <-> contractgate/tests/fixtures) va cac ham
-thuan cua bo sinh (cgdemo/nguon.py <-> contractgate/tests/du_lieu.py), de ma tran 8.3 do o test cua san
-pham van dung cho du lieu cua demo.
+Và hai bản chép phải khớp: cấu hình 5 báo cáo (demo/config <-> contractgate/tests/fixtures) và các hàm
+thuần của bộ sinh (cgdemo/nguon.py <-> contractgate/tests/du_lieu.py), để ma trận 8.3 đo ở test của sản
+phẩm vẫn đúng cho dữ liệu của demo.
 """
 
 import ast
@@ -11,7 +11,7 @@ from pathlib import Path
 DEMO = Path(__file__).resolve().parents[1]
 REPO = DEMO.parent
 SRC = DEMO / "src" / "cgdemo"
-# Phan cua ContractGate demo duoc dung: doc kho, phan tich SQL (baseline B4), kieu du lieu.
+# Phần của ContractGate demo được dùng: đọc kho, phân tích SQL (baseline B4), kiểu dữ liệu.
 ALLOWED = (
     "contractgate.adapters.iceberg_trino",
     "contractgate.core.lineage",
@@ -20,7 +20,7 @@ ALLOWED = (
 
 
 def _imports(path: Path) -> set[str]:
-    """Ten day du cua thu duoc import: `from contractgate.core import lineage` -> contractgate.core.lineage."""
+    """Tên đầy đủ của thứ được import: `from contractgate.core import lineage` -> contractgate.core.lineage."""
     mods = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):

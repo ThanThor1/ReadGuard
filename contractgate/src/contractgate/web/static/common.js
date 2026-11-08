@@ -1,4 +1,4 @@
-// Ham dung chung cho khu xem (app.js) va khu duyet (duyet.js). Moi trang tu dinh nghia refresh().
+// Hàm dùng chung cho khu xem (app.js) và khu duyệt (duyet.js). Mỗi trang tự định nghĩa refresh().
 "use strict";
 
 const $ = (s) => document.querySelector(s);

@@ -1,4 +1,4 @@
-"""Test tung luat (U1-U10, N1-N3, Z1-Z3, G1-G3) va cac ca bien cua bo lan truyen."""
+"""Test từng luật (U1-U10, N1-N3, Z1-Z3, G1-G3) và các ca biên của bộ lan truyền."""
 
 import pytest
 
@@ -20,7 +20,7 @@ def ev(labels, sql):
 
 
 UNIT_CASES = [
-    # (sql, ket luan, luat phai co mat)
+    # (sql, kết luận, luật phải có mặt)
     ("SELECT price FROM orders", S, ["U1", "U8"]),
     ("SELECT MAX(price) FROM orders", S, ["U2", "U8"]),
     ("SELECT MIN(price) AS m FROM orders WHERE status = 'PAID'", S, ["U2", "U8"]),
@@ -74,7 +74,7 @@ def test_unit_change_rules(sql, verdict, must):
 
 
 def test_only_price_drifted_breaks_ratio():
-    # discount khong drift: discount / price bi nhan 1/k tren dong moi -> AVG tron cu/moi -> sai.
+    # discount không drift: discount / price bị nhân 1/k trên dòng mới -> AVG trộn cũ/mới -> sai.
     v = ev(PRICE, "SELECT AVG(discount / price) FROM orders")
     assert v.verdict is S and "U2" in v.rule_ids
     assert "chia 1000" in v.trace
@@ -173,7 +173,7 @@ def test_null_spike_rules(sql, verdict, must):
 def test_mixed_labels_take_worst():
     labels = BOTH + NEWV
     v = ev(labels, "SELECT status, SUM(price) FROM orders GROUP BY status")
-    assert v.verdict is S  # Sai (unit_change) > Khong chac (new_value)
+    assert v.verdict is S  # Sai (unit_change) > Không chắc (new_value)
     v2 = ev(labels, "SELECT status, COUNT(*) FROM orders GROUP BY status")
     assert v2.verdict is U
 
@@ -192,7 +192,7 @@ def test_multi_table_money_group_cancels_on_same_row():
     sql = "SELECT AVG(l_extendedprice / o_totalprice) FROM lineitem JOIN orders ON l_orderkey = o_orderkey"
     v = rules.evaluate(MULTI, sql, "lineitem")
     assert v.verdict is K and "U4" in v.rule_ids
-    # Chi lineitem drift: ti so bi nhan k -> sai.
+    # Chỉ lineitem drift: tỉ số bị nhân k -> sai.
     v1 = rules.evaluate(MULTI[:1], sql, "lineitem")
     assert v1.verdict is S
 

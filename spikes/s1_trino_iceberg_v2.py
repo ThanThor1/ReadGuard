@@ -1,4 +1,4 @@
-"""Spike 1: Trino tao duoc bang Iceberg format v2 trong schema `raw`."""
+"""Spike 1: Trino tạo được bảng Iceberg format v2 trong schema `raw`."""
 
 from _common import q, trino_cur
 

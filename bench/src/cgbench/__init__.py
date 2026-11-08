@@ -1,1 +1,1 @@
-"""Thi nghiem cua khoa luan (SPEC muc 13): do chinh xac bo luat va thi nghiem dong thoi gian."""
+"""Thí nghiệm của khóa luận (SPEC mục 13): độ chính xác bộ luật và thí nghiệm dòng thời gian."""

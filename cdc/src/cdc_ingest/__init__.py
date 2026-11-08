@@ -1,1 +1,1 @@
-"""Bo nap CDC: Postgres nguon -> Iceberg `raw.orders`, moi lo thanh mot snapshot (SPEC muc 6.5)."""
+"""Bộ nạp CDC: Postgres nguồn -> Iceberg `raw.orders`, mỗi lô thành một snapshot (SPEC mục 6.5)."""

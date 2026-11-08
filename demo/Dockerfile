@@ -1,8 +1,8 @@
-# Trang Dieu khien demo va service demo-seed (SPEC 3.3 muc 14.1, 14.2). Context la goc repo: can ca
-# contractgate/ (dung nhu thu vien chi doc) va demo/.
+# Trang Điều khiển demo và service demo-seed (SPEC 3.3 mục 14.1, 14.2). Context là gốc repo: cần cả
+# contractgate/ (dùng như thư viện chỉ đọc) và demo/.
 FROM python:3.12.13-slim-bookworm
 WORKDIR /build
-# Cai phu thuoc truoc (lop cache rieng), roi moi chep ma nguon.
+# Cài phụ thuộc trước (lớp cache riêng), rồi mới chép mã nguồn.
 COPY contractgate/pyproject.toml contractgate/pyproject.toml
 COPY demo/pyproject.toml demo/pyproject.toml
 RUN mkdir -p contractgate/src/contractgate demo/src/cgdemo \

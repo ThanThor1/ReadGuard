@@ -1,5 +1,5 @@
-// Trang Dieu khien demo (SPEC 3.3 muc 14.2): nut gui lo, mo phong doi nguon, Reset, doi chieu dap an.
-// Khong thuoc ContractGate: moi thong tin ve ContractGate lay qua /api/state cua no (server demo goi ho).
+// Trang Điều khiển demo (SPEC 3.3 mục 14.2): nút gửi lô, mô phỏng đội nguồn, Reset, đối chiếu đáp án.
+// Không thuộc ContractGate: mọi thông tin về ContractGate lấy qua /api/state của nó (server demo gọi hộ).
 "use strict";
 
 const $ = (s) => document.querySelector(s);

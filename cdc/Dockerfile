@@ -1,4 +1,4 @@
-# Bo nap CDC (thanh phan rieng, SPEC 3.3): Debezium nhung can Java 17+ trong container.
+# Bộ nạp CDC (thành phần riêng, SPEC 3.3): Debezium nhúng cần Java 17+ trong container.
 FROM python:3.12.13-slim-bookworm
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless \

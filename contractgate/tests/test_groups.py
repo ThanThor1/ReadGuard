@@ -1,4 +1,4 @@
-"""Nhom nhat quan (SPEC v2 muc 9.1), bang renders va cot _tinh_den_lo (B9)."""
+"""Nhóm nhất quán (SPEC v2 mục 9.1), bảng renders và cột _tinh_den_lo (B9)."""
 
 from memsys import MemSystem, T
 
@@ -23,12 +23,12 @@ def pins(s):
 
 
 def group_lag(s) -> int:
-    """So lan B9 hai bao cao cung nhom doc hai snapshot khac nhau (chi so 'lech nhom')."""
+    """Số lần B9 hai báo cáo cùng nhóm đọc hai snapshot khác nhau (chỉ số 'lệch nhóm')."""
     renders = s.state.list_renders(10_000)
     by_round: dict[int, dict[str, int]] = {}
     rnd, seen = 0, set()
     for r in renders:
-        if r["report_id"] in seen:  # bat dau mot lan B9 moi
+        if r["report_id"] in seen:  # bắt đầu một lần B9 mới
             rnd, seen = rnd + 1, set()
         seen.add(r["report_id"])
         by_round.setdefault(rnd, {})[r["report_id"]] = r["snapshot_id"]
@@ -42,11 +42,11 @@ def test_unit_change_holds_whole_group_at_same_snapshot():
     s.gate.check_once()
     p = pins(s)
     (inc,) = s.state.list_incidents()
-    assert "so_don_ngay" not in inc.affected  # bo luat van ket luan Khong sai (ma tran 8.3)
+    assert "so_don_ngay" not in inc.affected  # bộ luật vẫn kết luận Không sai (ma trận 8.3)
     assert p["doanh_thu_ngay"].state == p["so_don_ngay"].state == "hold"
     assert p["doanh_thu_ngay"].snapshot_id == p["so_don_ngay"].snapshot_id == base
     assert p["doanh_thu_ngay"].incident_ids == p["so_don_ngay"].incident_ids == [inc.incident_id]
-    assert p["don_gia_tri_cao"].state == "warn"  # khong thuoc nhom
+    assert p["don_gia_tri_cao"].state == "warn"  # không thuộc nhóm
     by_id = {r.report_id: r for r in s.state.list_reports()}
     assert publish.held_by_group(s.state, by_id["so_don_ngay"], p["so_don_ngay"])
     assert not publish.held_by_group(s.state, by_id["doanh_thu_ngay"], p["doanh_thu_ngay"])
@@ -97,7 +97,7 @@ def test_tinh_den_lo_and_renders_each_b9():
     s.send("unit_change")
     s.gate.check_once()
     renders = s.state.list_renders()
-    assert len(renders) == n0 + 5  # moi bao cao mot dong moi lan B9
+    assert len(renders) == n0 + 5  # mỗi báo cáo một dòng mỗi lần B9
     last = {r["report_id"]: r for r in renders[-5:]}
     assert last["doanh_thu_ngay"]["state"] == "hold" and last["so_don_ngay"]["state"] == "hold"
     assert (
@@ -116,7 +116,7 @@ def test_hold_skips_rewrite_but_still_renders():
     s.gate.check_once()
     reran = [q for q, _ in s.lake.sql_runs[n_runs:]]
     group_sql = {r.sql for r in s.state.list_reports() if r.report_id in GROUP}
-    assert not (set(reran) & group_sql)  # hai bao cao dang giu khong chay lai
+    assert not (set(reran) & group_sql)  # hai báo cáo đang giữ không chạy lại
     assert len(s.state.list_renders()) == n_renders + 5
 
 
@@ -132,14 +132,14 @@ def test_no_new_snapshot_does_not_run_b9():
 def test_group_hold_rule_pure():
     a = Report("a", "A", "", "hold", group_id="g")
     b = Report("b", "B", "", "warn", group_id="g")
-    # b dang bi canh bao vi ho so khac: khi a bi giu, b bi giu cung snapshot va gop incident_ids.
+    # b đang bị cảnh báo vì hồ sơ khác: khi a bị giữ, b bị giữ cùng snapshot và gộp incident_ids.
     got = decide.group_hold(
         [a, b], {"a": Pin("a", "hold", 5, [1]), "b": Pin("b", "warn", None, [2])}, min
     )
     assert got == [Pin("a", "hold", 5, [1, 2]), Pin("b", "hold", 5, [1, 2])]
-    # Khong ai hold: khong doi gi.
+    # Không ai hold: không đổi gì.
     assert decide.group_hold([a, b], {"a": None, "b": Pin("b", "warn", None, [2])}, min) == []
-    # Hai snapshot giu khac nhau: lay snapshot som nhat theo chuoi.
+    # Hai snapshot giữ khác nhau: lấy snapshot sớm nhất theo chuỗi.
     got = decide.group_hold(
         [a, b], {"a": Pin("a", "hold", 9, [1]), "b": Pin("b", "hold", 7, [2])}, lambda xs: 7
     )

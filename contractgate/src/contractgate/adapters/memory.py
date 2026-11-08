@@ -1,10 +1,10 @@
-"""LakehouseAdapter gia trong bo nho, dung cho test va benchmark (khong can Docker).
+"""LakehouseAdapter giả trong bộ nhớ, dùng cho test và benchmark (không cần Docker).
 
-Mo phong dung hanh vi da xac minh cua Iceberg o giai doan 0:
-- moi commit sinh MOT snapshot co parent_id; snapshot_id la so lon ngau nhien, KHONG tang deu;
-- tao bang sinh mot snapshot rong (nhu Trino CREATE TABLE);
-- changed_rows tra anh sau cua dong moi/bi doi (nhu EXCEPT giua hai phien ban).
-SQL bao cao (dialect Trino) duoc dich sang DuckDB bang sqlglot va chay tren ban sao tai snapshot.
+Mô phỏng đúng hành vi đã xác minh của Iceberg ở giai đoạn 0:
+- mỗi commit sinh MỘT snapshot có parent_id; snapshot_id là số lớn ngẫu nhiên, KHÔNG tăng đều;
+- tạo bảng sinh một snapshot rỗng (như Trino CREATE TABLE);
+- changed_rows trả ảnh sau của dòng mới/bị đổi (như EXCEPT giữa hai phiên bản).
+SQL báo cáo (dialect Trino) được dịch sang DuckDB bằng sqlglot và chạy trên bản sao tại snapshot.
 """
 
 from __future__ import annotations
@@ -50,10 +50,10 @@ class MemoryLakehouse:
         self._rng = random.Random(seed)
         self.tables: dict[str, _Table] = {}
         self.results: dict[str, list[dict]] = {}
-        self.sql_runs: list[tuple[str, int]] = []  # (sql, snapshot_id) da chay, de test kiem tra
+        self.sql_runs: list[tuple[str, int]] = []  # (sql, snapshot_id) đã chạy, để test kiểm tra
         self._duck_cache: dict = {}
 
-    # ---- thao tac cua "pipeline" (khong thuoc giao dien LakehouseAdapter) ------------------
+    # ---- thao tác của "pipeline" (không thuộc giao diện LakehouseAdapter) ------------------
     def _new_id(self) -> int:
         return self._rng.randrange(10**17, 9 * 10**18)
 
@@ -119,7 +119,7 @@ class MemoryLakehouse:
         return dict(self.tables[table].columns[snapshot_id])
 
     def _duck(self, table: str, snapshot_id: int):
-        """Ket noi DuckDB da nap ban sao bang tai snapshot. Snapshot bat bien nen cache duoc."""
+        """Kết nối DuckDB đã nạp bản sao bảng tại snapshot. Snapshot bất biến nên cache được."""
         key = (table, snapshot_id)
         con = self._duck_cache.get(key)
         if con is not None:
@@ -132,8 +132,8 @@ class MemoryLakehouse:
         con.execute(f'CREATE TABLE "{name}" ({col_sql})')
         rows = list(t.data[snapshot_id].values())
         if rows:
-            # Nap bang mot cau INSERT ... VALUES dang chuoi: DuckDB chuyen tham so list Python rat
-            # cham (~0,1 giay/800 gia tri), con phan tich mot cau SQL vai tram KB thi gan nhu tuc thi.
+            # Nạp bảng một câu INSERT ... VALUES dạng chuỗi: DuckDB chuyển tham số list Python rất
+            # chậm (~0,1 giây/800 giá trị), còn phân tích một câu SQL vài trăm KB thì gần như tức thì.
             types = [_DUCK_TYPES.get(ty.upper(), ty) for ty in cols.values()]
             values = ",".join(
                 "(" + ",".join(_lit(r.get(c), ty) for c, ty in zip(cols, types, strict=True)) + ")"

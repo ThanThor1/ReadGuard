@@ -1,4 +1,4 @@
-"""Hai giao dien cong ma loi biet (muc 7). Moi chi tiet Iceberg, Trino, SQLite nam o adapter."""
+"""Hai giao diện cổng mà lõi biết (mục 7). Mọi chi tiết Iceberg, Trino, SQLite nằm ở adapter."""
 
 from __future__ import annotations
 
@@ -18,33 +18,33 @@ from contractgate.core.model import (
 
 class LakehouseAdapter(Protocol):
     def list_snapshots(self, table: str) -> list[SnapshotInfo]:
-        """Theo dung thu tu cha -> con; SnapshotInfo co id, parent_id, committed_at."""
+        """Theo đúng thứ tự cha -> con; SnapshotInfo có id, parent_id, committed_at."""
         ...
 
     def changed_rows(self, table: str, prev_id: int, curr_id: int) -> list[dict]:
-        """Cac dong moi hoac bi doi (anh sau) giua hai snapshot."""
+        """Các dòng mới hoặc bị đổi (ảnh sau) giữa hai snapshot."""
         ...
 
     def run_sql_at(self, sql: str, table: str, snapshot_id: int) -> list[dict]:
-        """Chay SQL goc cua bao cao, voi `table` duoc doc tai snapshot_id."""
+        """Chạy SQL gốc của báo cáo, với `table` được đọc tại snapshot_id."""
         ...
 
     def write_report_result(self, report_id: str, rows: list[dict]) -> None:
-        """Ghi ket qua vao bao_cao.<report_id>."""
+        """Ghi kết quả vào bao_cao.<report_id>."""
         ...
 
     def table_columns(self, table: str, snapshot_id: int) -> dict[str, str]:
-        """Ten cot -> kieu, de phat hien drift cau truc."""
+        """Tên cột -> kiểu, để phát hiện drift cấu trúc."""
         ...
 
 
 class StateStore(Protocol):
-    """Bao cac bang so sach o muc 9."""
+    """Bao các bảng sổ sách ở mục 9."""
 
-    # Mot nhom thao tac ghi so sach nguyen tu (B5 + B6): hong giua chung thi khong ghi gi.
+    # Một nhóm thao tác ghi sổ sách nguyên tử (B5 + B6): hỏng giữa chừng thì không ghi gì.
     def transaction(self) -> AbstractContextManager: ...
 
-    # reports va nhom nhat quan (muc 9.1)
+    # reports và nhóm nhất quán (mục 9.1)
     def list_reports(self) -> list[Report]: ...
     def upsert_report(self, report: Report) -> None: ...
     def list_groups(self) -> list[ReportGroup]: ...
@@ -54,7 +54,7 @@ class StateStore(Protocol):
     def get_profiles(self) -> dict[str, ColumnProfile]: ...
     def save_profile(self, profile: ColumnProfile) -> None: ...
 
-    # state (moc da kiem theo tung bang)
+    # state (mốc đã kiểm theo từng bảng)
     def get_checked_snapshot(self, table: str) -> int | None: ...
     def set_checked_snapshot(self, table: str, snapshot_id: int) -> None: ...
     def get_auto_check(self, table: str) -> bool: ...
@@ -74,7 +74,7 @@ class StateStore(Protocol):
     def add_verdict(self, incident_id: int, verdict: ReportVerdict) -> None: ...
     def list_verdicts(self, incident_id: int) -> list[ReportVerdict]: ...
 
-    # incident_notes (SPEC 3.2 muc 11): ghi chu cua nguoi duyet, khong doi trang thai ho so
+    # incident_notes (SPEC 3.2 mục 11): ghi chú của người duyệt, không đổi trạng thái hồ sơ
     def add_note(self, incident_id: int, nguoi_ghi: str, noi_dung: str) -> None: ...
     def list_notes(self, incident_id: int | None = None) -> list[dict]: ...
 
@@ -88,13 +88,13 @@ class StateStore(Protocol):
     def log_event(self, step: str, message: str) -> None: ...
     def list_events(self, limit: int = 200) -> list[dict]: ...
 
-    # renders (B9): nhat ky bao cao da hien snapshot nao
+    # renders (B9): nhật ký báo cáo đã hiện snapshot nào
     def add_render(
         self, report_id: str, snapshot_id: int | None, state: str, incident_ids: list[int]
     ) -> None: ...
     def list_renders(self, limit: int = 1000) -> list[dict]: ...
 
-    # published (B9): lan xuat bao cao gan nhat
+    # published (B9): lần xuất báo cáo gần nhất
     def get_published(self, report_id: str) -> dict | None: ...
     def set_published(self, report_id: str, snapshot_id: int | None, trang_thai: str) -> None: ...
 

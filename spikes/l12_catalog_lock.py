@@ -1,14 +1,14 @@
-"""L12: tai hien loi khoa catalog REST (SQLITE_BUSY) bang ghi catalog dong thoi.
+"""L12: tái hiện lỗi khóa catalog REST (SQLITE_BUSY) bằng ghi catalog đồng thời.
 
-Mo phong tai that cua he thong tren mot schema rieng `iceberg.l12_thu` (khong dung raw.*, bao_cao.*):
-- CDC: Trino INSERT lien tuc (moi lenh = mot commit catalog);
+Mô phỏng tải thật của hệ thống trên một schema riêng `iceberg.l12_thu` (không dùng raw.*, bao_cao.*):
+- CDC: Trino INSERT liên tục (mỗi lệnh = một commit catalog);
 - B9: Trino CREATE OR REPLACE TABLE (bao_cao.*);
-- tag bao ve: PyIceberg create_tag / remove_tag.
-Moi luong ghi vao bang cua rieng no, nen loi chi co the den tu kho luu catalog chu khong phai xung dot
-Iceberg tren cung mot bang.
+- tag bảo vệ: PyIceberg create_tag / remove_tag.
+Mỗi luồng ghi vào bảng của riêng nó, nên lỗi chỉ có thể đến từ kho lưu catalog chứ không phải xung đột
+Iceberg trên cùng một bảng.
 
-Chay: cd spikes && ../.venv/bin/python l12_catalog_lock.py [so_giay] [so_luong_insert]
-Ket qua: so lenh thanh cong / that bai theo loai loi. Ma thoat 1 neu co loi.
+Chạy: cd spikes && ../.venv/bin/python l12_catalog_lock.py [so_giay] [so_luong_insert]
+Kết quả: số lệnh thành công / thất bại theo loại lỗi. Mã thoát 1 nếu có lỗi.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ def worker_insert(i: int, stop: float):
         try:
             run(c, f"INSERT INTO {SCHEMA}.t_insert_{i} VALUES ({n}, 'lo {n}')")
             record("insert", None)
-        except Exception as e:  # noqa: BLE001 - dem moi loai loi
+        except Exception as e:  # noqa: BLE001 - đếm mọi loại lỗi
             record("insert", e)
 
 
@@ -128,7 +128,7 @@ def main() -> int:
     for t in threads:
         t.daemon = True
         t.start()
-    # Lan khoa ket han truoc day lam lenh commit cho mai: luong qua han 120 giay tinh la treo.
+    # Lần khóa kẹt hẳn trước đây làm lệnh commit chờ mãi: luồng quá hạn 120 giây tính là treo.
     for t in threads:
         t.join(timeout=max(1.0, stop + 120 - time.time()))
     hung = sum(t.is_alive() for t in threads)
@@ -140,7 +140,7 @@ def main() -> int:
     for k, v in samples.items():
         print(f"  ví dụ {k}: {v}")
 
-    # Kiem catalog con ghi duoc sau tai (lan khoa ket han truoc day lam moi commit sau do tra 500).
+    # Kiểm catalog còn ghi được sau tải (lần khóa kẹt hẳn trước đây làm mọi commit sau đó trả 500).
     try:
         c = cur()
         run(c, f"INSERT INTO {SCHEMA}.t_tag VALUES (2)")

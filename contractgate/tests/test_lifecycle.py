@@ -1,4 +1,4 @@
-"""Vong doi tam giu (SPEC v3 muc 11.1, buoc B8b): het han giu sau N lo, ca nhom chuyen cung luc."""
+"""Vòng đời tạm giữ (SPEC v3 mục 11.1, bước B8b): hết hạn giữ sau N lô, cả nhóm chuyển cùng lúc."""
 
 from dataclasses import replace
 
@@ -12,7 +12,7 @@ GROUP = ("doanh_thu_ngay", "so_don_ngay")
 
 
 def make(n=None):
-    """n: han giu cho moi bao cao (None = mac dinh 10 cua reports.yaml); n nho cho test nhanh."""
+    """n: hạn giữ cho mọi báo cáo (None = mặc định 10 của reports.yaml); n nhỏ cho test nhanh."""
     holder = {}
     s = MemSystem(publisher=lambda: publish.refresh_all(holder["s"].lake, holder["s"].state, T))
     holder["s"] = s
@@ -38,12 +38,12 @@ def test_hold_expires_exactly_after_n_batches_whole_group():
     assert p["doanh_thu_ngay"].state == "hold" and p["doanh_thu_ngay"].reason == "luat"
     assert p["so_don_ngay"].state == "hold" and p["so_don_ngay"].reason == "nhom"
     assert p["doanh_thu_ngay"].pinned_seq == seq_of(s, drift) == p["so_don_ngay"].pinned_seq
-    for i in range(1, 10):  # lo 1..9 sau drift: van giu
+    for i in range(1, 10):  # lô 1..9 sau drift: vẫn giữ
         s.send("normal")
         res = s.gate.check_once()
         assert res.processed[-1].expired == [], i
         assert {pins(s)[g].state for g in GROUP} == {"hold"}, i
-    s.send("normal")  # lo thu 10 sau drift: het han
+    s.send("normal")  # lô thứ 10 sau drift: hết hạn
     res = s.gate.check_once()
     assert sorted(res.processed[-1].expired) == sorted(GROUP)
     p = pins(s)
@@ -54,10 +54,10 @@ def test_hold_expires_exactly_after_n_batches_whole_group():
     assert out[0]["_trang_thai"] == "Cảnh báo"
     assert out[0]["_ly_do"].startswith("Đã giữ quá 10 lô")
     assert "price của các đơn mới bị nhân 1000" in out[0]["_ly_do"]
-    # So don: het han cung luc, ly do lay tu bao cao cung nhom.
+    # Số đơn: hết hạn cùng lúc, lý do lấy từ báo cáo cùng nhóm.
     sd = s.lake.read_report_result("so_don_ngay")
     assert sd[0]["_trang_thai"] == "Cảnh báo" and "Doanh thu theo ngày" in sd[0]["_ly_do"]
-    # Lo sau: khong het han lan nua.
+    # Lô sau: không hết hạn lần nữa.
     s.send("normal")
     assert s.gate.check_once().processed[-1].expired == []
 
@@ -70,7 +70,7 @@ def test_expired_pin_stays_warning_on_new_incident():
         s.send("normal")
         s.gate.check_once()
     assert pins(s)["doanh_thu_ngay"].reason == "het_han"
-    # Drift tiep (backend chua sua): moc da kiem chua dong drift cu, khong duoc giu lai o do.
+    # Drift tiếp (backend chưa sửa): mốc đã kiểm chứa dòng drift cũ, không được giữ lại ở đó.
     s.send("unit_change")
     s.gate.check_once()
     p = pins(s)
@@ -80,7 +80,7 @@ def test_expired_pin_stays_warning_on_new_incident():
 
 
 def test_per_report_limit_and_infinite():
-    # Moi bao cao N = 2, rieng nhom ban_hang_ngay N = vo han: giu toi khi co nguoi xu ly.
+    # Mọi báo cáo N = 2, riêng nhóm ban_hang_ngay N = vô hạn: giữ tới khi có người xử lý.
     s = make(n=2)
     s.reports = [
         replace(r, hold_max_batches=float("inf")) if r.report_id in GROUP else r for r in s.reports
@@ -112,5 +112,5 @@ def test_expire_holds_pure():
         ("a", "warn", "het_han"),
         ("b", "warn", "het_han"),
     }
-    # Ho so da xu ly (khong con cho_duyet): khong het han.
+    # Hồ sơ đã xử lý (không còn cho_duyet): không hết hạn.
     assert decide.expire_holds([a, b], ps, 20, limit, lambda i: False) == []

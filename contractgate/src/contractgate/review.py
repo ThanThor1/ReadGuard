@@ -1,8 +1,8 @@
-"""Nguoi duyet (SPEC 3.2 muc 11).
+"""Người duyệt (SPEC 3.2 mục 11).
 
-Nguoi van hanh la data engineer, KHONG co quyen ghi vao database cua ung dung nguon, nen ContractGate
-khong ghi gi vao Postgres nguon. Loi that thi doi nguon tu sua o nguon; B8 tu kiem lai dung cac dong
-nghi loi cua ho so (row_keys) va tu tha (gate.py). Module nay chi ghi so sach SQLite cua ContractGate.
+Người vận hành là data engineer, KHÔNG có quyền ghi vào database của ứng dụng nguồn, nên ContractGate
+không ghi gì vào Postgres nguồn. Lỗi thật thì đội nguồn tự sửa ở nguồn; B8 tự kiểm lại đúng các dòng
+nghi lỗi của hồ sơ (row_keys) và tự thả (gate.py). Module này chỉ ghi sổ sách SQLite của ContractGate.
 """
 
 from __future__ import annotations
@@ -18,11 +18,11 @@ THA_NOTE = "Chủ báo cáo cần tự sửa SQL nếu ý nghĩa đã đổi"
 
 
 class ReviewError(Exception):
-    """Yeu cau khong hop le (API tra 400)."""
+    """Yêu cầu không hợp lệ (API trả 400)."""
 
 
 class ReviewConflict(ReviewError):
-    """Ho so khong con o trang thai cho phep thao tac (API tra 409)."""
+    """Hồ sơ không còn ở trạng thái cho phép thao tác (API trả 409)."""
 
 
 @dataclass
@@ -46,7 +46,7 @@ class Reviewer:
             raise ReviewError(f"Không có hồ sơ #{incident_id}")
         return inc
 
-    # ---- Ghi chu: chi ghi incident_notes, khong doi trang thai, khong go ghim ----------------
+    # ---- Ghi chú: chỉ ghi incident_notes, không đổi trạng thái, không gỡ ghim ----------------
     def add_note(self, incident_id: int, nguoi_ghi: str, noi_dung: str) -> None:
         noi_dung = (noi_dung or "").strip()
         if not noi_dung:
@@ -58,12 +58,12 @@ class Reviewer:
             "REVIEW", f"Hồ sơ #{incident_id}: ghi chú{f' của {nguoi}' if nguoi else ''}: {noi_dung}"
         )
 
-    # ---- Tha: du lieu dung, khong phai loi -----------------------------------------------------
+    # ---- Thả: dữ liệu đúng, không phải lỗi -----------------------------------------------------
     def release(
         self, incident_id: int, ghi_chu: str, xac_nhan: bool, nguoi_ghi: str = ""
     ) -> ReviewResult:
-        """Nguoi duyet da xac nhan voi doi nguon rang thay doi la that (muc 11): cap nhat profile,
-        ho so 'da_tha', go ghim ngay, B9 cong bo o snapshot da kiem moi nhat."""
+        """Người duyệt đã xác nhận với đội nguồn rằng thay đổi là thật (mục 11): cập nhật profile,
+        hồ sơ 'da_tha', gỡ ghim ngay, B9 công bố ở snapshot đã kiểm mới nhất."""
         with GATE_LOCK:
             if xac_nhan is not True:
                 raise ReviewError(
@@ -87,11 +87,11 @@ class Reviewer:
                 f" gỡ ghim ngay: {', '.join(freed) or 'không có'}",
             )
             if self.gate.publisher is not None:
-                self.gate.publisher()  # B9: bao cao vua go ghim duoc xuat lai ngay
+                self.gate.publisher()  # B9: báo cáo vừa gỡ ghim được xuất lại ngay
             return ReviewResult(True, "Đã thả và gỡ ghim", notes=[THA_NOTE])
 
     def _accept_into_profiles(self, inc: Incident) -> None:
-        """Profile cua cot theo du lieu moi (muc 8.1): lo sau cung kieu khong bi gan nhan lai."""
+        """Profile của cột theo dữ liệu mới (mục 8.1): lô sau cùng kiểu không bị gắn nhãn lại."""
         rows = self.adapter.changed_rows(self.table, inc.prev_snapshot, inc.snapshot_id)
         profiles = self.state.get_profiles()
         for col in inc.columns:
@@ -100,7 +100,7 @@ class Reviewer:
                 continue
             p = profiles[col]
             if inc.drift_type is DriftType.NEW_VALUE:
-                # Chi them gia tri moi vao tap hop le; median/null_rate giu nguyen.
+                # Chỉ thêm giá trị mới vào tập hợp lệ; median/null_rate giữ nguyên.
                 p = accept_into_profile(p, [], spec.kind, inc.params.get("new_values"))
                 p.null_rate = profiles[col].null_rate
             else:

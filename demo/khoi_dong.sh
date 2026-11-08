@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Dung toan bo demo bang mot lenh (SPEC 3.3 muc 14.1), doi moi container san sang, in dia chi.
-# Lan dung dau can tai/build image va gui du lieu seed: co the mat 5-15 phut.
+# Dựng toàn bộ demo bằng một lệnh (SPEC 3.3 mục 14.1), đợi mọi container sẵn sàng, in địa chỉ.
+# Lần dựng đầu cần tải/build image và gửi dữ liệu seed: có thể mất 5-15 phút.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -13,7 +13,7 @@ set -a
 . ./.env
 set +a
 
-# --wait: doi cac service co healthcheck chuyen sang healthy (demo-seed chay mot lan roi ket thuc).
+# --wait: đợi các service có healthcheck chuyển sang healthy (demo-seed chạy một lần rồi kết thúc).
 docker compose up -d --wait --wait-timeout "${CG_WAIT_TIMEOUT:-1800}"
 
 cat <<MSG

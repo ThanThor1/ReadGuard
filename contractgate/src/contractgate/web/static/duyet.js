@@ -1,12 +1,12 @@
-// Khu duyet (/duyet, SPEC 3.2 muc 14): ho so dang cho duyet voi dong nghi loi, ghi chu, nut Tha.
-// Khong co nut sua du lieu: ContractGate khong ghi vao Postgres nguon. Tha bat buoc ghi chu ly do va
-// hop xac nhan; trang chi gui {"xac_nhan": true} sau khi nguoi duyet bam xac nhan trong hop.
+// Khu duyệt (/duyet, SPEC 3.2 mục 14): hồ sơ đang chờ duyệt với dòng nghi lỗi, ghi chú, nút Thả.
+// Không có nút sửa dữ liệu: ContractGate không ghi vào Postgres nguồn. Thả bắt buộc ghi chú lý do và
+// hộp xác nhận; trang chỉ gửi {"xac_nhan": true} sau khi người duyệt bấm xác nhận trong hộp.
 "use strict";
 
 const THA_CANH_BAO =
   "Chỉ bấm khi đã xác nhận với đội nguồn rằng đây không phải lỗi. Báo cáo sẽ hiện số mới ngay. " +
   "Nếu là lỗi thật, đừng bấm: hệ thống tự thả khi nguồn đã sửa.";
-const drafts = {}; // ghi chu dang go, theo ho so: trang ve lai moi giay khong duoc xoa chu dang go
+const drafts = {}; // ghi chú đang gõ, theo hồ sơ: trang vẽ lại mỗi giây không được xóa chữ đang gõ
 let lastSig = "";
 
 function store(key, val) {
@@ -80,7 +80,7 @@ function render(st) {
     .filter((i) => !i.can_review)
     .sort((a, b) => String(b.closed_at || "").localeCompare(String(a.closed_at || "")))
     .slice(0, 10);
-  // Ve lai chi khi du lieu doi: tranh lam mat con tro va chu dang go trong o ghi chu.
+  // Vẽ lại chỉ khi dữ liệu đổi: tránh làm mất con trỏ và chữ đang gõ trong ô ghi chú.
   const sig = JSON.stringify([pending, done.map((i) => [i.id, i.closed_vi, i.notes.length]),
     st.reports.map((r) => [r.report_id, r.status, r.missing, r.pin && r.pin.incident_ids])]);
   if (sig === lastSig) return;
@@ -121,7 +121,7 @@ function askRelease(inc) {
   $("#tha-huy").onclick = () => $("#modal").close();
   $("#tha-ok").onclick = () => {
     const ly_do = box.value.trim();
-    if (!ly_do) return; // thieu ghi chu thi khong gui
+    if (!ly_do) return; // thiếu ghi chú thì không gửi
     $("#modal").close();
     act(
       (r) => `${r.message}. ${r.notes.join(" ")}`,

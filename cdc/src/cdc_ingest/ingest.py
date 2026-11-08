@@ -1,19 +1,19 @@
-"""Bo nap CDC: Debezium nhung (pydbzengine) -> Iceberg `raw.orders` qua Trino MERGE (muc 6.5).
+"""Bộ nạp CDC: Debezium nhúng (pydbzengine) -> Iceberg `raw.orders` qua Trino MERGE (mục 6.5).
 
-Thanh phan rieng (folder cdc/, SPEC 3.3 muc 5), dong vai pipeline co san cua cong ty: khong biet
-ContractGate ton tai, khong import gi cua cac folder khac.
+Thành phần riêng (folder cdc/, SPEC 3.3 mục 5), đóng vai pipeline có sẵn của công ty: không biết
+ContractGate tồn tại, không import gì của các folder khác.
 
-Luong du lieu:
-    Postgres WAL --(Debezium, pgoutput)--> handleJsonBatch --ghi--> nhat ky SQLite (fsync)
+Luồng dữ liệu:
+    Postgres WAL --(Debezium, pgoutput)--> handleJsonBatch --ghi--> nhật ký SQLite (fsync)
                                                                       |
-                     luong xa: het FLUSH_IDLE_SECONDS khong co su kien moi
+                     luồng xả: hết FLUSH_IDLE_SECONDS không có sự kiện mới
                                                                       v
-                                     MOT cau MERGE = MOT snapshot Iceberg
+                                     MỘT câu MERGE = MỘT snapshot Iceberg
 
-Vi sao co nhat ky: Debezium danh dau offset ngay sau khi handler tra ve, con ta gom su kien theo
-khoang lang. Ghi nhat ky truoc khi tra ve nen offset chi tien khi su kien da nam tren dia (khong
-mat). Khoa (txId, lsn, op, order_id) chong lap khi Debezium gui lai sau khi khoi dong lai. Neu chet
-giua luc MERGE xong ma chua danh dau, lan sau so anh sau voi bang: da ap roi thi chi danh dau.
+Vì sao có nhật ký: Debezium đánh dấu offset ngay sau khi handler trả về, còn ta gom sự kiện theo
+khoảng lặng. Ghi nhật ký trước khi trả về nên offset chỉ tiến khi sự kiện đã nằm trên đĩa (không
+mất). Khóa (txId, lsn, op, order_id) chống lặp khi Debezium gửi lại sau khi khởi động lại. Nếu chết
+giữa lúc MERGE xong mà chưa đánh dấu, lần sau so ảnh sau với bảng: đã áp rồi thì chỉ đánh dấu.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ ALL_COLS = (*COLUMNS, "_cdc_ts")
 
 
 # --------------------------------------------------------------------------------------------
-# Nhat ky su kien
+# Nhật ký sự kiện
 # --------------------------------------------------------------------------------------------
 
 
@@ -107,7 +107,7 @@ class Journal:
 
 
 # --------------------------------------------------------------------------------------------
-# Chuyen su kien Debezium -> dong Iceberg
+# Chuyển sự kiện Debezium -> dòng Iceberg
 # --------------------------------------------------------------------------------------------
 
 
@@ -118,7 +118,7 @@ def _micros_to_dt(v) -> datetime | None:
 
 
 def parse_event(value: dict) -> dict | None:
-    """Su kien Debezium (schema tat) -> {key, op, order_id, row}. None voi su kien bo qua."""
+    """Sự kiện Debezium (schema tắt) -> {key, op, order_id, row}. None với sự kiện bỏ qua."""
     op = value.get("op")
     if op not in ("c", "r", "u", "d"):
         return None  # 't' (truncate), 'm' (message)...
@@ -155,7 +155,7 @@ def _lit(col: str, v) -> str:
 
 
 def latest_per_order(events: list[dict]) -> list[dict]:
-    """MERGE khong cho mot dong dich khop nhieu dong nguon: giu su kien cuoi cua moi order_id."""
+    """MERGE không cho một dòng đích khớp nhiều dòng nguồn: giữ sự kiện cuối của mỗi order_id."""
     last: dict[int, dict] = {}
     for e in events:
         last[e["order_id"]] = e
@@ -182,7 +182,7 @@ def build_merge(events: list[dict], table: str = ICEBERG_TABLE) -> str:
 
 
 # --------------------------------------------------------------------------------------------
-# Ghi vao Iceberg
+# Ghi vào Iceberg
 # --------------------------------------------------------------------------------------------
 
 
@@ -204,7 +204,7 @@ class IcebergWriter:
         self._exec(f"CREATE TABLE IF NOT EXISTS {ICEBERG_TABLE} ({cols}) WITH (format_version = 2)")
 
     def already_applied(self, events: list[dict]) -> bool:
-        """Lan MERGE truoc co the da xong ma chua kip danh dau: anh sau trung bang thi da ap."""
+        """Lần MERGE trước có thể đã xong mà chưa kịp đánh dấu: ảnh sau trùng bảng thì đã áp."""
         latest = latest_per_order(events)
         ids = ", ".join(str(int(e["order_id"])) for e in latest)
         cur_rows = self._exec(
@@ -229,7 +229,7 @@ class IcebergWriter:
 
 
 # --------------------------------------------------------------------------------------------
-# Chuong trinh chinh
+# Chương trình chính
 # --------------------------------------------------------------------------------------------
 
 
@@ -328,7 +328,7 @@ def main() -> None:
     from pydbzengine import BasePythonChangeHandler, DebeziumJsonEngine
 
     cfg = PgConfig()
-    # Publication kieu `filtered` can bang nguon ton tai luc Debezium khoi dong.
+    # Publication kiểu `filtered` cần bảng nguồn tồn tại lúc Debezium khởi động.
     for _ in range(60):
         try:
             with psycopg.connect(cfg.dsn(cfg.source_db), autocommit=True) as c:
@@ -342,7 +342,7 @@ def main() -> None:
         try:
             ingest.writer.ensure_table()
             break
-        except Exception:  # noqa: BLE001 - Trino chua san sang
+        except Exception:  # noqa: BLE001 - Trino chưa sẵn sàng
             time.sleep(3)
 
     class Handler(BasePythonChangeHandler):
@@ -371,7 +371,7 @@ def main() -> None:
         log.info("Dừng bộ nạp CDC")
         ingest.stop.set()
         engine.close()
-        os._exit(0)  # JVM con luong non-daemon (xem NOTES.md, giai doan 0)
+        os._exit(0)  # JVM còn luồng non-daemon (xem NOTES.md, giai đoạn 0)
 
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)

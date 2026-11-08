@@ -1,4 +1,4 @@
-"""Giai doan 7: dap an that va baseline. So lieu unit_change phai dung muc 12 (thuoc demo/, SPEC 3.3)."""
+"""Giai đoạn 7: đáp án thật và baseline. Số liệu unit_change phải đúng mục 12 (thuộc demo/, SPEC 3.3)."""
 
 from memdemo import HeThongNho, MemTruth, T
 
@@ -42,13 +42,13 @@ def test_baselines_unit_change_match_spec():
 def test_compare_lines():
     svc = make("unit_change")
     cmp = compare(svc)
-    # Neu khong co ContractGate: doanh thu sai (nhan 1000), so don dung.
+    # Nếu không có ContractGate: doanh thu sai (nhân 1000), số đơn đúng.
     assert cmp["doanh_thu_ngay"]["without"]["wrong"] is True
     assert cmp["so_don_ngay"]["without"]["wrong"] is False
     assert cmp["ti_le_khuyen_mai"]["without"]["wrong"] is False
-    # ContractGate cho xem: so cu dung voi dap an cua cung tap don.
+    # ContractGate cho xem: số cũ đúng với đáp án của cùng tập đơn.
     assert cmp["doanh_thu_ngay"]["shown"]["wrong"] is False
-    # Bao cao canh bao hien so moi (sai) kem co.
+    # Báo cáo cảnh báo hiện số mới (sai) kèm cờ.
     assert cmp["don_gia_tri_cao"]["shown"]["wrong"] is True
 
 
@@ -66,7 +66,7 @@ def test_differs_rules():
     assert not truth.differs(list(reversed(a)), a)
     assert not truth.differs([{"d": "2026-01-01", "v": 100.05}, a[1]], a)  # < 0,1%
     assert truth.differs([{"d": "2026-01-01", "v": 100.2}, a[1]], a)  # > 0,1%
-    assert truth.differs(a[:1], a)  # tap dong khac
+    assert truth.differs(a[:1], a)  # tập dòng khác
     assert not truth.differs([{"x": None}], [{"x": None}])
 
 

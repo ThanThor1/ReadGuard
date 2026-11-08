@@ -1,4 +1,4 @@
-"""Spike 5: Debezium nhung (pydbzengine) doc thay doi bang `orders` tu WAL cua Postgres."""
+"""Spike 5: Debezium nhúng (pydbzengine) đọc thay đổi bảng `orders` từ WAL của Postgres."""
 
 import json
 import os
@@ -57,9 +57,9 @@ props = {
 engine = DebeziumJsonEngine(properties=props, handler=Collect())
 t = threading.Thread(target=engine.run, daemon=True)
 t.start()
-time.sleep(12)  # cho connector khoi dong, tao slot
+time.sleep(12)  # chờ connector khởi động, tạo slot
 
-with psycopg.connect(PG) as c:  # mot giao dich
+with psycopg.connect(PG) as c:  # một giao dịch
     for i in range(1, 4):
         c.execute(
             "INSERT INTO orders VALUES (%s, now(), %s, 1, 'PAID', %s)", (i, 100.0 * i, f"u{i}@x.vn")
@@ -76,4 +76,4 @@ ops = [e["op"] for e in events if e]
 print("ops:", ops)
 assert ops == ["c", "c", "c", "u", "d"], ops
 print("OK: Debezium nhung doc duoc INSERT/UPDATE/DELETE")
-os._exit(0)  # JVM con luong non-daemon, khong tu thoat
+os._exit(0)  # JVM còn luồng non-daemon, không tự thoát

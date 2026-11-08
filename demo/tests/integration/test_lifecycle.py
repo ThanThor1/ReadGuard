@@ -1,5 +1,5 @@
-"""Phan 2 (SPEC v3 muc 11.1, B8b) tren he thong that: het han giu sau N = 10 lo; sua truoc han thi go
-ghim binh thuong."""
+"""Phần 2 (SPEC v3 mục 11.1, B8b) trên hệ thống thật: hết hạn giữ sau N = 10 lô; sửa trước hạn thì gỡ
+ghim bình thường."""
 
 import pytest
 
@@ -24,7 +24,7 @@ def test_unit_change_unfixed_expires_at_10th_batch_whole_group(svc):
         res = svc.gate.check_once()
         assert res.processed[-1].expired == [], i
         assert {pins(svc)[g].state for g in GROUP} == {"hold"}, i
-    svc.send_batch("normal")  # lo thu 10 sau lo drift
+    svc.send_batch("normal")  # lô thứ 10 sau lô drift
     res = svc.gate.check_once()
     last = res.processed[-1]
     assert last.seq - pinned == 10
@@ -35,10 +35,10 @@ def test_unit_change_unfixed_expires_at_10th_batch_whole_group(svc):
     out = svc.adapter.read_report_result("doanh_thu_ngay")
     assert {r["_trang_thai"] for r in out} == {"Cảnh báo"}
     assert out[0]["_ly_do"].startswith("Đã giữ quá 10 lô")
-    assert out[0]["_tinh_den_lo"] == last.seq  # dang hien so moi nhat (da kiem, chua sua)
+    assert out[0]["_tinh_den_lo"] == last.seq  # đang hiện số mới nhất (đã kiểm, chưa sửa)
     sd = svc.adapter.read_report_result("so_don_ngay")
     assert {r["_trang_thai"] for r in sd} == {"Cảnh báo"}
-    # Snapshot ghim cu khong con ghim nao tro toi: tag bao ve da go.
+    # Snapshot ghim cũ không còn ghim nào trỏ tới: tag bảo vệ đã gỡ.
     assert svc.adapter.protected_snapshots("raw.orders") == []
 
 

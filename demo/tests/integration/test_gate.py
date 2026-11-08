@@ -1,4 +1,4 @@
-"""Giai doan 3: adapter Iceberg + vong kiem B1-B8 tren he thong that."""
+"""Giai đoạn 3: adapter Iceberg + vòng kiểm B1-B8 trên hệ thống thật."""
 
 import pytest
 from contractgate.core.model import Verdict
@@ -14,7 +14,7 @@ def pins(svc):
 def test_unit_change_one_check(svc):
     base = svc.state.get_checked_snapshot(T)
     snap = svc.send_batch("unit_change")["snapshot_id"]
-    # Truoc check_once, moc chua doi.
+    # Trước check_once, mốc chưa đổi.
     assert svc.state.get_checked_snapshot(T) == base
     assert pins(svc) == {}
     svc.gate.check_once()
@@ -32,10 +32,10 @@ def test_unit_change_one_check(svc):
     p = pins(svc)
     assert p["doanh_thu_ngay"].state == "hold" and p["doanh_thu_ngay"].snapshot_id == base
     assert p["don_gia_tri_cao"].state == "warn"
-    # Snapshot dang ghim duoc gan tag bao ve.
+    # Snapshot đang ghim được gắn tag bảo vệ.
     assert base in svc.adapter.protected_snapshots(T)
 
-    # Them 2 lo normal roi kiem: doanh_thu_ngay van ghim, thieu 3 lo.
+    # Thêm 2 lô normal rồi kiểm: doanh_thu_ngay vẫn ghim, thiếu 3 lô.
     svc.send_batch("normal")
     svc.send_batch("normal")
     svc.gate.check_once()
@@ -65,7 +65,7 @@ def test_changed_rows_and_run_sql_at(svc):
 
 
 def test_consistency_group_held_and_released_together(svc):
-    """SPEC v2 giai doan 3: doanh_thu_ngay bi giu thi so_don_ngay (cung nhom) giu o cung snapshot."""
+    """SPEC v2 giai đoạn 3: doanh_thu_ngay bị giữ thì so_don_ngay (cùng nhóm) giữ ở cùng snapshot."""
     base = svc.state.get_checked_snapshot(T)
     svc.send_batch("unit_change")
     svc.gate.check_once()

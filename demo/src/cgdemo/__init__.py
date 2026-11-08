@@ -1,4 +1,4 @@
-"""Cong cu demo cua ContractGate (SPEC 3.3): ung dung nguon gia lap, doi nguon gia lap, Reset, dap an.
+"""Công cụ demo của ContractGate (SPEC 3.3): ứng dụng nguồn giả lập, đội nguồn giả lập, Reset, đáp án.
 
-Dong vai cac he thong ben ngoai ContractGate; khong phai mot phan cua san pham.
+Đóng vai các hệ thống bên ngoài ContractGate; không phải một phần của sản phẩm.
 """

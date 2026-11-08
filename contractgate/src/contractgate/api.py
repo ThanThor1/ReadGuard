@@ -1,4 +1,4 @@
-"""API va trang quan tri (muc 14). FastAPI + HTML/JS thuan trong web/ (khong CDN)."""
+"""API và trang quản trị (mục 14). FastAPI + HTML/JS thuần trong web/ (không CDN)."""
 
 from __future__ import annotations
 
@@ -21,13 +21,12 @@ from contractgate.review import ReviewConflict, ReviewError
 
 log = logging.getLogger("contractgate.api")
 WEB = Path(__file__).resolve().parent / "web"
-AUTO_INTERVAL = 5.0
-ROW_PREVIEW = 20  # khu duyet hien toi da 20 dong nghi loi kem gia tri (muc 14)
+ROW_PREVIEW = 20  # khu duyệt hiện tối đa 20 dòng nghi lỗi kèm giá trị (mục 14)
 STATUS_KEY = {"Bình thường": "ok", "Tạm giữ": "hold", "Cảnh báo": "warn"}
 
 
 def khu_duyet_enabled() -> bool:
-    """Co ENABLE_KHU_DUYET (muc 14.1), mac dinh bat. Chi an/hien khu duyet, khong phai phan quyen."""
+    """Cờ ENABLE_KHU_DUYET (mục 14.1), mặc định bật. Chỉ ẩn/hiện khu duyệt, không phải phân quyền."""
     return os.environ.get("ENABLE_KHU_DUYET", "true").strip().lower() not in (
         "0",
         "false",
@@ -42,7 +41,7 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, (list, tuple)):
         return [_jsonable(x) for x in v]
     if isinstance(v, (int, float, str, bool)) or v is None:
-        # Snapshot id 19 chu so: gui dang chuoi de JavaScript khong lam tron.
+        # Snapshot id 19 chữ số: gửi dạng chuỗi để JavaScript không làm tròn.
         if isinstance(v, int) and not isinstance(v, bool) and abs(v) > 2**53:
             return str(v)
         return v
@@ -52,7 +51,7 @@ def _jsonable(v: Any) -> Any:
 
 
 class Cache:
-    """Cache theo thoi gian song cho cac truy van Trino ma /api/state goi moi giay."""
+    """Cache theo thời gian sống cho các truy vấn Trino mà /api/state gọi mỗi giây."""
 
     def __init__(self) -> None:
         self._d: dict[str, tuple[float, Any, Any]] = {}
@@ -74,27 +73,8 @@ class Cache:
             self._d.clear()
 
 
-class AutoChecker(threading.Thread):
-    """Luong nen moi 5 giay: chua khoi tao thi thu khoi tao (bang co the xuat hien sau khi dich vu
-    chay); da khoi tao va auto_check = 1 thi goi check_once() (muc 10)."""
-
-    def __init__(self, svc) -> None:
-        super().__init__(daemon=True, name="auto-check")
-        self.svc = svc
-        self.stop = threading.Event()
-
-    def run(self) -> None:
-        while not self.stop.wait(AUTO_INTERVAL):
-            try:
-                if self.svc.state.get_checked_snapshot(self.svc.table) is None:
-                    self.svc.khoi_tao()
-                elif self.svc.state.get_auto_check(self.svc.table):
-                    self.svc.gate.check_once()
-            except Exception:
-                log.exception("Vòng kiểm tự động lỗi")
-
-
-def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> FastAPI:
+def create_app(svc, khu_duyet: bool | None = None) -> FastAPI:
+    """Chỉ dựng trang web và API; vòng kiểm tự động do run.py bật (service.AutoChecker), không cần web."""
     app = FastAPI(title="ContractGate")
     duyet_on = khu_duyet_enabled() if khu_duyet is None else khu_duyet
 
@@ -103,15 +83,11 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
             raise HTTPException(404, "Khu duyệt đang tắt (ENABLE_KHU_DUYET=false)")
 
     cache = Cache()
-    if start_auto:
-        checker = AutoChecker(svc)
-        checker.start()
-        app.state.checker = checker
 
     if (WEB / "static").exists():
         app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
 
-    # ---- du lieu cho giao dien ---------------------------------------------------------------
+    # ---- dữ liệu cho giao diện ---------------------------------------------------------------
     def snapshots():
         return cache.get("snaps", 1.0, lambda: svc.adapter.list_snapshots(svc.table))
 
@@ -135,7 +111,7 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
         return out
 
     def latest_verdicts() -> dict[str, dict]:
-        """Ket luan gan nhat cho moi bao cao (cua ho so moi nhat co ket luan)."""
+        """Kết luận gần nhất cho mỗi báo cáo (của hồ sơ mới nhất có kết luận)."""
         out: dict[str, dict] = {}
         for inc in svc.state.list_incidents():
             for v in svc.state.list_verdicts(inc.incident_id):
@@ -218,8 +194,8 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
         }
 
     def rows_preview(inc) -> list[dict]:
-        """Toi da ROW_PREVIEW dong nghi loi cua ho so dang cho, gia tri o snapshot da kiem moi nhat
-        (cung snapshot B8 vua xet). Dong da bi xoa o nguon thi khong con trong danh sach."""
+        """Tối đa ROW_PREVIEW dòng nghi lỗi của hồ sơ đang chờ, giá trị ở snapshot đã kiểm mới nhất
+        (cùng snapshot B8 vừa xét). Dòng đã bị xóa ở nguồn thì không còn trong danh sách."""
         if inc.status != "cho_duyet" or not inc.row_keys:
             return []
         checked = svc.state.get_checked_snapshot(svc.table)
@@ -233,12 +209,12 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
 
         try:
             return cache.get(f"rows:{inc.incident_id}", 3600.0, load, checked)
-        except Exception as e:  # noqa: BLE001 - xem truoc la phu, khong lam hong trang
+        except Exception as e:  # noqa: BLE001 - xem trước là phụ, không làm hỏng trang
             log.warning("Đọc dòng nghi lỗi #%s lỗi: %s", inc.incident_id, e)
             return []
 
     def closed_text(inc) -> str:
-        """Ho so da dong: tu dong (nguon da sach) hay nguoi duyet tha (kem ghi chu ly do)."""
+        """Hồ sơ đã đóng: tự đóng (nguồn đã sạch) hay người duyệt thả (kèm ghi chú lý do)."""
         if inc.status == "tu_dong_sach":
             lo = batch_seq(svc.state, svc.table, inc.fix_snapshot)
             where = f"lô {lo}" if lo is not None else f"snapshot {inc.fix_snapshot}"
@@ -278,7 +254,7 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
     @app.post("/api/check-step")
     def post_check():
         if svc.state.get_checked_snapshot(svc.table) is None:
-            # Chua khoi tao (bang chua co luc dich vu khoi dong): nut kiem lam viec khoi tao truoc.
+            # Chưa khởi tạo (bảng chưa có lúc dịch vụ khởi động): nút kiểm làm việc khởi tạo trước.
             latest = svc.khoi_tao()
             cache.clear()
             msg = (
@@ -324,7 +300,7 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
 
     @app.post("/api/incidents/{iid}/notes")
     def post_note(iid: int, body: dict | None = Body(None)):
-        """Ghi chu (muc 11): chi ghi incident_notes, khong doi trang thai, khong go ghim."""
+        """Ghi chú (mục 11): chỉ ghi incident_notes, không đổi trạng thái, không gỡ ghim."""
         require_duyet()
         b = body or {}
         _review_call(svc.reviewer.add_note, iid, b.get("nguoi_ghi", ""), b.get("noi_dung", ""))
@@ -332,7 +308,7 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
 
     @app.post("/api/incidents/{iid}/release")
     def post_release(iid: int, body: dict | None = Body(None)):
-        """Tha: du lieu dung (muc 11). Thieu xac_nhan hoac ghi chu rong -> 400; da dong -> 409."""
+        """Thả: dữ liệu đúng (mục 11). Thiếu xac_nhan hoặc ghi chú rỗng -> 400; đã đóng -> 409."""
         require_duyet()
         b = body or {}
         res = _review_call(
@@ -388,8 +364,8 @@ def create_app(svc, start_auto: bool = True, khu_duyet: bool | None = None) -> F
 
     @app.post("/api/khoi-tao")
     def post_khoi_tao():
-        """Khoi tao lai (SPEC 3.3 muc 10): chi xoa so sach cua ContractGate, hoc lai tu du lieu dang
-        co. Khong dong toi du lieu trong kho."""
+        """Khởi tạo lại (SPEC 3.3 mục 10): chỉ xóa sổ sách của ContractGate, học lại từ dữ liệu đang
+        có. Không động tới dữ liệu trong kho."""
         try:
             latest = svc.khoi_tao(lam_lai=True)
         finally:

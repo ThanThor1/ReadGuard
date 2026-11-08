@@ -1,4 +1,4 @@
-"""Tien ich cho test integration: truy van Trino/Postgres va cho CDC."""
+"""Tiện ích cho test integration: truy vấn Trino/Postgres và chờ CDC."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def pg(sql: str, db: str = "shop"):
 
 
 def data_snapshots() -> list[tuple]:
-    """Snapshot co thay doi du lieu (bo snapshot rong luc tao bang)."""
+    """Snapshot có thay đổi dữ liệu (bỏ snapshot rỗng lúc tạo bảng)."""
     try:
         rows = tq(
             'SELECT snapshot_id, parent_id, operation, summary FROM iceberg.raw."orders$snapshots" ORDER BY committed_at'

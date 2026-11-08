@@ -17,14 +17,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# adapters/memory.py (kho gia trong bo nho, chay SQL bang DuckDB): cho test, khong can khi chay that.
+# adapters/memory.py (kho giả trong bộ nhớ, chạy SQL bằng DuckDB): cho test, không cần khi chạy thật.
 memory = ["duckdb==1.5.6"]
 dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "duckdb==1.5.6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# Trang quan tri dong goi cung package: cai khong editable (Docker, pip install .) van co web/.
+# Trang quản trị đóng gói cùng package: cài không editable (Docker, pip install .) vẫn có web/.
 [tool.setuptools.package-data]
 contractgate = ["web/*.html", "web/static/*"]
 
@@ -38,9 +38,9 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "BLE"]
-# Chu tieng Viet trong chuoi/comment khong phai loi "ky tu mo ho"; dong dai do chuoi trace.
+# Chữ tiếng Việt trong chuỗi/comment không phải lỗi "ký tự mơ hồ"; dòng dài do chuỗi trace.
 ignore = ["E501", "RUF001", "RUF002", "RUF003", "UP042"]
 
 [tool.ruff.lint.per-file-ignores]
-# FastAPI khai bao body bang Body(...) trong tham so mac dinh - idiom cua thu vien.
+# FastAPI khai báo body bằng Body(...) trong tham số mặc định - idiom của thư viện.
 "src/contractgate/api.py" = ["B008"]

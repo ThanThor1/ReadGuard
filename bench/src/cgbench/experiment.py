@@ -1,10 +1,10 @@
-"""Thi nghiem benchmark (muc 13): tiem drift kieu CDC, hai dap an, sau baseline + ContractGate.
+"""Thí nghiệm benchmark (mục 13): tiêm drift kiểu CDC, hai đáp án, sáu baseline + ContractGate.
 
-Benchmark CHI DO LOI (bo luat): du lieu va dap an tinh bang DuckDB trong bo nho, loi duoc goi truc
-tiep (`core.drift`, `core.rules`). Khong can Docker.
+Benchmark CHỈ ĐO LÕI (bộ luật): dữ liệu và đáp án tính bằng DuckDB trong bộ nhớ, lõi được gọi trực
+tiếp (`core.drift`, `core.rules`). Không cần Docker.
 
-Moi ca = (seed, kich ban drift, bao cao). Mot ca "that su sai" o nguong tau khi ket qua tren du lieu
-co drift lech ket qua tren ban sach qua tau (hoac tap dong khac).
+Mỗi ca = (seed, kịch bản drift, báo cáo). Một ca "thật sự sai" ở ngưỡng tau khi kết quả trên dữ liệu
+có drift lệch kết quả trên bản sạch quá tau (hoặc tập dòng khác).
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ from cgbench.data import DriftSpec, StructLab, TpchLab
 from cgbench.workload import BenchReport
 
 TAUS = (0.0, 0.001, 0.01, 0.05)
-B5_CHANGE = 0.5  # B5: giu khi mot o so doi qua 50% so voi snapshot truoc
-B2_FACTOR = 5.0  # B2: dong co gia tri tien ngoai [min/5, max*5] cua lo hoc la vi pham
+B5_CHANGE = 0.5  # B5: giữ khi một ô số đổi quá 50% so với snapshot trước
+B2_FACTOR = 5.0  # B2: dòng có giá trị tiền ngoài [min/5, max*5] của lô học là vi phạm
 EPS = 1e-9
 
 SHIPMODES = ("AIR", "FOB", "MAIL", "RAIL", "REG AIR", "SHIP", "TRUCK")
@@ -92,7 +92,7 @@ def drift_specs(quick: bool = False) -> list[DriftSpec]:
 
 
 # --------------------------------------------------------------------------------------------
-# So sanh ket qua
+# So sánh kết quả
 # --------------------------------------------------------------------------------------------
 
 
@@ -120,13 +120,13 @@ def _rel(a, b) -> float:
 
 
 def deviation(rows: list[dict], truth: list[dict], ignore_new_keys: bool = False) -> float:
-    """Do lech lon nhat (tuong doi) giua hai ket qua; inf neu tap dong khac."""
+    """Độ lệch lớn nhất (tương đối) giữa hai kết quả; inf nếu tập dòng khác."""
     a, b = _keyed(rows), _keyed(truth)
     keys = a.keys() & b.keys() if ignore_new_keys else a.keys() | b.keys()
     if not ignore_new_keys and a.keys() != b.keys():
         return math.inf
     if ignore_new_keys and not (b.keys() <= a.keys()):
-        return math.inf  # mat nhom cu
+        return math.inf  # mất nhóm cũ
     worst = 0.0
     for k in keys:
         ra, rb = a[k], b[k]
@@ -141,7 +141,7 @@ def deviation(rows: list[dict], truth: list[dict], ignore_new_keys: bool = False
 
 
 # --------------------------------------------------------------------------------------------
-# Nhan drift
+# Nhãn drift
 # --------------------------------------------------------------------------------------------
 
 
@@ -174,7 +174,7 @@ def detected_labels(
 
 
 # --------------------------------------------------------------------------------------------
-# Dap an cau truc (50 CSDL ngau nhien nho)
+# Đáp án cấu trúc (50 CSDL ngẫu nhiên nhỏ)
 # --------------------------------------------------------------------------------------------
 
 
@@ -191,13 +191,13 @@ class StructuralTruth:
             self.lab.make_views(i, f"c{i}", None)
             try:
                 self._clean[key] = self.lab.run(f"c{i}", rep.sql_run)
-            except Exception:  # noqa: BLE001 - truy van khong chay duoc tren CSDL nho
+            except Exception:  # noqa: BLE001 - truy vấn không chạy được trên CSDL nhỏ
                 self._clean[key] = None
         return self._clean[key]
 
     def informative(self, rep: BenchReport) -> bool:
-        """Bao cao cho ket qua khac nhau tren cac CSDL nho? Neu luon rong/hang (vd bo loc qua hep
-        khong dong nao khop) thi phep thu khong noi duoc gi: dap an cau truc la 'khong xac dinh'."""
+        """Báo cáo cho kết quả khác nhau trên các CSDL nhỏ? Nếu luôn rỗng/hằng (vd bộ lọc quá hẹp
+        không dòng nào khớp) thì phép thử không nói được gì: đáp án cấu trúc là 'không xác định'."""
         seen = set()
         for i in range(self.lab.n_db):
             rows = self._clean_rows(rep, i)
@@ -225,7 +225,7 @@ class StructuralTruth:
                 self._views[i] = spec.signature()
             try:
                 dirty = self.lab.run(f"d{i}", rep.sql_run)
-            except Exception:  # noqa: BLE001 - vd so sanh chuoi moi voi kieu khac
+            except Exception:  # noqa: BLE001 - vd so sánh chuỗi mới với kiểu khác
                 changed = True
                 break
             if deviation(dirty, clean) > EPS:
@@ -236,7 +236,7 @@ class StructuralTruth:
 
 
 # --------------------------------------------------------------------------------------------
-# Vong thi nghiem
+# Vòng thí nghiệm
 # --------------------------------------------------------------------------------------------
 
 
@@ -246,13 +246,13 @@ class Case:
     batch: int
     spec: DriftSpec
     report: BenchReport
-    dev: float  # do lech cua ket qua co drift so voi dap an
-    dev_b2: float  # do lech khi B2 loai ban ghi vi pham
+    dev: float  # độ lệch của kết quả có drift so với đáp án
+    dev_b2: float  # độ lệch khi B2 loại bản ghi vi phạm
     struct_change: bool | None
     labels: dict[str, list[DriftLabel]]
     held: dict[str, dict[str, bool]] = field(
         default_factory=dict
-    )  # nguon nhan -> phuong phap -> giu?
+    )  # nguồn nhãn -> phương pháp -> giữ?
     verdict: dict[str, Verdict] = field(default_factory=dict)
     rule_ids: dict[str, list[str]] = field(default_factory=dict)
     core_ms: float = 0.0
@@ -266,7 +266,7 @@ def _reads(rep: BenchReport) -> set[str]:
 
 
 def _violations(train: dict[str, list[dict]]) -> dict[str, str]:
-    """Vi tu SQL cho cac dong vi pham hop dong (B2), hoc tu cac lo binh thuong."""
+    """Vị từ SQL cho các dòng vi phạm hợp đồng (B2), học từ các lô bình thường."""
     preds = {}
     for t, contract in CONTRACTS.items():
         parts = []
@@ -279,7 +279,7 @@ def _violations(train: dict[str, list[dict]]) -> dict[str, str]:
             if spec.kind == "category":
                 allowed = ", ".join(f"'{a}'" for a in spec.allowed)
                 parts.append(f"({name} NOT IN ({allowed}))")
-            if len(vals) == len(rows):  # cot chua tung NULL: NULL la vi pham
+            if len(vals) == len(rows):  # cột chưa từng NULL: NULL là vi phạm
                 parts.append(f"({name} IS NULL)")
         preds[t] = " OR ".join(parts) or "FALSE"
     return preds
@@ -365,7 +365,7 @@ def run_experiment(
 
 
 # --------------------------------------------------------------------------------------------
-# Chi so
+# Chỉ số
 # --------------------------------------------------------------------------------------------
 
 
@@ -386,8 +386,8 @@ def metrics(cases: list[Case], groups: dict[str, set[str]]) -> list[dict]:
                     false_hold = sum((not w) and h for w, h in zip(wrong, held, strict=True))
                     drift_cases = [c for c in cs if c.spec.kind != "valid_change"]
                     safety = sum(1 for c in drift_cases if c.struct_change and not c.held[src][m])
-                    # Chan oan theo dap an CAU TRUC: giu ma drift khong the doi ket qua tren bat ky CSDL nao
-                    # da thu (tach khoi oan "do du lieu cu the khong cham toi").
+                    # Chẩn đoán theo đáp án CẤU TRÚC: giữ mà drift không thể đổi kết quả trên bất kỳ CSDL nào
+                    # đã thử (tách khỏi oan "do dữ liệu cụ thể không chạm tới").
                     no_struct = [c for c in drift_cases if c.struct_change is False]
                     oan_ct = sum(1 for c in no_struct if c.held[src][m])
                     row = {

@@ -1,19 +1,19 @@
-"""Dong nghi loi cua ho so va kiem lai sau khi nguon sua (SPEC 3.2 muc 8.1, buoc B5 va B8).
+"""Dòng nghi lỗi của hồ sơ và kiểm lại sau khi nguồn sửa (SPEC 3.2 mục 8.1, bước B5 và B8).
 
-Nam ngoai bo luat da dong bang (drift.py gan nhan cho CA LO; o day xet TUNG DONG cua lo do).
+Nằm ngoài bộ luật đã đóng băng (drift.py gắn nhãn cho CẢ LÔ; ở đây xét TỪNG DÒNG của lô đó).
 
-- B5 `suspect_rows`: dong nao trong lo mang dau hieu loi -> incidents.row_keys. Lo tron chi dua dong
-  loi vao; dong binh thuong cung lo khong bi dua vao.
-- B8 `check_rows` / `all_clean`: o snapshot moi, moi dong trong row_keys hoac da bi xoa, hoac da sach
-  -> ho so tu dong. KHONG dua vao viec "snapshot moi sach": phan thay doi cua S sach chi noi cac dong
-  moi cua S khong co drift, khong noi cac dong loi cu da duoc sua.
+- B5 `suspect_rows`: dòng nào trong lô mang dấu hiệu lỗi -> incidents.row_keys. Lô trộn chỉ đưa dòng
+  lỗi vào; dòng bình thường cùng lô không bị đưa vào.
+- B8 `check_rows` / `all_clean`: ở snapshot mới, mọi dòng trong row_keys hoặc đã bị xóa, hoặc đã sạch
+  -> hồ sơ tự đóng. KHÔNG dựa vào việc "snapshot mới sạch": phần thay đổi của S sạch chỉ nói các dòng
+  mới của S không có drift, không nói các dòng lỗi cũ đã được sửa.
 
-Hai cho khac nguyen van bang muc 8.1 voi unit_change (do tren du lieu bo sinh,
+Hai chỗ khác nguyên văn bảng mục 8.1 với unit_change (đo trên dữ liệu bộ sinh,
 ghi trong NOTES.md):
-- Nghi loi: `r = gia_tri / median` gan muc k hon muc 1 theo thang log (r > sqrt(k), hoac r < sqrt(k)
-  khi k < 1). Nguong +-25% quanh k chi bat 38-55% so don bi nhan 1000 vi gia trai rong 50-2000.
-- Da sach: gia tri o S bang gia tri luc loi chia k (+-25%). Nguong theo median coi ~3% don binh
-  thuong (giam gia nho, 1/r ~ 10) la chua sach, ho so co the khong bao gio tu dong.
+- Nghi lỗi: `r = gia_tri / median` gần mức k hơn mức 1 theo thang log (r > sqrt(k), hoặc r < sqrt(k)
+  khi k < 1). Ngưỡng +-25% quanh k chỉ bắt 38-55% số đơn bị nhân 1000 vì giá trải rộng 50-2000.
+- Đã sạch: giá trị ở S bằng giá trị lúc lỗi chia k (+-25%). Ngưỡng theo median coi ~3% đơn bình
+  thường (giảm giá nhỏ, 1/r ~ 10) là chưa sạch, hồ sơ có thể không bao giờ tự đóng.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def _suspect_value(v, label: DriftLabel, prof: ColumnProfile | None, allowed: se
     if label.drift_type is DriftType.UNIT_CHANGE:
         x, k = _num(v), label.k
         if x is None or x == 0 or not k or k == 1 or prof is None or not prof.median:
-            # 0 nhan hay chia k van la 0: dong khong mang thong tin ve don vi.
+            # 0 nhân hay chia k vẫn là 0: dòng không mang thông tin về đơn vị.
             return False
         r = x / prof.median
         return r > math.sqrt(k) if k > 1 else r < math.sqrt(k)
@@ -56,7 +56,7 @@ def _suspect_value(v, label: DriftLabel, prof: ColumnProfile | None, allowed: se
         return v is not None and str(v) not in allowed
     if label.drift_type is DriftType.NULL_SPIKE:
         return v is None
-    return False  # structural: khong chon dong
+    return False  # structural: không chọn dòng
 
 
 def suspect_rows(
@@ -65,7 +65,7 @@ def suspect_rows(
     profiles: dict[str, ColumnProfile],
     contract: Contract,
 ) -> list[int]:
-    """B5: order_id cac dong thay doi cua lo mang dau hieu loi theo it nhat mot nhan cua ho so."""
+    """B5: order_id các dòng thay đổi của lô mang dấu hiệu lỗi theo ít nhất một nhãn của hồ sơ."""
     key = key_column(contract)
     out: set = set()
     for lb in labels:
@@ -78,7 +78,7 @@ def suspect_rows(
 
 
 def recheck_sql(incident: Incident, contract: Contract) -> str:
-    """Cau SQL B8 doc lai dung cac dong cua ho so (`FROM <bang>`: adapter doc bang tai snapshot)."""
+    """Câu SQL B8 đọc lại đúng các dòng của hồ sơ (`FROM <bang>`: adapter đọc bảng tại snapshot)."""
     key = key_column(contract)
     for c in incident.columns:
         if c not in contract.columns:
@@ -94,7 +94,7 @@ class RowCheck:
     clean: list = field(default_factory=list)
     deleted: list = field(default_factory=list)
     dirty: list = field(default_factory=list)
-    reason: str = ""  # vi sao khong the tu dong (structural, row_keys rong)
+    reason: str = ""  # vì sao không thể tự đóng (structural, row_keys rỗng)
 
     @property
     def summary(self) -> str:
@@ -110,7 +110,7 @@ class RowCheck:
 def _unit_fixed(v_then, v_now, k: float) -> bool:
     then = _num(v_then)
     if then is None:
-        return True  # luc loi la NULL: cot nay khong mang thong tin ve don vi
+        return True  # lúc lỗi là NULL: cột này không mang thông tin về đơn vị
     now = _num(v_now)
     if now is None:
         return False
@@ -127,10 +127,10 @@ def check_rows(
     contract: Contract,
     rows_then: list[dict] | None = None,
 ) -> RowCheck:
-    """B8: tung dong trong row_keys o snapshot moi - da xoa, da sach, hay van loi.
+    """B8: từng dòng trong row_keys ở snapshot mới - đã xóa, đã sạch, hay vẫn lỗi.
 
-    rows_now: cac dong do doc tai snapshot moi (dong khong con thi khong co trong danh sach).
-    rows_then: cac dong do tai snapshot cua ho so (can cho unit_change: so voi gia tri luc loi).
+    rows_now: các dòng đó đọc tại snapshot mới (dòng không còn thì không có trong danh sách).
+    rows_then: các dòng đó tại snapshot của hồ sơ (cần cho unit_change: so với giá trị lúc lỗi).
     """
     if incident.drift_type is DriftType.STRUCTURAL:
         return RowCheck(False, reason="Drift cấu trúc không tự đóng (chỉ Thả hoặc hết hạn)")
@@ -171,5 +171,5 @@ def all_clean(
     contract: Contract,
     rows_then: list[dict] | None = None,
 ) -> bool:
-    """Moi order_id trong row_keys hoac khong con o S, hoac da sach (muc 8.1, B8)."""
+    """Mọi order_id trong row_keys hoặc không còn ở S, hoặc đã sạch (mục 8.1, B8)."""
     return check_rows(incident, rows_now, profiles, contract, rows_then).ok

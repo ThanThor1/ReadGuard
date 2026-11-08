@@ -1,6 +1,6 @@
-"""Luat kien truc (SPEC 3.3 muc 5): core/ chi dung thu vien chuan, sqlglot, pyyaml; ContractGate khong
-import thanh phan nao khac cua repo (demo, cdc, bench), khong biet database nguon, va khong co cau SQL
-nao ghi, xoa hay sua du lieu ngoai so sach SQLite cua chinh no. Khong co ngoai le cho cong cu demo."""
+"""Luật kiến trúc (SPEC 3.3 mục 5): core/ chỉ dùng thư viện chuẩn, sqlglot, pyyaml; ContractGate không
+import thành phần nào khác của repo (demo, cdc, bench), không biết database nguồn, và không có câu SQL
+nào ghi, xóa hay sửa dữ liệu ngoài sổ sách SQLite của chính nó. Không có ngoại lệ cho công cụ demo."""
 
 import ast
 import re
@@ -57,7 +57,7 @@ def test_forbidden_libraries_named_explicitly():
         assert not ({m.split(".")[0] for m in _imports(f)} & forbidden), f.name
 
 
-# ---- SPEC 3.3: san pham doc lap, khong ma demo ------------------------------------------------
+# ---- SPEC 3.3: sản phẩm độc lập, không mã demo ------------------------------------------------
 
 OTHER_COMPONENTS = ("cgdemo", "cdc_ingest", "cgbench", "contractgate.pipeline", "psycopg")
 
@@ -72,16 +72,16 @@ def test_no_import_of_other_components():
     assert not bad, f"ContractGate import thành phần khác của repo hoặc driver Postgres: {bad}"
 
 
-# Cau lenh lam doi du lieu. CREATE OR REPLACE bang dau ra bao_cao.* (publish, B9) khong nam trong danh
-# sach: do la bang ContractGate tu so huu.
+# Câu lệnh làm đổi dữ liệu. CREATE OR REPLACE bảng đầu ra bao_cao.* (publish, B9) không nằm trong danh
+# sách: đó là bảng ContractGate tự sở hữu.
 WRITE_SQL = re.compile(
     r"\b(INSERT\s+INTO|DELETE\s+FROM|TRUNCATE|DROP\s+(TABLE|SCHEMA|VIEW)|ALTER\s+TABLE|MERGE\s+INTO"
     r"|UPDATE\s+\w+\s+SET)\b",
     re.IGNORECASE,
 )
-OWN_LEDGER = "adapters/sqlite_state.py"  # so sach SQLite rieng cua ContractGate (SPEC muc 9)
-# Kho gia cho test: nap ban sao snapshot vao DuckDB trong bo nho cua chinh no de chay SQL; khong cham kho
-# that nao.
+OWN_LEDGER = "adapters/sqlite_state.py"  # sổ sách SQLite riêng của ContractGate (SPEC mục 9)
+# Kho giả cho test: nạp bản sao snapshot vào DuckDB trong bộ nhớ của chính nó để chạy SQL; không chạm kho
+# thật nào.
 MEMORY_ADAPTER = "adapters/memory.py"
 
 
@@ -109,8 +109,8 @@ def test_ledger_sql_only_touches_own_tables():
         m.group(2).lower()
         for m in re.finditer(r"\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+(\w+)", text, re.I)
     }
-    targets.discard("t")  # vong lap `DELETE FROM {t}` cua reset() chay tren TABLES
-    targets.discard("set")  # `ON CONFLICT ... DO UPDATE SET` cua lenh upsert, khong phai ten bang
+    targets.discard("t")  # vòng lặp `DELETE FROM {t}` của reset() chạy trên TABLES
+    targets.discard("set")  # `ON CONFLICT ... DO UPDATE SET` của lệnh upsert, không phải tên bảng
     assert targets <= set(TABLES), targets - set(TABLES)
 
 

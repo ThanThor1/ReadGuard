@@ -1,4 +1,4 @@
-"""Spike 2a: PyIceberg ghi mot lo INSERT/UPDATE/DELETE co thanh DUNG MOT snapshot khong?"""
+"""Spike 2a: PyIceberg ghi một lô INSERT/UPDATE/DELETE có thành ĐÚNG MỘT snapshot không?"""
 
 import datetime as dt
 
@@ -34,24 +34,24 @@ def snap_count():
     return len(tbl.snapshots())
 
 
-# Lo 1: chi INSERT
+# Lô 1: chỉ INSERT
 n0 = snap_count()
 tbl.append(batch([(i, now, 100.0 + i, 5.0, "PAID", f"u{i}@x.vn", now) for i in range(1, 6)]))
 print("append: them", snap_count() - n0, "snapshot")
 
-# Lo 2: INSERT 6, UPDATE 2, DELETE 3 trong mot transaction
+# Lô 2: INSERT 6, UPDATE 2, DELETE 3 trong một transaction
 n0 = snap_count()
 up = batch(
     [(2, now, 999.0, 1.0, "SHIPPED", "u2@x.vn", now), (6, now, 106.0, 0.0, "PAID", None, now)]
 )
 with tbl.transaction() as tx:
-    tx.delete(In("order_id", [2, 3, 6]))  # xoa ban cu cua dong UPDATE va dong DELETE
+    tx.delete(In("order_id", [2, 3, 6]))  # xóa bản cũ của dòng UPDATE và dòng DELETE
     tx.append(up)
 added = snap_count() - n0
 ops = [(s.snapshot_id, s.summary.operation.value) for s in tbl.snapshots()[-added:]]
 print("delete+append trong 1 transaction: them", added, "snapshot", ops)
 
-# Thu upsert co san
+# Thử upsert có sẵn
 n0 = snap_count()
 tbl.upsert(
     batch(

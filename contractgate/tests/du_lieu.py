@@ -1,7 +1,7 @@
-"""Sinh lo don hang cho test cua ContractGate (khong can Docker, khong can demo/).
+"""Sinh lô đơn hàng cho test của ContractGate (không cần Docker, không cần demo/).
 
-Ban chep NGUYEN VAN cac ham thuan cua bo sinh demo (`demo/src/cgdemo/nguon.py`), cung seed, de so lieu
-va ma tran 8.3 y het: test cua san pham phai chay khi chi cai `contractgate`, nen khong import demo/.
+Bản chép NGUYÊN VĂN các hàm thuần của bộ sinh demo (`demo/src/cgdemo/nguon.py`), cùng seed, để số liệu
+và ma trận 8.3 y hệt: test của sản phẩm phải chạy khi chỉ cài `contractgate`, nên không import demo/.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def _pick_status(rng: random.Random) -> str:
 
 
 def make_clean_orders(start_id: int, day: date, n: int, rng: random.Random) -> list[dict]:
-    """Don binh thuong: gia nghin dong 50-2000 (trung vi ~300), giam gia 0-20%, email null ~1%."""
+    """Đơn bình thường: giá nghìn đồng 50-2000 (trung vị ~300), giảm giá 0-20%, email null ~1%."""
     out = []
     base = datetime(day.year, day.month, day.day, 8, 0, 0)
     for i in range(n):
@@ -54,9 +54,9 @@ def make_clean_orders(start_id: int, day: date, n: int, rng: random.Random) -> l
 def apply_scenario(
     clean: list[dict], scenario: str, rng: random.Random, touched: set[int] | None = None
 ) -> list[dict]:
-    """Ap kich ban drift O NGUON, giong loi do backend gay ra. Tra ve ban ghi vao Postgres nguon.
+    """Áp kịch bản drift Ở NGUỒN, giống lỗi do backend gây ra. Trả về bản ghi vào Postgres nguồn.
 
-    touched: chi so cac don bi loi cham toi (lo tron); None = moi don.
+    touched: chỉ số các đơn bị lỗi chạm tới (lô trộn); None = mọi đơn.
     """
     if scenario not in SCENARIOS:
         raise ValueError(f"Kịch bản không hợp lệ: {scenario}")
@@ -85,11 +85,11 @@ def make_batch(
     batch_no: int = 0,
     ti_le_loi: float = 1.0,
 ) -> tuple[list[dict], list[dict]]:
-    """(dong ghi vao nguon, dong sach cho `truth`). Tat dinh theo (seed, batch_no).
+    """(dòng ghi vào nguồn, dòng sạch cho `truth`). Tất định theo (seed, batch_no).
 
-    ti_le_loi < 1 (lo tron, muc 6.4): chi ti le don nay bi kich ban cham toi, phan con lai binh
-    thuong; trong cac don bi cham, kich ban ap nhu mot lo thuong (new_value: 30% cua so do). Don bi
-    cham chon bang luong ngau nhien rieng: ti_le_loi = 1 cho dung chuoi ngau nhien cua ban truoc.
+    ti_le_loi < 1 (lô trộn, mục 6.4): chỉ tỉ lệ đơn này bị kịch bản chạm tới, phần còn lại bình
+    thường; trong các đơn bị chạm, kịch bản áp như một lô thường (new_value: 30% của số đó). Đơn bị
+    chạm chọn bằng luồng ngẫu nhiên riêng: ti_le_loi = 1 cho đúng chuỗi ngẫu nhiên của bản trước.
     """
     if not 0.0 <= ti_le_loi <= 1.0:
         raise ValueError(f"ti_le_loi phải trong [0, 1]: {ti_le_loi}")
@@ -116,14 +116,14 @@ def plan_source_fix(
     mode: str,
     params: dict,
 ) -> tuple[list[dict], list[int]]:
-    """Doi nguon sua gi (muc 6.4): (cac dong sau khi sua, cac order_id xoa). Ham thuan, khong cham DB.
+    """Đội nguồn sửa gì (mục 6.4): (các dòng sau khi sửa, các order_id xóa). Hàm thuần, không chạm DB.
 
-    current: dong hien co o nguon; truth: ban sach (doi nguon biet gia tri dung cua don minh).
-    params: {"drift_type", "columns", "k"} lay tu ho so - nguoi goi chuyen sang, pipeline khong biet ho so.
-      sua          unit_change: chia lai cac cot tien cho k; new_value/null_spike: tra ve gia tri dung
-      xoa          DELETE cac don do (du lieu rac)
-      sua_mot_phan chi sua nua dau danh sach
-      sua_nham     unit_change: chia cho k/10 thay vi k
+    current: dòng hiện có ở nguồn; truth: bản sạch (đội nguồn biết giá trị đúng của đơn mình).
+    params: {"drift_type", "columns", "k"} lấy từ hồ sơ - người gọi chuyển sang, pipeline không biết hồ sơ.
+      sua          unit_change: chia lại các cột tiền cho k; new_value/null_spike: trả về giá trị đúng
+      xoa          DELETE các đơn đó (dữ liệu rác)
+      sua_mot_phan chỉ sửa nửa đầu danh sách
+      sua_nham     unit_change: chia cho k/10 thay vì k
     """
     if mode not in FIX_MODES:
         raise ValueError(f"Chế độ sửa không hợp lệ: {mode}")
@@ -144,7 +144,7 @@ def plan_source_fix(
     for i in ids:
         r = dict(current[i])
         if i in truth and all(_same(r.get(c), truth[i].get(c)) for c in cols):
-            continue  # don da dung (vd da sua o lan truoc): doi nguon khong sua lai, khong chia lan hai
+            continue  # đơn đã đúng (vd đã sửa ở lần trước): đội nguồn không sửa lại, không chia lần hai
         if kind == "unit_change":
             k = float(params["k"]) / (10 if mode == "sua_nham" else 1)
             for c in cols:
@@ -152,7 +152,7 @@ def plan_source_fix(
                     r[c] = r[c] / k
         else:
             if i not in truth:
-                continue  # khong biet gia tri dung thi doi nguon khong sua don nay
+                continue  # không biết giá trị đúng thì đội nguồn không sửa đơn này
             for c in cols:
                 r[c] = truth[i][c]
         out.append(r)

@@ -1,4 +1,4 @@
-"""Spike 2b: mot cau MERGE qua Trino ap INSERT/UPDATE/DELETE thanh DUNG MOT snapshot."""
+"""Spike 2b: một câu MERGE qua Trino áp INSERT/UPDATE/DELETE thành ĐÚNG MỘT snapshot."""
 
 from _common import q, trino_cur
 
@@ -14,7 +14,7 @@ def snaps():
 
 
 before = len(snaps())
-# op: c = insert, u = update, d = delete. Moi order_id chi mot dong (lay su kien cuoi cung).
+# op: c = insert, u = update, d = delete. Mỗi order_id chỉ một dòng (lấy sự kiện cuối cùng).
 merge = f"""
 MERGE INTO {T} t
 USING (VALUES

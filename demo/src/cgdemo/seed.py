@@ -1,8 +1,8 @@
-"""Lan dung demo dau tien (service `demo-seed`, chay mot lan; SPEC 3.3 muc 14.1).
+"""Lần dựng demo đầu tiên (service `demo-seed`, chạy một lần; SPEC 3.3 mục 14.1).
 
-Postgres nguon con rong thi gui 5 lo binh thuong va cho CDC tao du 5 snapshot; ContractGate chi khoi
-dong sau buoc nay nen tu hoc profile tu dung 5 lo do. Nguon da co don thi khong gui them: `docker
-compose up` lan sau khong lam doi du lieu.
+Postgres nguồn còn rỗng thì gửi 5 lô bình thường và chờ CDC tạo đủ 5 snapshot; ContractGate chỉ khởi
+động sau bước này nên tự học profile từ đúng 5 lô đó. Nguồn đã có đơn thì không gửi thêm: `docker
+compose up` lần sau không làm đổi dữ liệu.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Spike 4: lay cac dong moi/bi doi (anh sau) giua hai snapshot."""
+"""Spike 4: lấy các dòng mới/bị đổi (ảnh sau) giữa hai snapshot."""
 
 from _common import q, trino_cur
 
@@ -7,7 +7,7 @@ snaps = q(
     cur,
     'SELECT snapshot_id, parent_id FROM iceberg.raw."spike_orders$snapshots" ORDER BY committed_at',
 )
-prev, curr = snaps[-2][0], snaps[-1][0]  # lan MERGE cua spike 2b
+prev, curr = snaps[-2][0], snaps[-1][0]  # lần MERGE của spike 2b
 
 print("== Cach 1: ham table_changes co san cua Trino")
 try:

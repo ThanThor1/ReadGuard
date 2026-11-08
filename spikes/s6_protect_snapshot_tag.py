@@ -1,4 +1,4 @@
-"""Spike 6: tag Iceberg (tao bang PyIceberg) giu snapshot dang ghim khi Trino expire_snapshots."""
+"""Spike 6: tag Iceberg (tạo bằng PyIceberg) giữ snapshot đang ghim khi Trino expire_snapshots."""
 
 from _common import q, trino_cur
 from pyiceberg.catalog import load_catalog
@@ -29,7 +29,7 @@ left = {r[0] for r in q(cur, 'SELECT snapshot_id FROM iceberg.raw."spike_orders$
 print("con lai:", left)
 print("doc snapshot ghim:", q(cur, f"SELECT COUNT(*) FROM {T} FOR VERSION AS OF {pinned}"))
 assert pinned in left and unpinned not in left
-# Go tag khi go ghim
+# Gỡ tag khi gỡ ghim
 tbl = cat.load_table("raw.spike_orders")
 tbl.manage_snapshots().remove_tag(f"cg_pin_{pinned}").commit()
 print(q(cur, 'SELECT name FROM iceberg.raw."spike_orders$refs"'))

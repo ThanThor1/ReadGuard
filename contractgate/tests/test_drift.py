@@ -21,7 +21,7 @@ def test_unit_change_on_price_and_discount(scenario_labels):
     labels = scenario_labels["unit_change"]
     assert _sig(labels) == [("discount", "unit_change"), ("price", "unit_change")]
     assert all(lb.k == 1000 for lb in labels)
-    # Ti so trung vi cua mot lo dao dong quanh k; SPEC chi doi hoi nam trong +-25% cua k.
+    # Tỉ số trung vị của một lô dao động quanh k; SPEC chỉ đòi hỏi nằm trong +-25% của k.
     assert all(750 <= lb.evidence["ti_so"] <= 1250 for lb in labels)
 
 
@@ -54,7 +54,7 @@ def test_division_detected_as_inverse_factor(profiles, contract):
 def test_ratio_outside_tolerance_is_not_unit_change(profiles, contract):
     rows = scenario_rows("normal")
     for r in rows:
-        r["price"] = r["price"] * 5  # 5 khong gan 10/100/1000 trong +-25%
+        r["price"] = r["price"] * 5  # 5 không gần 10/100/1000 trong +-25%
     assert [
         lb
         for lb in detect(rows, profiles, contract).labels

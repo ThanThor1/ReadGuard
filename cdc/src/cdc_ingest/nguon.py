@@ -1,7 +1,7 @@
-"""Bang nguon ma bo nap CDC theo doi (muc 6.1): ket noi Postgres, danh sach cot, DDL.
+"""Bảng nguồn mà bộ nạp CDC theo dõi (mục 6.1): kết nối Postgres, danh sách cột, DDL.
 
-Bo nap tu khai bao bang cua minh thay vi import bo sinh cua demo/: hai thanh phan doc lap, chi gap
-nhau o Postgres nguon.
+Bộ nạp tự khai báo bảng của mình thay vì import bộ sinh của demo/: hai thành phần độc lập, chỉ gặp
+nhau ở Postgres nguồn.
 """
 
 from __future__ import annotations

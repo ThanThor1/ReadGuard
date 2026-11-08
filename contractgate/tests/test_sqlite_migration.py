@@ -1,11 +1,11 @@
-"""SPEC 3.2 muc 15.2 viec 2: so sach cu (co Sua/Chap nhan/Bo) mo bang ban moi."""
+"""SPEC 3.2 mục 15.2 việc 2: sổ sách cũ (có Sửa/Chấp nhận/Bỏ) mở bằng bản mới."""
 
 import json
 import sqlite3
 
 from contractgate.adapters.sqlite_state import SqliteState
 
-# Luoc do bang incidents/pins cua SPEC 3.1 (truoc khi co row_keys, closed_at, incident_notes).
+# Lược đồ bảng incidents/pins của SPEC 3.1 (trước khi có row_keys, closed_at, incident_notes).
 OLD = """
 CREATE TABLE incidents (incident_id INTEGER PRIMARY KEY, table_name TEXT,
     snapshot_id INTEGER, prev_snapshot INTEGER, columns TEXT, drift_type TEXT, params TEXT,
@@ -25,8 +25,8 @@ def _old_db(path):
             " '{\"k\": 1000}', NULL, '{}', '[\"doanh_thu_ngay\"]', 'khan', ?, '2026-10-18T09:00:00')",
             (iid, 100 + iid, status),
         )
-    # B8 cu chua kip go: ghim con tro toi ho so da sua (1) va ho so dang cho (4); ghim chi con ho so
-    # da sua (2) thi phai bien mat.
+    # B8 cũ chưa kịp gỡ: ghim còn trỏ tới hồ sơ đã sửa (1) và hồ sơ đang chờ (4); ghim chỉ còn hồ sơ
+    # đã sửa (2) thì phải biến mất.
     db.execute("INSERT INTO pins VALUES ('doanh_thu_ngay', 'hold', 10, '[1, 4]', 5, 'luat')")
     db.execute("INSERT INTO pins VALUES ('so_don_ngay', 'hold', 10, '[1, 4]', 5, 'nhom')")
     db.execute("INSERT INTO pins VALUES ('don_gia_tri_cao', 'warn', NULL, '[2]', 5, 'luat')")
@@ -47,7 +47,7 @@ def test_migrate_statuses_and_orphan_pins(tmp_path):
     assert "#1 da_sua→tu_dong_sach" in ev["message"] and "don_gia_tri_cao" in ev["message"]
     assert st.list_notes() == []
 
-    # Mo lai lan hai: khong doi gi, khong ghi them nhat ky.
+    # Mở lại lần hai: không đổi gì, không ghi thêm nhật ký.
     st2 = SqliteState(path)
     assert {i.incident_id: i.status for i in st2.list_incidents()} == got
     assert sum(e["step"] == "MIGRATE" for e in st2.list_events()) == 1

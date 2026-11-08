@@ -1,15 +1,15 @@
-# Dich vu ContractGate (SPEC 3.3): api.py + vong kiem nen. Image khong chua cau hinh nao: gan contract,
-# reports.yaml va SQL tu ngoai (volume) va tro toi bang CG_CONTRACT, CG_REPORTS (xem README.md).
+# Dịch vụ ContractGate (SPEC 3.3): api.py + vòng kiểm nền. Image không chứa cấu hình nào: gắn contract,
+# reports.yaml và SQL từ ngoài (volume) và trỏ tới bằng CG_CONTRACT, CG_REPORTS (xem README.md).
 FROM python:3.12.13-slim-bookworm
 WORKDIR /build
-# Cai phu thuoc truoc (lop cache rieng), roi moi chep ma nguon.
+# Cài phụ thuộc trước (lớp cache riêng), rồi mới chép mã nguồn.
 COPY pyproject.toml /build/pyproject.toml
 RUN mkdir -p src/contractgate && touch src/contractgate/__init__.py \
  && pip install --no-cache-dir . \
  && pip uninstall -y contractgate \
  && rm -rf src build
 COPY src /build/src
-# Cai khong editable: web/ dong goi trong package nen khong phu thuoc thu muc ma nguon.
+# Cài không editable: web/ đóng gói trong package nên không phụ thuộc thư mục mã nguồn.
 RUN pip install --no-cache-dir --no-deps . && rm -rf /build
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 CG_HOST=0.0.0.0 CG_PORT=8000 \
