@@ -18,8 +18,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 
 | Mục | Giá trị |
 |---|---|
-| Thời điểm sinh báo cáo | 2026-11-07 20:55 |
-| Commit git | 72d6ab4 |
+| Thời điểm sinh báo cáo | 2026-11-08 08:42 |
+| Commit git | 3308372 |
 | Phần mềm | Python 3.11.15 · DuckDB 2.0.0 · sqlglot 30.30.0 · pandas 3.1.1 · numpy 2.4.6 |
 | Máy | AMD Ryzen 5 6600H with Radeon Graphics × 12 luồng, RAM 14.3 GB |
 | Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 480994, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m cg seeds-needed`, `runs/seeds_needed.json`) |
@@ -1146,6 +1146,36 @@ Các mức tau 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1 chỉ được repl
 | null_spike | 226.0 ± 5.8 | 247.6 ± 8.0 | 4.3 ± 0.2 | 218.2 ± 4.3 | 90.4 ± 2.9 | 28.5 ± 0.7 | 815.0 ± 18.9 | 26.0 ± 0.6 | 1.211 ± 0.000 | 1.073 ± 0.000 |
 
 Thời gian đo khi nhiều lần chạy song song trên cùng máy (4 tiến trình × 3 luồng DuckDB); không phải số đo khi chạy một mình. Ba cấu hình trên không dùng cache luồng; các cấu hình chỉ khác bộ phát hiện nạp log và kết quả truth/full từ cache nên có phase gen, apply, run_full thấp hơn (§10.4).
+
+## 7b. Chi phí trên Trino (chế độ production)
+
+Đo bằng `cg serve-trino --production` (M7, SPEC §14): chỉ chạy những gì sản phẩm cần để quyết định và hiển thị (16 báo cáo trên `full`; `revert_event` và các giả thuyết cho báo cáo đọc cột của sự cố đang mở), Trino một nút, 4 truy vấn song song, seed 0, mọi lô 0–30. Lô có sự cố: có ít nhất một sự cố mở. Cột "÷ full" là tỉ lệ so với chạy 16 báo cáo trên `full` ở cùng loại lô. Nguồn: `runs/m7/t4_production_<cấu hình>.json`.
+
+### 7b.1 `base_unit` (SF 0.1, 10 lô có sự cố, 21 lô không có; so với DuckDB: 676 kết quả, lệch 0; quyết định lệch 0)
+
+| Phần | Lô có sự cố: ms/lô | ÷ full | Lô không có sự cố: ms/lô | ÷ full |
+|---|---|---|---|---|
+| 16 báo cáo trên `full` | 3054 | 1.00 | 3511 | 1.00 |
+| `revert_event` × báo cáo đọc cột của sự cố | 604 | 0.20 | 0 | 0.00 |
+| Giả thuyết × báo cáo đọc cột của sự cố | 3656 | 1.20 | 0 | 0.00 |
+| Cập nhật `revert_event_lineitem` (áp lô, ghi đè bảng Iceberg, tag) | 670 | 0.22 | 707 | 0.20 |
+| Tạo view của lô | 345 | 0.11 | 137 | 0.04 |
+| Quyết định (`decide_core`) | 10 | 0.00 | 9 | 0.00 |
+| Ghi `report_results` | 71 | 0.02 | 65 | 0.02 |
+| **Tổng một lô** | 8411 | 2.75 | 4428 | 1.26 |
+
+### 7b.2 `base_new_value` (SF 0.1, 10 lô có sự cố, 21 lô không có; so với DuckDB: 796 kết quả, lệch 0; quyết định lệch 0)
+
+| Phần | Lô có sự cố: ms/lô | ÷ full | Lô không có sự cố: ms/lô | ÷ full |
+|---|---|---|---|---|
+| 16 báo cáo trên `full` | 3705 | 1.00 | 3616 | 1.00 |
+| `revert_event` × báo cáo đọc cột của sự cố | 149 | 0.04 | 0 | 0.00 |
+| Giả thuyết × báo cáo đọc cột của sự cố | 6184 | 1.67 | 0 | 0.00 |
+| Cập nhật `revert_event_lineitem` (áp lô, ghi đè bảng Iceberg, tag) | 673 | 0.18 | 695 | 0.19 |
+| Tạo view của lô | 407 | 0.11 | 82 | 0.02 |
+| Quyết định (`decide_core`) | 9 | 0.00 | 10 | 0.00 |
+| Ghi `report_results` | 65 | 0.02 | 64 | 0.02 |
+| **Tổng một lô** | 11191 | 3.02 | 4467 | 1.24 |
 
 ## 8. Toàn bộ cấu hình (tham số mặc định, trung bình qua seed, không ghi KTC)
 
