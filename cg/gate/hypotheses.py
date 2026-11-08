@@ -1,4 +1,14 @@
-"""Giả thuyết (SPEC §8.2): các cách hiểu thay cho giá trị nghi lỗi của một sự cố."""
+"""Giả thuyết (SPEC §8.2): các cách hiểu thay cho giá trị nghi lỗi của một sự cố.
+
+Mục đích: cổng không biết giá trị lỗi "đúng ra" là gì, nhưng biết một danh sách nhỏ các khả năng. Ví dụ 'X' trong
+l_returnflag có thể là 'A', 'N' hay 'R' (hoặc dòng đó không nên tính); giá nhân k thì đúng ra là giá chia k (hoặc giá
+thật sự tăng). Chạy báo cáo dưới từng khả năng (mỗi khả năng một view, `state/views.py`) rồi so (`deviation.py`):
+nếu mọi khả năng cho cùng kết quả thì báo cáo không phụ thuộc vào giá trị lỗi, cổng để chế độ pass.
+
+    new_value    as:<v> cho mỗi v của lô 0, rồi drop
+    unit         div:<k>, keep
+    null_spike   p05, p95, keep
+"""
 
 from __future__ import annotations
 
@@ -9,6 +19,9 @@ from cg.detect.base import Incident
 
 @dataclass(frozen=True)
 class Hypothesis:
+    """Một cách hiểu giá trị nghi lỗi: thay bằng biểu thức (`replace`, `transform`), bỏ dòng (`drop`), hay giữ
+    nguyên (`keep`)."""
+
     name: str  # vd 'as:R', 'div:1000', 'keep', 'drop', 'p05'
     kind: str  # 'replace' | 'transform' | 'drop' | 'keep'
     sql_expr: str | None  # biểu thức SQL thay cột, dùng {col} làm chỗ giữ tên cột
@@ -16,10 +29,16 @@ class Hypothesis:
 
 
 def fmt_num(x: float) -> str:
+    """Số gọn cho tên và SQL của giả thuyết, ví dụ 1000.0 → "1000"."""
     return f"{float(x):g}"
 
 
 def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list[Hypothesis]:
+    """Danh sách giả thuyết của một sự cố, theo kiểu drift và tham số của nó (bảng ở đầu file), đúng thứ tự.
+
+    `true_value`, `true_factor` chỉ benchmark truyền, để đánh dấu cách hiểu đúng (`is_truth`) khi thí nghiệm "bỏ
+    cách hiểu đúng"; sản phẩm không biết đáp án nên để None.
+    """
     if inc.drift_type == "new_value":
         out = [
             Hypothesis(
@@ -45,7 +64,8 @@ def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list
 
 
 def report_hypotheses(inc: Incident, rep, true_value=None, true_factor=None) -> list[Hypothesis]:
-    """Giả thuyết dùng cho một báo cáo: mặc định, thu hẹp bởi `hypothesis_overrides` (chỉ giữ tên có sẵn)."""
+    """Giả thuyết dùng cho một báo cáo: mặc định, thu hẹp bởi `hypothesis_overrides` của báo cáo (chỉ giữ tên có
+    sẵn). Chủ báo cáo dùng nó để nói "với báo cáo này, 'X' chỉ có thể là A hoặc R"."""
     hs = default_hypotheses(inc, true_value, true_factor)
     keep = (rep.hypothesis_overrides or {}).get(f"{inc.table}.{inc.column}")
     if keep is None:

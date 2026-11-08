@@ -1,4 +1,9 @@
-"""Thực thi báo cáo trên DuckDB (SPEC §10.1): SQL không sửa đổi, chỉ đổi search_path sang schema biến thể."""
+"""Thực thi báo cáo trên DuckDB (SPEC §10.1): SQL không sửa đổi, chỉ đổi search_path sang schema biến thể.
+
+Mục đích: cách duy nhất để chạy một báo cáo trên một biến thể. Báo cáo đọc bảng không ghi schema (`FROM lineitem`),
+nên trỏ search_path vào `v_revert_event` là báo cáo đọc khung nhìn sạch, mà SQL của chủ báo cáo không đổi một chữ.
+Trong luồng: `ContractGate._runner` gọi khi `decide_core` hỏi kết quả của một biến thể.
+"""
 
 from __future__ import annotations
 
@@ -18,4 +23,5 @@ def run_report(con, schema: str, sql: str, keys=()) -> list[dict]:
 
 
 def run_report_json(con, schema: str, sql: str, keys=()) -> str:
+    """Như `run_report`, trả JSON ổn định (benchmark ghi kết quả dạng này vào results.parquet)."""
     return to_json(run_report(con, schema, sql, keys))

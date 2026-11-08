@@ -1,4 +1,8 @@
-"""Nạp reports/*.yaml (SPEC §9)."""
+"""Báo cáo: định dạng khai báo và cách nạp từ file YAML (SPEC §9).
+
+Mục đích: đây là phần chủ báo cáo khai báo với cổng. Ngoài SQL, mỗi báo cáo cho biết kết quả có dạng gì (để đo độ
+lệch đúng cách) và họ muốn cổng xử lý ra sao (ngưỡng, chỉ cảnh báo, thu hẹp giả thuyết).
+"""
 
 from __future__ import annotations
 
@@ -11,17 +15,25 @@ import yaml
 
 @dataclass(frozen=True)
 class Report:
+    """Một báo cáo SQL đã đăng ký với cổng."""
+
     id: str
-    dashboard: str
-    kind: str  # scalar | grouped | topk
-    sql: str
-    keys: tuple[str, ...] = ()
-    threshold: float = 0.0
-    owner_mode: str = "auto"  # auto | warn
+    dashboard: str  # dashboard chứa báo cáo (nhóm báo cáo đọc cùng một màn hình)
+    kind: str  # scalar (một dòng) | grouped (nhiều nhóm) | topk (k khóa đứng đầu): quyết định cách đo độ lệch
+    sql: str  # SQL gốc của chủ báo cáo, đọc bảng không ghi schema (`FROM lineitem`)
+    keys: tuple[str, ...] = ()  # cột khóa nhóm (grouped, topk)
+    threshold: float = (
+        0.0  # tau: độ lệch giữa các cách hiểu chấp nhận được mà vẫn hiện số mới (chế độ pass)
+    )
+    owner_mode: str = (
+        "auto"  # auto: cổng tự chọn chế độ | warn: chỉ cảnh báo, không bao giờ thay số
+    )
+    # Thu hẹp giả thuyết: {"<bảng>.<cột>": [tên giả thuyết giữ lại]}
     hypothesis_overrides: dict = field(default_factory=dict, hash=False, compare=False)
 
 
 def from_dict(d: dict) -> Report:
+    """Nội dung một file YAML → `Report` (kiểm `kind` hợp lệ, điền giá trị mặc định)."""
     kind = d["kind"]
     if kind not in ("scalar", "grouped", "topk"):
         raise ValueError(f"{d['id']}: kind không hợp lệ: {kind}")
@@ -38,6 +50,7 @@ def from_dict(d: dict) -> Report:
 
 
 def load_reports(pattern: str = "reports/*.yaml", base: str | Path | None = None) -> list[Report]:
+    """Mọi báo cáo khớp mẫu đường dẫn (tương đối với `base` nếu có), sắp theo id. Không có báo cáo nào thì lỗi."""
     pat = str(Path(base) / pattern) if base is not None else pattern
     out = []
     for p in sorted(glob.glob(pat)):

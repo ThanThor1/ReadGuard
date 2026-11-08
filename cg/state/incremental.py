@@ -1,10 +1,20 @@
 """Trạng thái tăng dần (SPEC §4.4, §6.2, §6.4): `init_state` dựng ở lô 0, `apply_batch` áp từng lô (bước "áp lô"
 của `overview.ContractGate.ingest`).
 
-Ba bảng được duy trì, để mọi khung nhìn (`views.py`) tính được mà không cần quét lại log:
-- `{stream}_cur_*`: ảnh mới nhất của mỗi khóa (luồng bẩn thêm cờ `_sus_<cột>`);
-- `dirty_lastclean_lineitem`: giá trị sạch gần nhất của từng cột giám sát (cho V_revert, hoàn tác theo cột);
-- `dirty_replay_lineitem`: dòng phát lại bỏ qua sự kiện gây lỗi (cho V_revert_event, hoàn tác theo sự kiện).
+Mục đích: mọi khung nhìn (`views.py`) phải tính được ở mỗi lô mà không quét lại toàn bộ nhật ký (nhật ký lớn dần
+theo thời gian). Nên mỗi lô, chỉ các khóa có sự kiện trong lô được cập nhật, trên ba bảng:
+- `{stream}_cur_*`: ảnh mới nhất của mỗi khóa; luồng bẩn thêm cờ `_sus_<cột>` (sự kiện mới nhất có nghi lỗi ở cột
+  đó không). Cho `v_full`, `v_drop`, `v_hyp_*`.
+- `dirty_lastclean_lineitem`: với mỗi khóa và mỗi cột giám sát, giá trị ở sự kiện gần nhất mà cột đó KHÔNG nghi lỗi.
+  Cho `v_revert` (hoàn tác theo cột).
+- `dirty_replay_lineitem`: dòng "phát lại" nhật ký mà bỏ qua sự kiện gây lỗi. Cho `v_revert_event` (hoàn tác theo sự
+  kiện, chế độ clean của sản phẩm).
+
+Ví dụ một khóa, `l_returnflag`/`l_linestatus` (SPEC §6.3, khóa k8): c(N, O) → u(X*, F) trả hàng bị ghi 'X' →
+u(X*, F, giá mới) đổi giá. Sau lô cuối:
+    cur       = (X, F, giá mới), cờ nghi lỗi l_returnflag = true
+    lastclean = l_returnflag 'N'   → v_revert       = (N, F, giá mới)  tổ hợp không có thật (trả hàng mà vẫn 'N')
+    replay    = (N, O, giá mới)    → v_revert_event = (N, O, giá mới)  như thể lần trả hàng lỗi chưa xảy ra
 """
 
 from __future__ import annotations
@@ -15,7 +25,9 @@ from cg import schema as S
 
 
 def init_state(con, rows: dict[str, str]) -> None:
-    """Trạng thái lô 0, dựng từ ảnh ban đầu của bảng nguồn (`rows[bảng]` = quan hệ SQL có đúng cột của bảng).
+    """Dựng trạng thái lô 0 từ ảnh ban đầu của bảng nguồn (`rows[bảng]` = quan hệ SQL có đúng cột của bảng).
+
+    Mục đích: gọi một lần trước lô đầu tiên, trước khi tạo `ContractGate`; sau đó `apply_batch` chỉ cần cập nhật.
 
     Ở lô 0 chưa có gì nghi lỗi: `dirty_cur_*` = ảnh ban đầu (cờ `_sus_*` = false), mọi giá trị đều là "sạch gần
     nhất", dòng phát lại = dòng hiện tại; `suspect_events` rỗng. Nhật ký `dirty_*_log` do nguồn CDC ghi, không tạo
@@ -27,7 +39,8 @@ def init_state(con, rows: dict[str, str]) -> None:
 
 
 def init_current(con, table: str, rows: str) -> None:
-    """`dirty_cur_<table>` = ảnh ban đầu; bảng giám sát có thêm cờ `_sus_*` = false."""
+    """Phần của `init_state` cho một bảng: `dirty_cur_<table>` = ảnh ban đầu; bảng giám sát có thêm cờ `_sus_*` =
+    false. Tách riêng để benchmark gọi xen với luồng sạch, giữ đúng thứ tự tạo bảng cũ (DECISIONS.md)."""
     cur = S.cur_table("dirty", table)
     con.execute(f"DROP TABLE IF EXISTS {cur}")
     con.execute(S.ddl(cur, S.cur_cols("dirty", table)))
@@ -36,8 +49,8 @@ def init_current(con, table: str, rows: str) -> None:
 
 
 def init_tracking(con, lineitem_rows: str) -> None:
-    """`dirty_lastclean_lineitem` (mọi giá trị đều sạch), `dirty_replay_lineitem` (= dòng hiện tại), `suspect_events`
-    (tạo rỗng nếu chưa có)."""
+    """Phần của `init_state` cho các bảng theo dõi lỗi: `dirty_lastclean_lineitem` (mọi giá trị đều sạch),
+    `dirty_replay_lineitem` (= dòng hiện tại), `suspect_events` (tạo rỗng nếu chưa có)."""
     for name, cols in ((S.LASTCLEAN, S.lastclean_cols()), (S.REPLAY, S.COLS["lineitem"])):
         con.execute(f"DROP TABLE IF EXISTS {name}")
         con.execute(S.ddl(name, cols))
@@ -55,20 +68,26 @@ def init_tracking(con, lineitem_rows: str) -> None:
 
 
 def empty_suspects() -> pa.Table:
+    """Bảng nghi lỗi rỗng, đúng cột: dùng khi áp lô không có nghi lỗi (luồng sạch của benchmark, lô 0)."""
     return S.arrow_schema(S.SUSPECT_COLS).empty_table()
 
 
 def _match(a: str, b: str, keys: list[str]) -> str:
+    """Điều kiện SQL "cùng khóa" giữa hai bảng, ví dụ `a.l_orderkey = b.l_orderkey AND a.l_linenumber = …`."""
     return " AND ".join(f"{a}.{k} = {b}.{k}" for k in keys)
 
 
 def apply_batch(
     con, stream: str, batch: int, events: dict[str, pa.Table], suspects: pa.Table | None = None
 ) -> None:
-    """Áp sự kiện của lô `batch` lên `{stream}_cur_*` (và `dirty_lastclean_lineitem` với luồng bẩn).
+    """Áp sự kiện của lô `batch` lên trạng thái của một luồng: `{stream}_cur_*`, và với luồng bẩn thêm
+    `dirty_lastclean_lineitem`, `dirty_replay_lineitem`.
 
-    `events[table]` là sự kiện của lô (cột bảng + _batch_id, _lsn, _op). `suspects` (chỉ luồng bẩn) có cột
-    table_name, _lsn, column_name, incident_id.
+    Mục đích: bước "áp lô" của `ContractGate.ingest`; sau bước này mọi view (`views.py`) cho kết quả ở lô `batch`.
+    Thứ tự: dòng phát lại trước (cần ảnh bẩn ĐẦU lô để biết sự kiện đổi cột nào), rồi `cur` và `lastclean`.
+
+    Vào: `events[table]` là sự kiện của lô (cột bảng + _batch_id, _lsn, _op). `suspects` (chỉ luồng bẩn) có cột
+    table_name, _lsn, column_name, incident_id. Luồng sạch (chỉ benchmark) không có nghi lỗi.
     """
     sus = suspects if suspects is not None else empty_suspects()
     if stream == "dirty" and events[S.MONITORED_TABLE].num_rows:
@@ -90,6 +109,7 @@ def apply_batch(
 
 
 def _has_table(con, name: str) -> bool:
+    """Bảng `name` có tồn tại không (bảng phát lại có thể chưa được tạo, ví dụ khi chỉ dựng luồng sạch)."""
     return bool(
         con.execute(
             "SELECT COUNT(*) FROM duckdb_tables() WHERE table_name = ? AND NOT temporary", [name]
@@ -100,7 +120,9 @@ def _has_table(con, name: str) -> bool:
 def _apply_replay(con, ev: pa.Table, sus: pa.Table) -> None:
     """Cập nhật `dirty_replay_lineitem` (khung nhìn hoàn tác theo sự kiện, §6.4) cho các khóa có sự kiện trong lô.
 
-    Mỗi lô chỉ khoảng 1 000 sự kiện nên xử lý từng khóa bằng Python, theo đúng luật `replay_event`.
+    Cách làm: với mỗi khóa có sự kiện, lấy dòng phát lại hiện tại (R) và ảnh bẩn đầu lô (prev, từ `dirty_cur`), rồi
+    áp lần lượt từng sự kiện của khóa theo luật `reference.replay_event` (bỏ qua sự kiện gây lỗi), cuối cùng ghi đè
+    dòng phát lại của các khóa đó. Mỗi lô chỉ khoảng 1 000 sự kiện nên xử lý từng khóa bằng Python được.
     """
     from cg.state.reference import replay_event
 
@@ -163,6 +185,14 @@ def _apply_replay(con, ev: pa.Table, sus: pa.Table) -> None:
 
 
 def _apply_table(con, stream: str, table: str) -> None:
+    """Áp sự kiện của một bảng (đã đăng ký là `_ev_in`) lên `cur`, và với bảng giám sát của luồng bẩn, lên
+    `lastclean`. Toàn bộ bằng SQL trên các bảng tạm:
+
+    0. `_ev`: sự kiện của lô, kèm cờ `_sus_<cột>` lấy từ sự kiện nghi lỗi (`_sus`);
+    1. `_last`: sự kiện cuối của mỗi khóa trong lô → xóa khóa khỏi `cur` rồi chèn lại (trừ khi sự kiện cuối là xóa);
+    2. `lastclean`: với mỗi cột giám sát, giá trị ở sự kiện mới nhất (sau lần xóa cuối của khóa) mà cột đó không
+       nghi lỗi; khóa bị xóa trong lô thì làm lại từ đầu.
+    """
     keys = S.KEYS[table]
     kcols = ", ".join(keys)
     cols = S.names(table)

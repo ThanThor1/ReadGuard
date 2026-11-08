@@ -1,8 +1,19 @@
 """Sự cố, trạng thái sự cố ở mỗi lô, và phần chung của mọi bộ phát hiện (SPEC §7.1).
 
-Trong `overview.ContractGate.ingest`, bộ phát hiện chạy hai lần mỗi lô: `observe` (trước khi áp lô: đánh dấu sự kiện
-nghi lỗi, mở sự cố) và `after_apply` (sau khi áp lô: đóng sự cố khi dữ liệu đã sạch). Giữa hai lần đó, `record_suspects`
-ghi sự kiện nghi lỗi vào `suspect_events`; sau đó `incident_stats` tính lỗi lan rộng và phần dư.
+Trong `overview.ContractGate.ingest`, các hàm ở đây chạy theo thứ tự:
+
+    detector.observe     (lớp con, ví dụ detect/rules.py)  đánh dấu sự kiện nghi lỗi của lô, mở sự cố
+    record_suspects      ghi sự kiện nghi lỗi vào bảng suspect_events
+    (áp lô: state/incremental.py)
+    detector.after_apply (BaseDetector)                    đóng sự cố khi dữ liệu đã sạch
+    incident_stats       mỗi sự cố đang mở: lan rộng chưa, khung nhìn sạch còn dòng sai không
+
+Khái niệm:
+- Sự kiện nghi lỗi: một sự kiện CDC mà bộ phát hiện cho là ghi giá trị sai vào một cột giám sát.
+- Sự cố: một lần drift trên một cột, mở từ lô đầu tiên có nghi lỗi, đóng khi dữ liệu đã sạch. Mỗi cột tối đa một sự
+  cố đang mở.
+- Phần dư: số dòng của một khung nhìn sạch vẫn vi phạm luật của kiểu drift, tức là dòng lỗi mà bộ phát hiện bỏ sót.
+  Phần dư > 0 thì khung nhìn sạch chưa sạch thật, cổng không được dùng chế độ clean.
 """
 
 from __future__ import annotations
@@ -24,7 +35,14 @@ PPU_TABLE = "_cg_ppu_part"
 
 @dataclass
 class Incident:
-    incident_id: str
+    """Một sự cố: một lần drift trên một cột giám sát (SPEC §7.1).
+
+    Mục đích: là đơn vị mà cổng lập luận trên đó. Báo cáo bị ảnh hưởng khi nó đọc `(table, column)` của một sự cố
+    đang mở; `drift_type` quyết định có những cách hiểu nào (giả thuyết); `certainty` và `params` quyết định khung
+    nhìn sạch có dùng được không.
+    """
+
+    incident_id: str  # "<cột>@<lô mở>", ví dụ "l_returnflag@10"
     table: str  # 'lineitem'
     column: str  # cột giám sát
     drift_type: str  # 'new_value' | 'unit' | 'null_spike'
@@ -47,7 +65,11 @@ class IncidentStats(NamedTuple):
     residual_event: int  # như trên, trên v_revert_event
 
     def for_view(self, variant: str) -> tuple[bool, int, int]:
-        """(widespread, n_suspect_cur, phần dư của khung nhìn `variant`): dạng `decide_core` nhận."""
+        """Rút gọn còn (widespread, n_suspect_cur, phần dư của khung nhìn `variant`): dạng `decide_core` nhận.
+
+        Mục đích: `decide_core` chỉ cần phần dư của khung nhìn mà chế độ clean sẽ dùng (`revert_event` ở sản phẩm;
+        benchmark thử cả `revert`, `drop`).
+        """
         res = {
             "revert": self.residual,
             "drop": self.residual_drop,
@@ -61,20 +83,34 @@ NO_STATS = IncidentStats(False, 0, 0, 0, 0)
 
 
 class Detector(Protocol):
+    """Interface của bộ phát hiện mà `ContractGate` nhận. Cài đặt: `detect/rules.py::RulesDetector` (sản phẩm),
+    `bench/oracle.py::OracleDetector` (benchmark). Cả hai kế thừa `BaseDetector` để có `after_apply`."""
+
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
-        """Trả về danh sách incident đang mở sau lô B, và DataFrame suspect cho các sự kiện của lô B
+        """Xem sự kiện của lô B, mở sự cố nếu thấy drift, đánh dấu sự kiện nghi lỗi.
+
+        Trả về danh sách incident đang mở sau lô B, và DataFrame suspect cho các sự kiện của lô B
         (cột: table_name, _lsn, column_name, incident_id)."""
+        ...
+
+    def after_apply(self, B: int, con) -> list[Incident]:
+        """Sau khi lô B đã áp lên trạng thái: đóng sự cố đã sạch, trả sự cố còn mở."""
         ...
 
 
 def empty_suspects() -> pd.DataFrame:
+    """DataFrame nghi lỗi rỗng, đúng cột và kiểu (lô không có sự kiện nào bị đánh dấu)."""
     return pd.DataFrame(
         {c: pd.Series(dtype="int64" if c == "_lsn" else "object") for c, _ in S.SUSPECT_COLS}
     )
 
 
 def lot0_params(con) -> dict:
-    """Tham số lấy từ lô 0 (§7.2): tập giá trị l_returnflag; p05, p95 của l_discount."""
+    """Tham số "dữ liệu bình thường" học từ lô 0 (§7.2): tập giá trị l_returnflag; p05, p95 của l_discount.
+
+    Mục đích: lô 0 là mốc coi là sạch. `known_values` cho luật new_value (giá trị ngoài tập này là lạ) và cho giả
+    thuyết `as:<v>`; p05, p95 là hai cách hiểu cho giá trị NULL của null_spike.
+    """
     log = S.log_table("dirty", "lineitem")
     known = [
         r[0]
@@ -90,7 +126,8 @@ def lot0_params(con) -> dict:
 
 
 def _ensure_ppu(con) -> None:
-    """Bảng giá đơn vị theo part ở lô 0 (§7.3): trung vị price/qty; part không có dữ liệu thì p_retailprice."""
+    """Tạo (một lần) bảng giá đơn vị theo part ở lô 0 (§7.3): trung vị price/qty; part không có dữ liệu thì
+    p_retailprice. Luật unit so giá đơn vị của từng dòng với bảng này để phát hiện giá bị nhân k."""
     con.execute(
         f"CREATE TABLE IF NOT EXISTS {PPU_TABLE} AS SELECT p.p_partkey AS l_partkey, "
         "CAST(coalesce(m.ppu, p.p_retailprice) AS DOUBLE) AS ppu FROM main.part p LEFT JOIN ("
@@ -103,7 +140,11 @@ def _ensure_ppu(con) -> None:
 def violations(con, relation: str, inc: Incident) -> int:
     """Số dòng của `relation` vi phạm luật của kiểu drift (§7.1 luật b; phần dư §8.4).
 
-    new_value: giá trị ngoài `known_values`; unit: (price/qty)/ppu_part ≥ 5; null_spike: 1 nếu tỉ lệ NULL của
+    Mục đích: một phép kiểm "dữ liệu này còn lỗi kiểu đó không" độc lập với bộ phát hiện. Dùng ở hai chỗ:
+    - đóng sự cố (`after_apply`, luật b): kiểm lại toàn bộ `dirty_cur_lineitem` sau khi nguồn báo đã sửa;
+    - phần dư (`residual`): kiểm một khung nhìn sạch, xem bộ phát hiện có bỏ sót dòng lỗi nào không.
+
+    Luật: new_value: giá trị ngoài `known_values`; unit: (price/qty)/ppu_part ≥ 5; null_spike: 1 nếu tỉ lệ NULL của
     cột vượt tỉ lệ lô 0 + 0.01, ngược lại 0 (luật mức bảng, không theo dòng).
     """
     col = inc.column
@@ -148,7 +189,12 @@ def residual(con, inc: Incident, relation: str = "v_revert.lineitem") -> int:
 
 
 def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
-    """Ghi sự kiện nghi lỗi của lô vào `suspect_events`; trả lại dạng Arrow mà `apply_batch` nhận."""
+    """Ghi sự kiện nghi lỗi của lô vào `suspect_events`; trả lại dạng Arrow mà `apply_batch` nhận.
+
+    Mục đích: `suspect_events` là nguồn sự thật về "sự kiện nào nghi lỗi"; khung nhìn sạch tính lại từ log (SQL tham
+    chiếu, Trino) đọc bảng này, còn cài đặt tăng dần nhận trực tiếp bảng Arrow trả về.
+    Trong luồng: `ContractGate.ingest`, ngay sau `detector.observe`, trước khi áp lô.
+    """
     sus = pa.Table.from_pandas(
         suspects, schema=S.arrow_schema(S.SUSPECT_COLS), preserve_index=False
     )
@@ -160,7 +206,13 @@ def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
 
 
 def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
-    """Lỗi lan rộng và phần dư của từng khung nhìn sạch, cho mỗi sự cố đang mở (§7.1)."""
+    """Trạng thái cuối lô của mỗi sự cố đang mở: lan rộng chưa, bao nhiêu dòng nghi lỗi, phần dư của từng khung
+    nhìn sạch (§7.1).
+
+    Mục đích: cho bước 2 quyết định clean hay pin. Khung nhìn sạch chỉ đáng tin khi lỗi không lan rộng (hơn nửa
+    bảng nghi lỗi thì "hoàn tác" gần như là dữ liệu cũ) và phần dư bằng 0 (không còn dòng sai bộ phát hiện bỏ sót).
+    Trong luồng: cuối `ContractGate.ingest`, sau khi áp lô và đóng sự cố.
+    """
     out = {}
     if not incidents:
         return out
@@ -179,7 +231,10 @@ def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
 
 
 class BaseDetector:
-    """Phần chung: mở/đóng sự cố theo cột, gắn incident_id cho sự kiện nghi lỗi.
+    """Phần chung của mọi bộ phát hiện: mở/đóng sự cố theo cột, gắn incident_id cho sự kiện nghi lỗi.
+
+    Lớp con chỉ cần viết `observe`: xem sự kiện, gọi `_open` khi thấy drift, thêm cột vào `_signal` khi lô có tín hiệu,
+    và trả `_suspects(...)`. Việc đóng sự cố (`after_apply`) dùng chung.
 
     Đóng sự cố (§7.1) xét SAU khi áp lô B lên `dirty_cur_lineitem` (`after_apply`), vì điều kiện "không còn dòng
     nào có _sus_<col>" nói về trạng thái sau lô B.
@@ -195,6 +250,7 @@ class BaseDetector:
         self.fix_batch: int | None = None
 
     def _open(self, B: int, column: str, drift_type: str, certainty: str, params: dict) -> Incident:
+        """Mở sự cố trên `column` ở lô B, hoặc trả sự cố đang mở trên cột đó (mỗi cột tối đa một sự cố)."""
         inc = self.open.get(column)
         if inc is None:
             inc = Incident(
@@ -204,6 +260,8 @@ class BaseDetector:
         return inc
 
     def _suspects(self, rows: list[tuple[int, str]]) -> pd.DataFrame:
+        """Danh sách (_lsn, cột) nghi lỗi → DataFrame suspect, gắn incident_id của sự cố đang mở trên cột đó. Ghi
+        nhớ cột nào có sự kiện bị đánh dấu ở lô này (`_marked`), để `_new_signal` dùng."""
         self._marked = {r[1] for r in rows}
         if not rows:
             return empty_suspects()
@@ -236,6 +294,15 @@ class BaseDetector:
         return n > 0
 
     def after_apply(self, B: int, con) -> list[Incident]:
+        """Đóng các sự cố đã sạch ở cuối lô B; trả sự cố còn mở (§7.1, v2 C1b).
+
+        Mục đích: sự cố phải đóng khi lỗi đã hết, nếu không báo cáo bị cách ly mãi. Một sự cố đóng khi lô B không có
+        nghi lỗi mới ở cột đó, VÀ một trong hai:
+        (a) `dirty_cur_lineitem` không còn dòng nào mang cờ nghi lỗi ở cột đó;
+        (b) đã tới lô kiểm lại (`fix_batch`) và luật của kiểu drift không còn thấy dòng vi phạm trên toàn bộ dữ liệu.
+        Luật (b) cần vì dòng bị đánh dấu nhầm không bao giờ được nguồn "sửa", nên (a) có thể không bao giờ xảy ra.
+        Trong luồng: `ContractGate.ingest`, sau khi áp lô.
+        """
         for col, inc in list(self.open.items()):
             if self._new_signal(B, con, col):
                 continue
@@ -253,4 +320,5 @@ class BaseDetector:
         return self.open_incidents()
 
     def open_incidents(self) -> list[Incident]:
+        """Sự cố đang mở, theo thứ tự tên cột (để kết quả tất định)."""
         return [self.open[c] for c in sorted(self.open)]

@@ -1,7 +1,16 @@
-"""Độ lệch giữa hai kết quả báo cáo (SPEC §8.3).
+"""Độ lệch giữa hai kết quả báo cáo (SPEC §8.3), và khoảng [min, max] qua nhiều kết quả.
 
-Phần lõi làm việc trên "dòng chuẩn hóa" (list[dict], số đã thành float) để replay chạy nhanh; hàm theo đặc tả
-nhận `pd.DataFrame` và đổi sang dạng đó trước.
+Mục đích: phép đo mà cổng dùng để nói "kết quả thay đổi bao nhiêu". Nấc pass của `decide_core` so kết quả dưới mỗi
+giả thuyết với `full`: độ lệch lớn nhất ≤ tau thì báo cáo không phụ thuộc giá trị lỗi. Benchmark dùng cùng phép đo để
+so số hiển thị với đáp án.
+
+Độ lệch nằm trong [0, 1], theo loại báo cáo:
+    scalar    một dòng: max qua các cột số của |a - b| / |b|
+    grouped   ghép theo khóa nhóm; khóa chỉ có ở một bên → 1; còn lại max |a - b| / |b| qua mọi ô
+    topk      1 - (số khóa chung) / k
+
+Kết quả báo cáo được chuẩn hóa thành "dòng chuẩn hóa" (list[dict], số thành float, sắp theo khóa) một lần khi chạy
+(`engines/duck.py`), rồi mọi phép so làm trên dạng đó; hàm theo đặc tả nhận `pd.DataFrame` và đổi sang dạng đó trước.
 """
 
 from __future__ import annotations
@@ -17,7 +26,7 @@ EPS = 1e-9
 
 
 def num_equal(a: float, b: float) -> bool:
-    """Quy ước so sánh số (§0.7)."""
+    """Hai số coi là bằng nhau (§0.7): lệch không quá 1e-9 tương đối."""
     return abs(a - b) <= EPS * max(1.0, abs(b))
 
 
@@ -27,6 +36,8 @@ def le(x: float, tau: float) -> bool:
 
 
 def norm_value(v):
+    """Một giá trị của kết quả báo cáo → dạng so sánh được và ghi JSON được (Decimal → float, ngày → chuỗi ISO,
+    NaN → None, số numpy → số Python)."""
     if v is None:
         return None
     if isinstance(v, bool):
@@ -43,10 +54,13 @@ def norm_value(v):
 
 
 def _sort_key(row: dict, keys) -> tuple:
+    """Khóa sắp xếp theo các cột khóa, chịu được NULL và giá trị khác kiểu."""
     return tuple((row.get(k) is None, str(type(row.get(k))), row.get(k)) for k in keys)
 
 
 def normalize(rows: list[dict], keys) -> list[dict]:
+    """Dòng kết quả thô → "dòng chuẩn hóa": giá trị qua `norm_value`, sắp theo khóa (để so hai kết quả theo thứ
+    tự dòng không phụ thuộc engine)."""
     rows = [{k: norm_value(v) for k, v in r.items()} for r in rows]
     if keys:
         rows.sort(key=lambda r: _sort_key(r, keys))
@@ -54,18 +68,22 @@ def normalize(rows: list[dict], keys) -> list[dict]:
 
 
 def to_json(rows: list[dict]) -> str:
+    """Dòng chuẩn hóa → JSON ổn định (khóa sắp xếp, không khoảng trắng): cùng kết quả thì cùng chuỗi."""
     return json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def df_rows(df: pd.DataFrame, keys) -> list[dict]:
+    """DataFrame → dòng chuẩn hóa."""
     return normalize(df.to_dict(orient="records"), keys)
 
 
 def _isnum(v) -> bool:
+    """Là số (không tính bool)."""
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def rel(a, b) -> float:
+    """Sai số tương đối của a so với b: 0 nếu bằng nhau (§0.7), 1 nếu đúng một bên NULL, ngược lại |a - b| / |b|."""
     if a is None and b is None:
         return 0.0
     if a is None or b is None:
@@ -76,6 +94,7 @@ def rel(a, b) -> float:
 
 
 def _num_cols(rows_a: list[dict], rows_b: list[dict], keys) -> list[str]:
+    """Các cột số (không phải khóa) xuất hiện trong hai kết quả: cột được so."""
     cols = []
     for r in (*rows_a, *rows_b):
         for c, v in r.items():
@@ -85,6 +104,7 @@ def _num_cols(rows_a: list[dict], rows_b: list[dict], keys) -> list[str]:
 
 
 def _max_rel(ra: dict, rb: dict, cols: list[str]) -> float:
+    """Sai số tương đối lớn nhất giữa hai dòng qua các cột số (dừng sớm khi đã chạm 1)."""
     m = 0.0
     for c in cols:
         a, b = ra.get(c), rb.get(c)
@@ -97,6 +117,7 @@ def _max_rel(ra: dict, rb: dict, cols: list[str]) -> float:
 
 
 def deviation_rows(res: list[dict], ref: list[dict], kind: str, keys) -> float:
+    """Độ lệch của kết quả `res` so với kết quả tham chiếu `ref`, trong [0, 1], theo loại báo cáo (đầu file)."""
     keys = tuple(keys or ())
     if kind == "topk":
         k = len(ref)
@@ -127,6 +148,7 @@ def deviation_rows(res: list[dict], ref: list[dict], kind: str, keys) -> float:
 
 
 def deviation(res: pd.DataFrame, ref: pd.DataFrame, rep) -> float:
+    """Hàm theo chữ ký của đặc tả §8.3: như `deviation_rows` nhưng nhận DataFrame."""
     keys = tuple(rep.keys)
     return deviation_rows(df_rows(res, keys), df_rows(ref, keys), rep.kind, keys)
 
@@ -134,7 +156,10 @@ def deviation(res: pd.DataFrame, ref: pd.DataFrame, rep) -> float:
 def envelope_rows(
     results: list[list[dict]], kind: str, keys
 ) -> tuple[list[dict], list[dict]] | None:
-    """Min/max theo từng ô (ghép theo keys). `topk` thì trả None."""
+    """Khoảng [min, max] theo từng ô qua nhiều kết quả (ghép theo keys). `topk` thì trả None.
+
+    Mục đích: ở chế độ pass và clean, cổng hiện kèm khoảng mà kết quả có thể rơi vào dưới mọi cách hiểu giá trị lỗi.
+    """
     if kind == "topk":
         return None
     keys = tuple(keys or ())
@@ -161,6 +186,7 @@ def envelope_rows(
 
 
 def envelope(results: list[pd.DataFrame], rep):
+    """Hàm theo chữ ký của đặc tả §8.3: như `envelope_rows` nhưng nhận DataFrame."""
     keys = tuple(rep.keys)
     env = envelope_rows([df_rows(d, keys) for d in results], rep.kind, keys)
     if env is None:
@@ -169,7 +195,8 @@ def envelope(results: list[pd.DataFrame], rep):
 
 
 def covered(truth: list[dict], env: tuple[list[dict], list[dict]] | None, keys) -> bool | None:
-    """truth nằm trong [min, max] theo từng ô (dùng cho range_coverage, §11.4)."""
+    """Kết quả `truth` có nằm trong [min, max] theo từng ô không. Benchmark dùng để đo khoảng có chứa đáp án không
+    (chỉ số range_coverage, §11.4)."""
     if env is None:
         return None
     keys = tuple(keys or ())

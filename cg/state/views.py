@@ -1,7 +1,12 @@
 """Biến thể: các cách nhìn dữ liệu mà một báo cáo có thể chạy trên đó (SPEC §6, §10.1).
 
-Mỗi biến thể là một schema DuckDB chứa view `lineitem` và `orders` có đúng cột như bảng TPC-H gốc. Báo cáo chạy với
-`SET search_path = '<schema>,main'` và SQL không sửa đổi. View tính từ trạng thái tăng dần (`incremental.py`).
+Mục đích: cổng cần so kết quả của cùng một báo cáo trên nhiều cách nhìn dữ liệu (đầy đủ, đã hoàn tác, dưới từng
+giả thuyết) mà không sửa SQL của báo cáo. Nên mỗi biến thể là một schema DuckDB chứa view `lineitem` và `orders` có
+đúng cột như bảng TPC-H gốc; báo cáo chạy với `SET search_path = '<schema>,main'` (`engines/duck.py`), SQL giữ nguyên.
+View tính từ trạng thái tăng dần (`incremental.py`), nên luôn phản ánh lô mới nhất.
+
+Trong luồng: `ContractGate.__init__` tạo bốn view cố định (`create_static_views`); `ContractGate.ensure_hyp_views`
+tạo view giả thuyết khi có sự cố; `decide_core` hỏi kết quả trên từng biến thể theo tên.
 
 | Biến thể | Schema | Nghĩa |
 |---|---|---|
@@ -29,21 +34,27 @@ CLEAN_VARIANTS = ["revert", "drop", "revert_event"]
 
 
 def hyp_schema(name: str) -> str:
+    """Tên schema hợp lệ cho giả thuyết `<cột>:<tên>`: ký tự lạ thành `_`, ví dụ `l_returnflag:as:R` →
+    `v_hyp_l_returnflag_as_R`."""
     return "v_hyp_" + re.sub(r"[^0-9A-Za-z]+", "_", name).strip("_")
 
 
 def schema_of(variant: str) -> str:
+    """Tên biến thể → tên schema chứa view của nó (ví dụ `revert_event` → `v_revert_event`)."""
     if variant.startswith("hyp:"):
         return hyp_schema(variant[4:])
     return VARIANT_SCHEMA[variant]
 
 
 def _cast(expr: str, column: str) -> str:
+    """Ép biểu thức thay thế về đúng kiểu của cột, để view giả thuyết có cùng kiểu cột với bảng gốc."""
     return f"CAST(({expr}) AS {S.types('lineitem')[column]})"
 
 
 def revert_select() -> str:
-    """V_revert (§6): cột nghi lỗi lấy giá trị sạch gần nhất; không có thì loại cả khóa."""
+    """SQL của V_revert, hoàn tác theo cột (§6): ở dòng có cờ nghi lỗi, cột nghi lỗi lấy giá trị sạch gần nhất
+    (`lastclean`); không có giá trị sạch nào (khóa sinh ra đã lỗi) thì loại cả khóa. Các cột khác giữ nguyên, nên
+    có thể ra tổ hợp không có thật khi sự kiện lỗi đổi nhiều cột (xem ví dụ ở `incremental.py`)."""
     keys = S.KEYS["lineitem"]
     sel = []
     for c in S.names("lineitem"):
@@ -62,12 +73,17 @@ def revert_select() -> str:
 
 
 def drop_select() -> str:
+    """SQL của V_drop (đối chứng ngây thơ): bỏ hẳn mọi dòng có cờ nghi lỗi ở bất kỳ cột nào."""
     where = " AND ".join(f"NOT {S.sus_col(c)}" for c in S.MONITORED)
     return f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem WHERE {where}"
 
 
 def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
-    """V_hyp (§6): dòng có sự kiện mới nhất nghi lỗi ở cột `column` được thay bằng f_h(column)."""
+    """SQL của V_hyp (§6): dòng có sự kiện mới nhất nghi lỗi ở cột `column` được thay theo giả thuyết.
+
+    `kind`: `drop` bỏ dòng nghi lỗi; `keep` giữ nguyên (giả thuyết "giá trị lạ là đúng"); còn lại thay cột bằng
+    `sql_expr` (ví dụ `'R'`, `ROUND({col}/1000, 2)`), chỉ ở dòng nghi lỗi.
+    """
     sus = S.sus_col(column)
     if kind == "drop":
         return f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem WHERE NOT {sus}"
@@ -82,14 +98,16 @@ def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
 
 
 def create_variant(con, schema: str, lineitem_sql: str, orders_sql: str) -> None:
-    """Schema `schema` gồm view `lineitem` và `orders` (báo cáo chạy với search_path trỏ vào đây)."""
+    """Tạo (hoặc thay) một biến thể: schema `schema` gồm view `lineitem` và `orders` (báo cáo chạy với search_path
+    trỏ vào đây)."""
     con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
     con.execute(f"CREATE OR REPLACE VIEW {schema}.lineitem AS {lineitem_sql}")
     con.execute(f"CREATE OR REPLACE VIEW {schema}.orders AS {orders_sql}")
 
 
 def create_static_views(con) -> None:
-    """Bốn biến thể không phụ thuộc sự cố: full và ba khung nhìn sạch (view, nên luôn theo trạng thái hiện tại)."""
+    """Tạo bốn biến thể không phụ thuộc sự cố: full và ba khung nhìn sạch. Là view nên tạo một lần (trong
+    `ContractGate.__init__`), lô nào cũng đúng."""
     dirty_o = f"SELECT {S.col_list('orders')} FROM main.dirty_cur_orders"
     create_variant(
         con, "v_full", f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem", dirty_o
@@ -107,6 +125,7 @@ def hyp_variant(column: str, name: str) -> str:
 
 
 def create_hyp_view(con, name: str, column: str, kind: str, sql_expr: str | None) -> str:
+    """Tạo biến thể cho giả thuyết `name` trên cột `column` (xem `hyp_select`); trả tên schema."""
     schema = schema_of(hyp_variant(column, name))
     create_variant(
         con,

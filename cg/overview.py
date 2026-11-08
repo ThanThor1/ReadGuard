@@ -12,10 +12,16 @@ ContractGate quyết định mỗi báo cáo SQL hiển thị gì:
 
 ContractGate không sửa dữ liệu nguồn; nó chỉ chọn mỗi báo cáo đọc phiên bản dữ liệu nào ("cách ly ở tầng đọc").
 
-Một lô đi qua hai bước, là hai phương thức của `ContractGate` dưới đây:
+Cách dùng (một bảng nguồn, một kết nối DuckDB):
 
-    ingest(B, events)   nhận sự kiện của lô: phát hiện → áp lô → đóng sự cố → thống kê sự cố
-    decide(B, state)    với mỗi báo cáo: lineage → giả thuyết → độ lệch → chọn chế độ
+    init_state(con, ...)                       # một lần: trạng thái lô 0 (state/incremental.py)
+    gate = ContractGate(con, RulesDetector())  # tạo cổng với một bộ phát hiện (detect/rules.py)
+    for B in các lô:                           # nguồn CDC đã ghi lô B vào dirty_*_log
+        st = gate.ingest(B, events)            # bước 1: nhận lô  → sự cố đang mở và trạng thái của chúng
+        quyet_dinh = gate.decide(B, st, reports)  # bước 2: mỗi báo cáo hiện gì
+
+Bước 1, `ingest`: phát hiện → ghi nghi lỗi → áp lô → đóng sự cố → thống kê sự cố.
+Bước 2, `decide`: với mỗi báo cáo: lineage → giả thuyết → độ lệch → chọn chế độ.
 
 Lớp này chạy trên DuckDB trong tiến trình. `engines/trino.py::TrinoGate` làm đúng các bước đó với dữ liệu nằm trong
 Iceberg và báo cáo chạy trên Trino. Bản đồ đầy đủ: ARCHITECTURE.md.
@@ -41,59 +47,90 @@ from cg.state.views import create_hyp_view, create_static_views, hyp_variant, sc
 
 @dataclass
 class BatchState:
-    """Kết quả của `ingest`: sự cố đang mở sau lô, sự kiện nghi lỗi của lô, trạng thái từng sự cố."""
+    """Kết quả của bước 1 (`ingest`), là đầu vào của bước 2 (`decide`).
+
+    Mục đích: gói mọi thứ bước 2 cần biết về lô vừa nhận, để `decide` không phải hỏi lại bộ phát hiện hay cơ sở dữ
+    liệu: sự cố nào đang mở, và với mỗi sự cố, dữ liệu sạch tới đâu (lan rộng chưa, khung nhìn sạch còn dòng sai không).
+    """
 
     batch: int
-    incidents: list[Incident]
-    suspects: pa.Table
+    incidents: list[Incident]  # sự cố đang mở sau lô (mỗi cột giám sát tối đa một sự cố)
+    suspects: pa.Table  # sự kiện nghi lỗi của riêng lô này (đã ghi vào suspect_events)
     stats: dict[str, IncidentStats]  # incident_id -> lan rộng, số dòng nghi lỗi, phần dư
     timing: dict[str, float] = field(default_factory=dict)  # giây theo pha: detect, apply
 
 
 class ContractGate:
-    """Cổng của một bảng nguồn trên một kết nối DuckDB.
+    """Cổng của một bảng nguồn trên một kết nối DuckDB: nhận từng lô (`ingest`) và quyết định từng báo cáo (`decide`).
 
     Kết nối phải có sẵn: trạng thái lô 0 (`state/incremental.py::init_state`), nhật ký `dirty_*_log` do nguồn CDC
-    ghi, và các bảng tĩnh (`part`, `partsupp`, …) trong schema `main`.
+    ghi, và các bảng tĩnh (`part`, `partsupp`, …) trong schema `main`. Cổng không sửa bảng nguồn hay nhật ký; nó chỉ
+    duy trì trạng thái của riêng nó (cur, lastclean, replay, suspect_events) và các view.
     """
 
     def __init__(self, con, detector: Detector) -> None:
+        """Gắn cổng vào kết nối và tạo các view không phụ thuộc sự cố.
+
+        Mục đích: các biến thể `full`, `revert`, `drop`, `revert_event` là view trên trạng thái tăng dần, nên tạo một
+        lần là đủ, lô nào cũng dùng lại (view luôn phản ánh trạng thái mới nhất). View giả thuyết thì phụ thuộc sự
+        cố, nên tạo khi cần (`ensure_hyp_views`).
+        """
         self.con = con
-        self.detector = (
-            detector  # detect/rules.py, hoặc bộ phát hiện khác theo interface `Detector`
-        )
+        # Bộ phát hiện: interface `Detector` (detect/base.py). Sản phẩm dùng `RulesDetector` (detect/rules.py); benchmark
+        # truyền `OracleDetector`. `observe` nằm ở lớp cụ thể đó, `after_apply` ở lớp cha `BaseDetector`.
+        self.detector = detector
         # state/views.py: full và ba khung nhìn sạch (revert, drop, revert_event), là view nên luôn theo lô mới nhất
         create_static_views(con)
-        self._hyp_views: set[str] = set()
+        self._hyp_views: set[str] = set()  # tên biến thể giả thuyết đã có view, để không tạo lại
 
     # ---- bước 1: nhận một lô ----------------------------------------------------------------------------------
     def ingest(self, B: int, events: dict[str, pa.Table] | None) -> BatchState:
-        """Lô B đã được ghi vào nhật ký; `events[bảng]` là sự kiện của lô (None ở lô 0, đã có trong trạng thái)."""
+        """Bước 1: nhận lô B. Sau bước này, trạng thái của cổng phản ánh dữ liệu tới hết lô B.
+
+        Mục đích: biết lô B có làm hỏng cột nào không (mở sự cố), dòng nào bị nghi (để khung nhìn sạch hoàn tác
+        đúng dòng đó), và sự cố cũ nào đã hết (đóng sự cố). Bước 2 dựa hoàn toàn vào kết quả này.
+
+        Thứ tự bắt buộc: phát hiện TRƯỚC khi áp lô (áp lô cần biết sự kiện nào nghi lỗi để gắn cờ và để bỏ qua nó
+        trong khung nhìn sạch); đóng sự cố SAU khi áp lô (điều kiện đóng nói về dữ liệu sau lô B).
+
+        Vào: `events[bảng]` = sự kiện của lô B (cột bảng + _batch_id, _lsn, _op), đã có trong nhật ký; None ở lô 0
+        (lô 0 đã nằm trong trạng thái từ `init_state`). Ra: `BatchState`.
+        """
         clock = PhaseClock()
         with clock("detect"):
-            # detect/: bộ phát hiện xem sự kiện của lô, đánh dấu sự kiện nghi lỗi, mở sự cố (§7)
+            # detect/rules.py::RulesDetector.observe: xem sự kiện của lô, đánh dấu sự kiện nghi lỗi, mở sự cố (§7)
             _, suspects = self.detector.observe(B, _lineitem_events(events), self.con)
-            # detect/base.py: ghi vào suspect_events
+            # detect/base.py: ghi vào suspect_events (bảng mà mọi khung nhìn sạch dựa vào)
             sus = record_suspects(self.con, suspects)
         with clock("apply"):
             # state/incremental.py: cập nhật trạng thái tăng dần cur, lastclean, replay (§6.2, §6.4)
             if events is not None:
                 apply_batch(self.con, "dirty", B, events, sus)
         with clock("detect"):
-            # detect/base.py: đóng sự cố khi dữ liệu đã sạch (§7.1)
+            # detect/base.py::BaseDetector.after_apply: đóng sự cố khi dữ liệu đã sạch (§7.1)
             incidents = self.detector.after_apply(B, self.con)
-            # detect/base.py: lỗi lan rộng, phần dư của mỗi khung nhìn sạch
+            # detect/base.py: lỗi lan rộng, phần dư của mỗi khung nhìn sạch (bước 2 dùng để chọn clean hay pin)
             stats = incident_stats(self.con, incidents)
         return BatchState(B, incidents, sus, stats, dict(clock.seconds))
 
     # ---- bước 2: quyết định cho từng báo cáo ------------------------------------------------------------------
     def decide(self, B: int, st: BatchState, reports: list[Report]) -> dict[str, Decision]:
-        """Chế độ của mỗi báo cáo ở lô B (§8.4), ngưỡng tau = `threshold` của báo cáo; chế độ clean dùng hoàn tác
-        theo sự kiện (`revert_event`). Chỉ chạy những biến thể mà luật cần tới."""
+        """Bước 2: với mỗi báo cáo, chọn chế độ hiển thị ở lô B (§8.4).
+
+        Mục đích: chỉ cách ly đúng những báo cáo thật sự bị ảnh hưởng, và cách ly nhẹ nhất có thể (pass trước clean,
+        clean trước pin), thay vì chặn mọi thứ khi có sự cố.
+
+        Ngưỡng tau = `threshold` của từng báo cáo; chế độ clean dùng hoàn tác theo sự kiện (`revert_event`). Báo cáo
+        chỉ chạy trên những biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
+
+        Vào: lô B, kết quả của `ingest`, danh sách báo cáo. Ra: report_id → `Decision` (chế độ, lô dữ liệu, nhãn).
+        """
+        # gate/lineage.py cần schema để giải `*`, alias, CTE trong SQL báo cáo
         schema = S.sqlglot_schema(self.con)
         for inc in st.incidents:
             # gate/hypotheses.py + state/views.py: mỗi cách hiểu giá trị nghi lỗi là một biến thể
             self.ensure_hyp_views(inc)
+        # Phần dư của khung nhìn mà chế độ clean dùng (revert_event), dạng (lan rộng, số dòng nghi lỗi, phần dư)
         stats = {k: v.for_view("revert_event") for k, v in st.stats.items()}
         out = {}
         for rep in reports:
@@ -105,7 +142,12 @@ class ContractGate:
 
     # ---- chi tiết ---------------------------------------------------------------------------------------------
     def ensure_hyp_views(self, inc: Incident) -> list[str]:
-        """Tạo view cho mọi giả thuyết mặc định của sự cố (nếu chưa có); trả tên các biến thể."""
+        """Bảo đảm mỗi giả thuyết mặc định của sự cố có một view; trả tên các biến thể đó.
+
+        Mục đích: phép thử "mọi cách hiểu cho kết quả gần như nhau" (chế độ pass) cần chạy báo cáo dưới từng cách
+        hiểu giá trị nghi lỗi, ví dụ 'X' là 'R', là 'A', là 'N', hay bỏ dòng. Mỗi cách hiểu là một view
+        `v_hyp_<cột>_<tên>` thay giá trị ở dòng nghi lỗi. View chỉ tạo lần đầu gặp sự cố, các lô sau dùng lại.
+        """
         variants = []
         for h in default_hypotheses(inc):
             variant = hyp_variant(inc.column, h.name)
@@ -116,7 +158,12 @@ class ContractGate:
         return variants
 
     def _runner(self, rep: Report):
-        """Hàm `get(variant)` cho decide_core: chạy báo cáo trên biến thể khi cần, mỗi biến thể một lần."""
+        """Tạo hàm `get(variant)` cho `decide_core`: kết quả của báo cáo `rep` trên một biến thể.
+
+        Mục đích: `decide_core` không biết dữ liệu nằm ở đâu (DuckDB, Trino hay log đã ghi); nó chỉ hỏi "kết quả trên
+        biến thể X là gì". Ở đây câu trả lời là chạy SQL báo cáo trên DuckDB, lười (chỉ khi được hỏi) và mỗi biến thể
+        một lần. Biến thể giả thuyết chưa có view thì trả None (`decide_core` bỏ qua).
+        """
         cache: dict[str, list[dict] | None] = {}
 
         def get(variant: str) -> list[dict] | None:
@@ -131,7 +178,10 @@ class ContractGate:
 
 
 def _lineitem_events(events: dict[str, pa.Table] | None) -> pd.DataFrame:
-    """Sự kiện lineitem của lô dạng DataFrame (dạng `Detector.observe` nhận); lô 0 thì rỗng."""
+    """Sự kiện của bảng giám sát (lineitem) trong lô, dạng DataFrame mà `Detector.observe` nhận; lô 0 thì rỗng.
+
+    Bộ phát hiện chỉ xem bảng có cột giám sát; `orders` không có cột nào bị giám sát (SPEC §4.1).
+    """
     if events is None:
         return pd.DataFrame(columns=["_lsn", "_op"])
     return events[S.MONITORED_TABLE].to_pandas()

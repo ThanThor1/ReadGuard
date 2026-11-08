@@ -1,4 +1,8 @@
-"""Lineage (SPEC §8.1): báo cáo đọc (bảng, cột) nào, bằng sqlglot."""
+"""Lineage (SPEC §8.1): báo cáo đọc (bảng, cột) nào, bằng sqlglot.
+
+Mục đích: nấc đầu tiên của cổng. Báo cáo không đọc cột của sự cố nào thì chắc chắn không bị ảnh hưởng (chế độ full),
+không cần chạy gì thêm. Đây là chỗ giúp cổng không chặn những báo cáo không liên quan.
+"""
 
 from __future__ import annotations
 
@@ -27,14 +31,17 @@ def columns_read(sql: str, schema: dict[str, dict[str, str]]) -> set[tuple[str, 
 
 
 def _freeze(schema: dict[str, dict[str, str]]) -> tuple:
+    """Schema thành tuple bất biến, để dùng làm khóa của bộ nhớ đệm."""
     return tuple(sorted((t, tuple(sorted(c.items()))) for t, c in schema.items()))
 
 
 @lru_cache(maxsize=4096)
 def _cached(sql: str, frozen: tuple) -> frozenset:
+    """`columns_read` có ghi nhớ theo (SQL, schema)."""
     schema = {t: dict(cols) for t, cols in frozen}
     return frozenset(columns_read(sql, schema))
 
 
 def columns_read_cached(sql: str, schema: dict[str, dict[str, str]]) -> frozenset:
+    """Như `columns_read` nhưng chỉ phân tích mỗi SQL một lần: `decide_core` gọi cho mọi báo cáo ở mọi lô."""
     return _cached(sql, _freeze(schema))

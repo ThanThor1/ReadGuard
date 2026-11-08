@@ -3,6 +3,10 @@
 Năm chế độ, xét theo thứ tự: `full` (không đọc cột lỗi) → `pass` (mọi cách hiểu cho kết quả gần như nhau) → `warn`
 (chủ báo cáo chọn chỉ cảnh báo) → `clean` (hiện kết quả trên khung nhìn sạch) → `pin` (hiện số ở lô sạch cuối).
 
+Vì sao thứ tự này: đi từ ít can thiệp tới nhiều can thiệp. Báo cáo không bị ảnh hưởng thì để yên (full); bị ảnh hưởng
+mà kết quả không đổi dù hiểu giá trị lỗi thế nào thì vẫn hiện số mới (pass); chỉ khi kết quả thật sự phụ thuộc vào
+giá trị lỗi mới thay số: bằng số đã hoàn tác nếu chắc chắn biết dòng lỗi (clean), không thì lùi về lô sạch (pin).
+
 `decide` theo đặc tả nhận kết quả dạng DataFrame. `decide_core` là cùng luật nhưng nhận một hàm lấy kết quả
 (dạng dòng chuẩn hóa) và hàm độ lệch, để replay (§11) và Trino (§14) dùng lại mà không phải dựng DataFrame.
 """
@@ -26,22 +30,27 @@ N_MAX_HOLD: int | None = None
 
 @dataclass
 class Decision:
+    """Kết quả của cổng cho một báo cáo ở một lô: hiện gì (`mode`), dữ liệu lô nào (`read_batch`), nhãn cho người
+    xem, và khoảng [min, max] qua mọi cách hiểu (chế độ pass, clean)."""
+
     report_id: str
     batch: int
     mode: str  # full | pass | clean | pin | warn
     read_batch: int  # lô dữ liệu thực sự được hiển thị
-    max_dev: float | None
+    max_dev: float | None  # độ lệch lớn nhất giữa các cách hiểu và `full`
     range_min: str | None  # JSON
     range_max: str | None  # JSON
     label: str
-    incidents: list[str] = field(default_factory=list)
+    incidents: list[str] = field(default_factory=list)  # sự cố làm báo cáo bị ảnh hưởng
 
 
 def _fmt(x) -> str:
+    """Số gọn cho nhãn (6 chữ số có nghĩa, có dấu phân cách)."""
     return f"{x:,.6g}" if isinstance(x, (int, float)) else str(x)
 
 
 def _range_text(env, rep) -> tuple[str, str]:
+    """Khoảng [min, max] dạng chữ cho nhãn pass: báo cáo một số thì in số; nhiều ô thì nói "theo từng ô"."""
     lo, hi = env
     if rep.kind == "scalar" and lo and hi:
         nums = [c for c, v in lo[0].items() if isinstance(v, (int, float))]
@@ -67,8 +76,17 @@ def decide_core(
 ) -> Decision:
     """Luật §8.4: báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
 
-    `get(variant)` trả kết quả báo cáo trên một biến thể (`views.py`). `stats[incident_id]` =
-    (widespread, n_suspect_cur, residual) của khung nhìn sạch mà chiến lược dùng; thiếu residual thì coi là 0.
+    Hàm không biết dữ liệu nằm ở đâu: nó hỏi kết quả qua `get(variant)` (sản phẩm chạy SQL trên DuckDB hoặc Trino;
+    benchmark đọc từ log đã ghi). Nhờ vậy một luật dùng chung cho `ContractGate.decide`, `TrinoGate` và replay.
+
+    Vào:
+    - `get(variant)`: kết quả báo cáo trên một biến thể (`views.py`), None nếu không có;
+    - `tau`: ngưỡng độ lệch coi là "gần như nhau" (0 = phải bằng nhau);
+    - `stats[incident_id]` = (widespread, n_suspect_cur, residual) của khung nhìn sạch sẽ dùng; thiếu residual thì
+      coi là 0;
+    - `held_since`, `max_hold`: hạn giữ (benchmark áp hạn giữ ở replay, nên thường là None);
+    - `hyp_filter`, `hyps`, `dev`, `with_envelope`: chỗ cắm cho benchmark (bỏ giả thuyết đúng, ghi nhớ độ lệch).
+    Ra: `Decision`.
     """
     stats = stats or {}
     dev = dev or (lambda a, b: dv.deviation_rows(a, b, rep.kind, rep.keys))
@@ -113,7 +131,8 @@ def decide_core(
 
 
 def _hypothesis_results(rep, hit, get, hyps, hyp_filter) -> list[list[dict]]:
-    """Kết quả của báo cáo dưới mọi giả thuyết của các sự cố mà nó đọc (biến thể chưa chạy thì bỏ qua)."""
+    """Kết quả của báo cáo dưới mọi giả thuyết của các sự cố mà nó đọc (biến thể chưa chạy thì bỏ qua). Là đầu vào
+    của phép thử pass: nếu mọi kết quả này gần `full`, giá trị lỗi không làm đổi báo cáo."""
     outs = []
     for i in hit:
         for h in hyps(i, rep):
@@ -128,12 +147,18 @@ def _hypothesis_results(rep, hit, get, hyps, hyp_filter) -> list[list[dict]]:
 
 
 def _stat(stats: dict, i: Incident) -> tuple[bool, int, int]:
+    """(lan rộng, số dòng nghi lỗi, phần dư) của sự cố; không có thống kê thì coi như sạch."""
     s = tuple(stats.get(i.incident_id, (False, 0, 0)))
     return (bool(s[0]), int(s[1]), int(s[2]) if len(s) > 2 else 0)
 
 
 def _clean_allowed(i: Incident, stats: dict) -> bool:
-    """Điều kiện clean của một sự cố: mức chắc chắn exact/high, không lan rộng, phần dư bằng 0."""
+    """Điều kiện clean của một sự cố: mức chắc chắn exact/high, không lan rộng, phần dư bằng 0.
+
+    Ý nghĩa: chỉ hiện số đã hoàn tác khi biết chắc dòng nào lỗi. `low`/`approx` (ví dụ NULL tăng vọt, giá lệch nhẹ)
+    thì không biết dòng nào sai; lan rộng thì hoàn tác gần như là quay về dữ liệu cũ; phần dư > 0 thì bộ phát hiện
+    bỏ sót dòng lỗi, khung nhìn sạch vẫn còn sai. Một trong ba điều đó xảy ra thì lùi về pin.
+    """
     widespread, _, residual = _stat(stats, i)
     return i.certainty in ("exact", "high") and not widespread and residual == 0
 
@@ -150,7 +175,9 @@ def decide(
     stats: dict | None = None,
     max_hold: int | None = N_MAX_HOLD,
 ) -> Decision:
-    """Theo đặc tả §8.4. `results` có các khóa 'full', 'revert', 'drop' và 'hyp:<cột>:<name>' (hoặc 'hyp:<name>'). `schema` là schema
+    """Hàm theo chữ ký của đặc tả §8.4: như `decide_core` nhưng nhận kết quả sẵn dạng DataFrame.
+
+    `results` có các khóa 'full', 'revert', 'drop' và 'hyp:<cột>:<name>' (hoặc 'hyp:<name>'). `schema` là schema
     sqlglot cho lineage (mặc định suy ra từ cột của các DataFrame không đủ, nên phải truyền)."""
     keys = tuple(rep.keys)
     rows = {k: dv.df_rows(v, keys) for k, v in results.items()}
@@ -169,6 +196,7 @@ def decide(
 
 
 def envelope_json(d: Decision):
+    """Khoảng [min, max] của quyết định, đọc lại từ JSON; None nếu chế độ không có khoảng."""
     if d.range_min is None:
         return None
     return json.loads(d.range_min), json.loads(d.range_max)

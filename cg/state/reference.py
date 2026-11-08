@@ -1,5 +1,10 @@
-"""SQL tham chiếu trên toàn bộ log (SPEC §6.1): khung nhìn tính thẳng từ log, dùng trên Trino (M7) và để kiểm
-cài đặt tăng dần (`incremental.py`). Ở đây cũng có luật `replay_event` của hoàn tác theo sự kiện (§6.4).
+"""SQL tham chiếu (SPEC §6.1): mỗi khung nhìn tính thẳng từ toàn bộ nhật ký tới lô B, bằng một câu SQL.
+
+Mục đích: định nghĩa "đúng" của từng khung nhìn, viết gọn trong một câu SQL không cần trạng thái. Dùng ở hai chỗ:
+- trên Trino (`engines/trino.py`): view của mỗi lô là SQL tham chiếu với B cố định, đọc nhật ký trong Iceberg;
+- trong test: kiểm cài đặt tăng dần (`incremental.py`) cho cùng tập dòng ở mọi lô.
+
+Ở đây cũng có `replay_event`, luật một bước của hoàn tác theo sự kiện (§6.4), dùng chung cho cài đặt tăng dần.
 
 Hai chỗ khác nhau giữa DuckDB và Trino được tách theo dialect, không dựa vào transpile: hàm lấy giá trị tại
 `_lsn` lớn nhất (`arg_max_null` / `max_by`) và danh sách cột (luôn liệt kê tường minh, không dùng EXCLUDE).
@@ -14,14 +19,19 @@ _ARGMAX = {"duckdb": "arg_max_null", "trino": "max_by"}
 
 
 def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: set[str]):
-    """Một bước của khung nhìn hoàn tác theo sự kiện (§6.4, C13). Trả (R mới, ảnh bẩn mới).
+    """Một bước của khung nhìn hoàn tác theo sự kiện (§6.4, C13): áp một sự kiện lên dòng phát lại của khóa.
+    Trả (R mới, ảnh bẩn mới).
+
+    Ý tưởng: phát lại nhật ký như bình thường, nhưng BỎ QUA sự kiện gây lỗi, để dòng ra như thể lỗi chưa xảy ra
+    (khác hoàn tác theo cột, vốn chỉ đổi lại một cột và có thể ra tổ hợp không có thật).
 
     `R` là dòng phát lại của khóa (None = không có), `prev` là ảnh bẩn ngay trước sự kiện, `sus` là tập cột mà sự
-    kiện bị nghi lỗi. D = tập cột sự kiện đổi so với `prev` ('c' thì mọi cột).
+    kiện bị nghi lỗi. D = tập cột sự kiện đổi so với `prev` ('c' thì mọi cột). Bốn trường hợp:
     - 'd': xóa R.
     - không nghi lỗi ở cột nào: R = nguyên ảnh sau (sự kiện không nghi lỗi được tin cả dòng);
-    - gây lỗi (có cột nghi lỗi thuộc D): bỏ qua, R giữ nguyên;
-    - mang lỗi theo (mọi cột nghi lỗi ngoài D): có R thì áp các cột trong D vào R.
+    - gây lỗi (có cột nghi lỗi thuộc D, tức chính sự kiện này ghi giá trị sai): bỏ qua, R giữ nguyên;
+    - mang lỗi theo (cột nghi lỗi đều ngoài D: giá trị sai có từ trước, sự kiện chỉ đổi cột khác): có R thì áp
+      các cột trong D vào R.
     """
     if op == "d":
         return None, None
@@ -40,13 +50,15 @@ def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: s
 
 
 def _keys(table: str) -> str:
+    """Danh sách cột khóa của bảng, dạng SQL."""
     return ", ".join(S.KEYS[table])
 
 
 def current_sql(
     stream: str, table: str, batch: int, prefix: str = "", dialect: str = "duckdb"
 ) -> str:
-    """V_current(stream, B): sự kiện mới nhất của mỗi khóa; là 'd' thì khóa không có mặt."""
+    """SQL của V_current(stream, B): trạng thái của bảng ở lô B, tính từ nhật ký (sự kiện mới nhất của mỗi khóa;
+    là 'd' thì khóa không có mặt). Trên Trino đây là biến thể `full`."""
     log = prefix + S.log_table(stream, table)
     return (
         f"SELECT {S.col_list(table)} FROM ("
@@ -57,7 +69,11 @@ def current_sql(
 
 
 def _events(batch: int, prefix: str) -> str:
-    """CTE `ev` (sự kiện bẩn ≤ B kèm cờ nghi lỗi từng cột) và `ev2` (chỉ từ lần xóa cuối của khóa)."""
+    """Phần WITH dùng chung cho mọi khung nhìn của lô B, gồm các CTE:
+
+    `s` (cờ nghi lỗi theo _lsn) → `ev` (sự kiện bẩn ≤ B kèm cờ nghi lỗi từng cột) → `last_del` (lần xóa cuối của
+    mỗi khóa) → `ev2` (chỉ sự kiện từ lần xóa cuối trở đi) → `latest` (sự kiện mới nhất còn sống của mỗi khóa).
+    """
     flags = ", ".join(f"bool_or(column_name = '{c}') AS {S.sus_col(c)}" for c in S.MONITORED)
     sus = ", ".join(f"coalesce(s.{S.sus_col(c)}, false) AS {S.sus_col(c)}" for c in S.MONITORED)
     sus_names = ", ".join(S.sus_col(c) for c in S.MONITORED)
@@ -81,7 +97,8 @@ def _events(batch: int, prefix: str) -> str:
 
 
 def revert_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
-    """V_revert(B) (§6): khung nhìn sạch trên luồng bẩn."""
+    """SQL của V_revert(B), hoàn tác theo cột (§6): như `views.revert_select` nhưng tính từ nhật ký. Mỗi cột giám
+    sát có một CTE `lc<i>` = giá trị ở sự kiện mới nhất mà cột đó không nghi lỗi (thay cho bảng `lastclean`)."""
     am = _ARGMAX[dialect]
     keys = S.KEYS["lineitem"]
     lcs, joins, sel, where = [], [], [], []
@@ -107,7 +124,7 @@ def revert_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
 
 
 def drop_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
-    """V_drop(B): V_current(dirty, B) bỏ mọi khóa có sự kiện mới nhất nghi lỗi ở bất kỳ cột nào."""
+    """SQL của V_drop(B): V_current(dirty, B) bỏ mọi khóa có sự kiện mới nhất nghi lỗi ở bất kỳ cột nào."""
     where = " AND ".join(f"NOT {S.sus_col(c)}" for c in S.MONITORED)
     return (
         f"WITH {_events(batch, prefix)} SELECT {S.col_list('lineitem')} FROM latest WHERE {where}"
@@ -122,7 +139,8 @@ def hyp_sql(
     prefix: str = "",
     dialect: str = "duckdb",
 ) -> str:
-    """V_hyp(h, B): dòng có sự kiện mới nhất nghi lỗi ở `column` được thay bằng f_h(column)."""
+    """SQL của V_hyp(h, B): như `views.hyp_select` nhưng tính từ nhật ký; dòng có sự kiện mới nhất nghi lỗi ở
+    `column` được thay theo giả thuyết."""
     sus = S.sus_col(column)
     base = f"WITH {_events(batch, prefix)} "
     if kind == "drop":

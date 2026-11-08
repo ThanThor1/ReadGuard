@@ -77,10 +77,12 @@ WORKERS = int(os.environ.get("CG_TRINO_WORKERS", "4"))
 
 # ---- kết nối ----------------------------------------------------------------------------------------------------
 def ns() -> str:
+    """Namespace Iceberg đang dùng (biến môi trường CG_M7_NS, mặc định `cg`)."""
     return os.environ.get("CG_M7_NS", "cg")
 
 
 def prefix() -> str:
+    """Tiền tố tên bảng trên Trino: `iceberg.<namespace>.`."""
     return f"{CATALOG}.{ns()}."
 
 
@@ -93,10 +95,12 @@ def vschema(variant: str) -> str:
 
 
 def env(k: str, d: str) -> str:
+    """Biến môi trường `k`, mặc định `d`."""
     return os.environ.get(k, d)
 
 
 def trino_conn(schema: str | None = None):
+    """Kết nối Trino (catalog `iceberg`, schema tùy chọn) theo biến môi trường."""
     import trino
 
     return trino.dbapi.connect(
@@ -109,6 +113,7 @@ def trino_conn(schema: str | None = None):
 
 
 def iceberg_catalog():
+    """Catalog Iceberg REST (PyIceberg) theo biến môi trường: dùng để đọc đầu vào và ghi bảng đầu ra."""
     from pyiceberg.catalog import load_catalog
 
     return load_catalog(
@@ -126,6 +131,7 @@ def iceberg_catalog():
 
 
 def execute(cur, sql: str):
+    """Chạy một câu SQL trên Trino và đọc hết kết quả."""
     cur.execute(sql)
     return cur.fetchall()
 
@@ -152,6 +158,7 @@ def tag(tbl, b: int) -> None:
 
 
 def tags(tbl) -> list[int]:
+    """Các lô B đã có tag `b<B>` trên bảng."""
     return sorted(int(k[1:]) for k in tbl.metadata.refs if k[:1] == "b" and k[1:].isdigit())
 
 
@@ -274,10 +281,12 @@ class ServeState:
         )
 
     def last(self) -> int:
+        """Lô cuối đã xử lý, -1 nếu chưa xử lý lô nào."""
         v = self.con.execute("SELECT max(batch) FROM served").fetchall()[0][0]
         return -1 if v is None else int(v)
 
     def full_at(self, rid: str, b: int) -> str:
+        """Kết quả `full` (JSON) của báo cáo ở lô b đã xử lý: chế độ pin hiện lại kết quả này."""
         return self.con.execute(
             "SELECT full_json FROM shown_full WHERE report_id = ? AND batch = ?", [rid, b]
         ).fetchall()[0][0]
@@ -297,7 +306,14 @@ class BatchServed:
 
 
 class TrinoGate:
-    """Cổng của một namespace Iceberg. `reports` là danh sách báo cáo (ngưỡng tau = `threshold` của từng báo cáo)."""
+    """Cổng của một namespace Iceberg: cùng việc với `overview.ContractGate`, dữ liệu nằm trong Iceberg.
+
+    Khác với bản DuckDB: bộ phát hiện chạy ở nơi khác (sự cố và sự kiện nghi lỗi được đọc từ Iceberg), view là SQL
+    tham chiếu tính từ nhật ký ở lô B, và kết quả được ghi vào bảng `report_results` cho dashboard đọc.
+    `reports` là danh sách báo cáo (ngưỡng tau = `threshold` của từng báo cáo).
+
+    Dùng: `for b in gate.pending(): gate.serve_batch(b)`, rồi `gate.close()`.
+    """
 
     def __init__(
         self, reports: list[Report], state_path: Path, reset: bool = False, workers: int = WORKERS
@@ -423,12 +439,16 @@ class TrinoGate:
         return BatchServed(b, incs, cand, res, decisions, shown, ms)
 
     def close(self) -> None:
+        """Đóng luồng chạy song song, kết nối Trino và sổ sách cục bộ."""
         self.pool.shutdown()
         self.conn.close()
         self.state.con.close()
 
     # ---- chi tiết ---------------------------------------------------------------------------------------------
     def _update_revert_event(self, b: int) -> None:
+        """Bước 1 của `serve_batch`: áp lô b lên trạng thái tăng dần trong file DuckDB cục bộ (lô 0 thì dựng bằng
+        `init_state`), rồi ghi đè bảng Iceberg `revert_event_lineitem` bằng dòng phát lại, gắn tag `b<B>`.
+        Trino không tính được hoàn tác theo sự kiện bằng một câu SQL không đệ quy, nên bảng này được duy trì ở ngoài."""
         con = self.state.con
         ev = {
             t: scan(self.cat, S.log_table("dirty", t), "_batch_id", b, S.log_cols(t))
@@ -451,6 +471,7 @@ class TrinoGate:
         tag(self.cat.load_table(tbl.name()), b)
 
     def _run(self, jobs: list[tuple[str, str]]) -> dict[tuple[str, str], list[dict]]:
+        """Chạy song song nhiều cặp (báo cáo, biến thể) trên Trino."""
         rep_of = {r.id: r for r in self.reports}
 
         def one(job):
@@ -460,6 +481,8 @@ class TrinoGate:
         return dict(zip(jobs, self.pool.map(one, jobs), strict=True))
 
     def _shown(self, rid: str, d: Decision, res) -> list[dict]:
+        """Kết quả mà báo cáo hiển thị theo quyết định: clean → khung nhìn sạch; pin → kết quả `full` đã lưu ở lô
+        `read_batch`; còn lại → `full` của lô này."""
         if d.mode == "clean":
             return res[(rid, "revert_event")]
         if d.mode == "pin":
@@ -468,6 +491,7 @@ class TrinoGate:
 
 
 def _result_row(rep: Report, b: int, d: Decision, shown: list[dict]) -> dict:
+    """Một dòng của `report_results`: quyết định, kết quả hiển thị và số chính (báo cáo scalar) cho dashboard."""
     lo = hi = None
     if rep.kind == "scalar" and d.range_min:
         lo, hi = scalar(json.loads(d.range_min)), scalar(json.loads(d.range_max))

@@ -1,4 +1,13 @@
-"""RulesDetector (SPEC §7.3): luật thống kê đơn giản, dùng cho CH3 (precision/recall theo kiểu drift)."""
+"""Bộ phát hiện bằng luật thống kê (SPEC §7.3): bộ phát hiện của sản phẩm, không cần biết đáp án.
+
+Ý tưởng: lô 0 là mốc "bình thường". Mỗi lô sau, so sự kiện mới với mốc đó, theo ba luật, mỗi luật một cột giám sát:
+
+    l_returnflag     new_value   giá trị không có ở lô 0 (ví dụ 'X')                 → nghi lỗi từng sự kiện
+    l_extendedprice  unit        giá đơn vị gấp ≥ 5 lần giá đơn vị của part ở lô 0     → nghi lỗi từng sự kiện
+    l_discount       null_spike  tỉ lệ NULL của sự kiện chèn vượt lô 0 + 10%          → mọi sự kiện NULL nghi lỗi
+
+Trong luồng: `ContractGate.ingest` gọi `observe` mỗi lô, trước khi áp lô. Đóng sự cố do lớp cha `BaseDetector`.
+"""
 
 from __future__ import annotations
 
@@ -10,11 +19,13 @@ import pandas as pd
 from cg import schema as S
 from cg.detect.base import UNIT_RATIO, BaseDetector, Incident, lot0_params
 
-BATCH_MEDIAN = 1.05
-NULL_MARGIN = 0.10
+BATCH_MEDIAN = 1.05  # trung vị tỉ số giá của lô vượt mức này 2 lô liền → lệch nhẹ kéo dài (luật mức lô của unit)
+NULL_MARGIN = 0.10  # tỉ lệ NULL vượt lô 0 bao nhiêu thì là null_spike
 
 
 class RulesDetector(BaseDetector):
+    """Bộ phát hiện bằng luật. Tham số "bình thường" học một lần từ lô 0 ở lần `observe` đầu tiên."""
+
     def __init__(self) -> None:
         super().__init__()
         self.lot0: dict | None = None
@@ -24,6 +35,8 @@ class RulesDetector(BaseDetector):
         self._high_median_run = 0  # số lô liên tiếp có trung vị r > 1.05
 
     def _init(self, con) -> None:
+        """Học mốc từ lô 0: tập giá trị l_returnflag, p05/p95 của l_discount, giá đơn vị trung vị theo part (giá
+        niêm yết `p_retailprice` cho part không có ở lô 0), tỉ lệ NULL của l_discount."""
         self.lot0 = lot0_params(con)
         log = S.log_table("dirty", "lineitem")
         self.ppu = {
@@ -45,6 +58,14 @@ class RulesDetector(BaseDetector):
         )
 
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
+        """Xem sự kiện chèn/cập nhật của lô B theo ba luật; mở sự cố và đánh dấu sự kiện nghi lỗi.
+
+        Mục đích: bước đầu của `ContractGate.ingest`. Sự kiện bị đánh dấu sẽ có cờ `_sus_<cột>` khi áp lô, và được
+        hoàn tác trong khung nhìn sạch. `_signal` ghi cột nào có tín hiệu ở lô này, để `after_apply` không đóng sự
+        cố vẫn còn đang xảy ra.
+
+        Vào: sự kiện lineitem của lô (DataFrame). Ra: (sự cố đang mở, DataFrame sự kiện nghi lỗi).
+        """
         if self.lot0 is None:
             self._init(con)
         self._signal = set()

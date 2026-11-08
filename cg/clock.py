@@ -11,10 +11,12 @@ class PhaseClock:
     """`with clock("apply"): ...` cộng thời gian vào pha "apply"; cùng một pha đo nhiều lần thì cộng dồn."""
 
     def __init__(self, *phases: str) -> None:
+        """`phases`: các pha luôn có mặt trong kết quả, kể cả khi không đo lần nào (giá trị 0)."""
         self.seconds: dict[str, float] = defaultdict(float, {ph: 0.0 for ph in phases})
 
     @contextmanager
     def __call__(self, phase: str):
+        """Đo thời gian của khối `with` và cộng vào `phase`."""
         t = time.perf_counter()
         try:
             yield
