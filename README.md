@@ -53,9 +53,9 @@ bảng chi phí ở chế độ production và RAM: `PILOT.md` (mục "M7" và "
 
 ---
 
-## Hệ thống cũ (đóng băng)
+## Hệ thống cũ (đã xóa khỏi `master`)
 
-Các folder `contractgate/`, `demo/`, `bench/`, `cdc/`, `spikes/` là hệ thống của hướng cũ (ContractGate trên
-Iceberg/Trino với bộ luật dự đoán báo cáo sai, demo Docker, thí nghiệm W0/W1/S/D). Chúng được giữ nguyên để đối chiếu
-và không còn được sửa. Hướng dẫn chạy và mô tả đầy đủ: [`contractgate/README.md`](contractgate/README.md); luật làm
-việc cũ: tài liệu cũ.
+Hệ thống của hướng cũ (ContractGate trên Iceberg/Trino với bộ luật dự đoán báo cáo sai, demo Docker, thí nghiệm
+W0/W1/S/D; các folder `contractgate/`, `demo/`, `bench/`, `cdc/`, `spikes/`) đã được xóa ngày 2026-11-08. Xem lại
+bằng git: commit trước khi xóa trên `master`, hoặc nhánh `luu-he-thong-cu` (có thêm các thay đổi chưa commit lúc xóa).
+`NOTES.md` vẫn giữ cú pháp và phiên bản đã xác minh ở hướng cũ, `deploy/` dựa vào đó.

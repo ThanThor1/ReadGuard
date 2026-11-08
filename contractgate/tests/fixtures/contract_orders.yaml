@@ -1,8 +1,0 @@
-table: orders
-columns:
-  order_id:       {type: BIGINT, kind: key}
-  created_at:     {type: TIMESTAMP, kind: time}
-  price:          {type: DOUBLE, kind: money, unit: "nghìn đồng"}
-  discount:       {type: DOUBLE, kind: money, unit: "nghìn đồng"}
-  status:         {type: VARCHAR, kind: category, allowed: [PAID, SHIPPED, CANCELLED, REFUNDED]}
-  customer_email: {type: VARCHAR, kind: text, max_null_rate: 0.05}
