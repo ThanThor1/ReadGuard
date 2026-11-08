@@ -1,5 +1,5 @@
-"""Áp một lô lên trạng thái tăng dần của một luồng (SPEC §4.4, §6.2, §6.4): bước "áp lô" của
-`overview.simulate_batch`.
+"""Trạng thái tăng dần (SPEC §4.4, §6.2, §6.4): `init_state` dựng ở lô 0, `apply_batch` áp từng lô (bước "áp lô"
+của `overview.ContractGate.ingest`).
 
 Ba bảng được duy trì, để mọi khung nhìn (`views.py`) tính được mà không cần quét lại log:
 - `{stream}_cur_*`: ảnh mới nhất của mỗi khóa (luồng bẩn thêm cờ `_sus_<cột>`);
@@ -12,6 +12,46 @@ from __future__ import annotations
 import pyarrow as pa
 
 from cg import schema as S
+
+
+def init_state(con, rows: dict[str, str]) -> None:
+    """Trạng thái lô 0, dựng từ ảnh ban đầu của bảng nguồn (`rows[bảng]` = quan hệ SQL có đúng cột của bảng).
+
+    Ở lô 0 chưa có gì nghi lỗi: `dirty_cur_*` = ảnh ban đầu (cờ `_sus_*` = false), mọi giá trị đều là "sạch gần
+    nhất", dòng phát lại = dòng hiện tại; `suspect_events` rỗng. Nhật ký `dirty_*_log` do nguồn CDC ghi, không tạo
+    ở đây.
+    """
+    for table in S.LOGGED_TABLES:
+        init_current(con, table, rows[table])
+    init_tracking(con, rows[S.MONITORED_TABLE])
+
+
+def init_current(con, table: str, rows: str) -> None:
+    """`dirty_cur_<table>` = ảnh ban đầu; bảng giám sát có thêm cờ `_sus_*` = false."""
+    cur = S.cur_table("dirty", table)
+    con.execute(f"DROP TABLE IF EXISTS {cur}")
+    con.execute(S.ddl(cur, S.cur_cols("dirty", table)))
+    no_sus = ", " + ", ".join("false" for _ in S.MONITORED) if table == S.MONITORED_TABLE else ""
+    con.execute(f"INSERT INTO {cur} SELECT {S.col_list(table)}{no_sus} FROM {rows}")
+
+
+def init_tracking(con, lineitem_rows: str) -> None:
+    """`dirty_lastclean_lineitem` (mọi giá trị đều sạch), `dirty_replay_lineitem` (= dòng hiện tại), `suspect_events`
+    (tạo rỗng nếu chưa có)."""
+    for name, cols in ((S.LASTCLEAN, S.lastclean_cols()), (S.REPLAY, S.COLS["lineitem"])):
+        con.execute(f"DROP TABLE IF EXISTS {name}")
+        con.execute(S.ddl(name, cols))
+    con.execute(f"INSERT INTO {S.REPLAY} SELECT {S.col_list('lineitem')} FROM {lineitem_rows}")
+    keys = ", ".join(S.KEYS["lineitem"])
+    mon = ", ".join(S.MONITORED)
+    trues = ", ".join("true" for _ in S.MONITORED)
+    con.execute(f"INSERT INTO {S.LASTCLEAN} SELECT {keys}, {mon}, {trues} FROM {lineitem_rows}")
+    # Không xóa nếu đã có: người gọi có thể đã có sẵn sự kiện nghi lỗi (ví dụ một view đọc dữ liệu nạp từ ngoài).
+    con.execute(
+        S.ddl("suspect_events", S.SUSPECT_COLS).replace(
+            "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", 1
+        )
+    )
 
 
 def empty_suspects() -> pa.Table:

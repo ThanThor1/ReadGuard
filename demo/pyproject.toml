@@ -1,0 +1,17 @@
+# Demo của ContractGate trên Iceberg + Trino + Superset. Hạ tầng: deploy/ (Docker).
+# Cài: uv pip install -e "./cg[trino]" -e ./bench -e ./demo
+[project]
+name = "cg-demo"
+version = "0.2.0"
+description = "Demo của ContractGate (SPEC §14)"
+requires-python = ">=3.11"
+dependencies = ["cg[trino]", "cg-bench", "duckdb>=1.1", "pandas", "pyarrow", "pyyaml"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# Folder này chính là package `demo`.
+package-dir = { "demo" = "." }
+packages = ["demo"]

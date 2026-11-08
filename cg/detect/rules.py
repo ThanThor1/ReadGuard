@@ -41,7 +41,7 @@ class RulesDetector(BaseDetector):
             con.execute(
                 f"SELECT AVG(CASE WHEN l_discount IS NULL THEN 1.0 ELSE 0 END) FROM {log} "
                 "WHERE _batch_id = 0"
-            ).fetchone()[0]
+            ).fetchall()[0][0]
         )
 
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:

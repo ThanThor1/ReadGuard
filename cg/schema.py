@@ -1,6 +1,7 @@
-"""Từ vựng dữ liệu của cả hệ thống (SPEC §4): bảng, khóa chính, cột giám sát, tên bảng trạng thái.
+"""Từ vựng dữ liệu của ContractGate (SPEC §4): bảng, khóa chính, cột giám sát, tên bảng trạng thái.
 
-Mọi file khác lấy tên bảng và danh sách cột từ đây, không tự viết lại. Thứ tự và kiểu cột lấy đúng theo bảng do
+Mọi file khác lấy tên bảng và danh sách cột từ đây, không tự viết lại. Dữ liệu thật mà sản phẩm thấy là luồng
+`dirty` (`dirty_*_log`, `dirty_cur_*`); luồng `clean` chỉ có trong benchmark, làm đáp án. Thứ tự và kiểu cột lấy đúng theo bảng do
 `dbgen` của DuckDB sinh ra, để mọi khung nhìn có cùng tập cột và thứ tự cột với bảng TPC-H gốc (§6.1, §10.1). Lý do
 lệch §4.2 ghi ở DECISIONS.md.
 """
@@ -49,20 +50,15 @@ STATIC_TABLES = ["part", "partsupp", "supplier", "customer", "nation", "region"]
 MONITORED = ["l_returnflag", "l_extendedprice", "l_discount"]
 MONITORED_TABLE = "lineitem"
 META = [("_batch_id", "INTEGER"), ("_lsn", "BIGINT"), ("_op", "VARCHAR")]
-STREAMS = ["clean", "dirty"]
+STREAMS = ["clean", "dirty"]  # benchmark sinh cả hai; sản phẩm chỉ đọc "dirty"
 
 
-# Cờ nghi lỗi do bộ phát hiện ghi và nhãn thật do bộ chèn drift ghi (§4.3).
+# Cờ nghi lỗi do bộ phát hiện ghi (§4.3).
 SUSPECT_COLS: list[tuple[str, str]] = [
     ("table_name", "VARCHAR"),
     ("_lsn", "BIGINT"),
     ("column_name", "VARCHAR"),
     ("incident_id", "VARCHAR"),
-]
-TRUTH_COLS: list[tuple[str, str]] = [
-    ("table_name", "VARCHAR"),
-    ("_lsn", "BIGINT"),
-    ("column_name", "VARCHAR"),
 ]
 
 

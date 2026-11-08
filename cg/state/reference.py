@@ -1,4 +1,5 @@
-"""SQL tham chiếu trên toàn bộ log (SPEC §6.1), dùng cho test và cho Trino (M7).
+"""SQL tham chiếu trên toàn bộ log (SPEC §6.1): khung nhìn tính thẳng từ log, dùng trên Trino (M7) và để kiểm
+cài đặt tăng dần (`incremental.py`). Ở đây cũng có luật `replay_event` của hoàn tác theo sự kiện (§6.4).
 
 Hai chỗ khác nhau giữa DuckDB và Trino được tách theo dialect, không dựa vào transpile: hàm lấy giá trị tại
 `_lsn` lớn nhất (`arg_max_null` / `max_by`) và danh sách cột (luôn liệt kê tường minh, không dùng EXCLUDE).
@@ -36,29 +37,6 @@ def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: s
     elif R is not None:
         R = {**R, **{c: after[c] for c in D}}
     return R, dict(after)
-
-
-def revert_event_rows(con, batch: int, prefix: str = "") -> list[tuple]:
-    """Cài đặt tham chiếu của V_revert_event(B) bằng Python trên toàn bộ log bẩn ≤ B (chỉ dùng cho test).
-    Trả các dòng (đúng thứ tự cột lineitem), sắp theo khóa."""
-    cols = S.names("lineitem")
-    sus: dict[int, set[str]] = {}
-    for lsn, col in con.execute(
-        f"SELECT _lsn, column_name FROM {prefix}suspect_events WHERE table_name = 'lineitem'"
-    ).fetchall():
-        sus.setdefault(int(lsn), set()).add(col)
-    R: dict[tuple, dict | None] = {}
-    prev: dict[tuple, dict | None] = {}
-    for r in con.execute(
-        f"SELECT {', '.join(cols)}, _lsn, _op FROM {prefix}{S.log_table('dirty', 'lineitem')} "
-        f"WHERE _batch_id <= {int(batch)} ORDER BY _lsn"
-    ).fetchall():
-        after = dict(zip(cols, r[: len(cols)], strict=True))
-        key = (after["l_orderkey"], after["l_linenumber"])
-        R[key], prev[key] = replay_event(
-            R.get(key), prev.get(key), r[-1], after, sus.get(int(r[-2]), set())
-        )
-    return sorted(tuple(v[c] for c in cols) for v in R.values() if v is not None)
 
 
 def _keys(table: str) -> str:

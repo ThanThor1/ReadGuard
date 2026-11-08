@@ -1,0 +1,114 @@
+"""CLI của demo: python -m demo <lệnh> (SPEC §14). Cần `deploy/` đang chạy, trừ lệnh `decide`."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from bench import BENCH_DIR
+
+
+def _decide(a) -> int:
+    from demo.decide import decide
+
+    decide(a.config, a.seed, a.batch, a.sf)
+    return 0
+
+
+def _load_trino(a) -> int:
+    from demo.load import load_trino
+
+    load_trino(Path(a.run), a.until, a.next, a.reset)
+    return 0
+
+
+def _serve_trino(a) -> int:
+    from demo.serve import serve_trino
+
+    s = serve_trino(
+        Path(a.run),
+        a.until,
+        a.next,
+        a.reset,
+        not a.no_compare,
+        a.production,
+        Path(a.demo_config) if a.demo_config else None,
+        a.clean_variants.split(",") if a.clean_variants else None,
+    )
+    print(
+        f"Đã xử lý tới lô {max(s['batches'], default=-1)}; so khớp {s['n_checked']} kết quả, lệch "
+        f"{len(s['mismatch'])}; quyết định lệch {len(s['decision_mismatch'])}"
+    )
+    return 0 if not s["mismatch"] and not s["decision_mismatch"] else 1
+
+
+def _check_trino(a) -> int:
+    from demo.check import check_variants
+
+    out = check_variants(Path(a.run), [int(x) for x in a.batches.split(",")])
+    print(f"Lệch {len(out['mismatch'])}: {out['mismatch'][:10]}")
+    return 0 if not out["mismatch"] else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m demo", description="Demo của ContractGate")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    d = sub.add_parser(
+        "decide", help="In quyết định của 16 báo cáo ở một lô (DuckDB, không cần Docker)"
+    )
+    d.add_argument("--config", default=str(BENCH_DIR / "configs" / "base_new_value.yaml"))
+    d.add_argument("--seed", type=int, default=0)
+    d.add_argument("--batch", type=int, default=12)
+    d.add_argument("--sf", type=float, default=0.01)
+    d.set_defaults(fn=_decide)
+
+    lt = sub.add_parser(
+        "load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot"
+    )
+    lt.add_argument(
+        "--run", required=True, help="thư mục lần chạy, ví dụ bench/runs/base_new_value/seed=0"
+    )
+    g1 = lt.add_mutually_exclusive_group()
+    g1.add_argument("--until", type=int, help="nạp tới lô B (mặc định: lô cuối)")
+    g1.add_argument("--next", action="store_true", help="nạp thêm đúng một lô")
+    lt.add_argument("--reset", action="store_true", help="sinh lại và nạp lại từ đầu")
+    lt.set_defaults(fn=_load_trino)
+
+    st = sub.add_parser(
+        "serve-trino", help="Chạy cổng trên Trino: view, báo cáo, quyết định, bảng cho dashboard"
+    )
+    st.add_argument("--run", required=True)
+    g2 = st.add_mutually_exclusive_group()
+    g2.add_argument("--until", type=int, help="xử lý tới lô B (mặc định: lô đã nạp cuối)")
+    g2.add_argument("--next", action="store_true", help="xử lý đúng một lô mới")
+    st.add_argument(
+        "--reset", action="store_true", help="bỏ trạng thái và bảng đầu ra, chạy lại từ lô 0"
+    )
+    st.add_argument(
+        "--no-compare", action="store_true", help="không so với results.parquet / trace.parquet"
+    )
+    st.add_argument(
+        "--production",
+        action="store_true",
+        help="chỉ chạy những gì sản phẩm cần (bỏ revert, drop, truth, report_compare, report_variants)",
+    )
+    st.add_argument("--demo-config", help="YAML `threshold: {report_id: tau}` của demo")
+    st.add_argument(
+        "--clean-variants",
+        help="khung nhìn sạch đối chứng khi không --production, ví dụ revert (mặc định revert,drop)",
+    )
+    st.set_defaults(fn=_serve_trino)
+
+    ck = sub.add_parser(
+        "check-trino", help="T2: mọi biến thể × 16 báo cáo trên Trino so với DuckDB"
+    )
+    ck.add_argument("--run", required=True)
+    ck.add_argument("--batches", default="5,12,15,20,30")
+    ck.set_defaults(fn=_check_trino)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return int(args.fn(args) or 0)

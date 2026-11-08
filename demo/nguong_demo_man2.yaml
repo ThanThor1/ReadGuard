@@ -1,0 +1,7 @@
+# Ngưỡng tau của DEMO, màn 2 (base_new_value): KHÔNG phải cấu hình của benchmark.
+# Benchmark dùng threshold = 0 cho mọi báo cáo (reports/*.yaml). Ở đây ba báo cáo được nới tới 1% để dashboard có đủ
+# các chế độ pass, clean, full trong cùng một lô. Dùng: python -m demo serve-trino --demo-config demo/nguong_demo_man2.yaml
+threshold:
+  rev_total: 0.01
+  nonreturned_lines: 0.01
+  return_rate: 0.01

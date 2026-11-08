@@ -1,0 +1,10 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+# Độ rộng mã do `ruff format` lo; dòng dài còn lại là chuỗi và comment tiếng Việt.
+ignore = ["E501"]
+
+[lint.isort]
+known-first-party = ["cg", "bench", "demo"]

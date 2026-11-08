@@ -1,0 +1,19 @@
+# Sản phẩm ContractGate. Cài riêng được: uv pip install -e ./cg  (thêm [trino] để chạy trên Trino + Iceberg)
+[project]
+name = "cg"
+version = "0.2.0"
+description = "ContractGate: cách ly theo từng báo cáo ở tầng đọc"
+requires-python = ">=3.11"
+dependencies = ["duckdb>=1.1", "sqlglot>=25", "pandas", "pyarrow", "numpy", "pyyaml"]
+
+[project.optional-dependencies]
+trino = ["trino", "pyiceberg[s3fs]"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# Folder này chính là package `cg`.
+package-dir = { "cg" = "." }
+packages = ["cg", "cg.detect", "cg.engines", "cg.gate", "cg.reports", "cg.state"]

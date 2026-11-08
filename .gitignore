@@ -4,11 +4,10 @@ __pycache__/
 data/
 .pytest_cache/
 .ruff_cache/
-bench/results/*.tmp
 .env
 build/
 
-# Hệ thống thí nghiệm mới (SPEC.md)
+# Đầu ra và cache của benchmark (bench/runs*, bench/cache), môi trường
 .venv-cg/
 runs/
 runs_sf001/

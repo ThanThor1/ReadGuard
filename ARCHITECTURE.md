@@ -1,124 +1,180 @@
 # Kiến trúc: bản đồ để đọc code
 
-`SPEC.md` nói hệ thống **phải** làm gì. File này nói code **nằm ở đâu**: đọc gì trước, mỗi file trả lời câu hỏi gì,
-điều gì luôn đúng, và mỗi thuật ngữ của SPEC mang tên gì trong code.
+`SPEC.md` nói hệ thống **phải** làm gì. File này nói code **nằm ở đâu**: bốn folder, đọc gì trước, mỗi file trả lời
+câu hỏi gì, điều gì luôn đúng, và mỗi thuật ngữ của SPEC mang tên gì trong code.
+
+## Bốn folder
+
+| Folder | Là gì | Môi trường |
+|---|---|---|
+| [`cg/`](cg/) | **Sản phẩm** ContractGate: nhận dữ liệu từng lô, quyết định mỗi báo cáo hiển thị gì. Mang sang hệ thống khác dùng được | `cg/pyproject.toml`: duckdb, sqlglot, pandas, pyarrow, numpy, pyyaml; `[trino]` thêm trino, pyiceberg |
+| [`bench/`](bench/) | **Benchmark**: sinh dữ liệu giả lập có đáp án, chạy sản phẩm, so với các cách làm khác, chỉ số, biểu đồ, báo cáo. Kèm `configs/`, `reports/` (16 báo cáo), `runs*/`, `cache/`, `PILOT.md`, `BAO_CAO_BENCHMARK*.md` | `bench/pyproject.toml`: `cg` + matplotlib |
+| [`demo/`](demo/) | **Demo** trên hạ tầng thật: Docker (`deploy/`: MinIO, Iceberg REST, Trino, Superset), nạp dữ liệu, dashboard, kịch bản trình bày (`docs/`), cú pháp hạ tầng đã kiểm (`NOTES.md`) | `demo/pyproject.toml`: `cg[trino]` + `bench` |
+| [`tests/`](tests/) | **Kiểm thử**, chia theo khối: `tests/cg/`, `tests/bench/`, `tests/demo/` (cần hạ tầng), cộng `test_architecture.py` | `tests/pyproject.toml` (cấu hình pytest), `tests/requirements.txt` |
+
+**Chiều phụ thuộc chỉ đi một hướng: `demo → bench → cg`.** Sản phẩm không import benchmark hay demo và không biết chúng
+tồn tại; benchmark không import demo. `tests/test_architecture.py` kiểm điều này.
 
 ## Đọc theo thứ tự này
 
-1. [`cg/overview.py`](cg/overview.py): cả hệ thống trong một trang. Mỗi dòng là một bước, chú thích bên phải chỉ tới
-   file chi tiết.
-2. [`tests/test_hanh_trinh.py`](tests/test_hanh_trinh.py): một sự cố từ lúc drift bắt đầu tới lúc đội nguồn sửa xong,
-   kể bằng test.
-3. [`cg/gate/decide.py`](cg/gate/decide.py), hàm `decide_core`: lõi của đề tài, năm nấc quyết định.
-4. [`cg/state/views.py`](cg/state/views.py): bảng các biến thể mà báo cáo có thể chạy trên đó.
-5. Các file chi tiết khác, theo bản đồ bên dưới.
+1. [`cg/overview.py`](cg/overview.py): sản phẩm trong một trang. Lớp `ContractGate` có hai bước, `ingest` (nhận một
+   lô) và `decide` (mỗi báo cáo hiển thị gì); mỗi dòng có chú thích chỉ tới file chi tiết.
+2. [`cg/gate/decide.py`](cg/gate/decide.py), hàm `decide_core`: lõi của đề tài, năm nấc quyết định.
+3. [`cg/state/views.py`](cg/state/views.py): bảng các biến thể (cách nhìn dữ liệu) mà báo cáo chạy trên đó.
+4. [`bench/overview.py`](bench/overview.py): benchmark đánh giá sản phẩm thế nào.
+5. [`tests/bench/test_hanh_trinh.py`](tests/bench/test_hanh_trinh.py): vòng đời một sự cố, kể bằng test.
+6. [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md): kịch bản trình bày trên Trino + Superset.
 
-Muốn xem hệ thống chạy mà không cần cả thí nghiệm: `python -m cg demo --batch 12`, lệnh này in quyết định của 16 báo
-cáo ở một lô.
+Xem sản phẩm chạy mà không cần Docker: `python -m demo decide --batch 12` in quyết định của 16 báo cáo ở một lô.
 
-## Một lô đi qua hệ thống
+## Một lô đi qua sản phẩm
 
 ```
-gen/ops.py            thao tác nghiệp vụ của lô (xóa, chèn, trả hàng, đổi giá, chốt đơn), sinh từ luồng sạch
-gen/streams.py        áp thao tác lên hai luồng; gen/inject.py chèn drift vào luồng bẩn   → *_log, truth_events
-detect/oracle.py      đánh dấu sự kiện nghi lỗi, mở sự cố (hoặc detect/rules.py)          → suspect_events
-state/incremental.py  áp lô lên trạng thái tăng dần: cur, lastclean, replay
-detect/base.py        đóng sự cố khi dữ liệu đã sạch; bench/sim.py tính lan rộng, phần dư
-bench/run.py          mọi báo cáo trên truth, full; báo cáo ứng viên thêm khung nhìn sạch, giả thuyết → results.parquet
-  ── hết phần chạy; phần dưới đọc log, không chạy lại ──
-bench/replay.py       mỗi chiến lược × tổ hợp tham số: báo cáo hiện gì; cổng gọi gate/decide.py → metrics, trace
-bench/metrics.py      gộp các seed: trung bình + KTC 95%                                    → metrics_summary.csv
+nguồn CDC ghi nhật ký dirty_*_log                                    (benchmark giả lập; hệ thống thật: CDC)
+cg/overview.py  ContractGate.ingest(B, events)
+  cg/detect/        bộ phát hiện đánh dấu sự kiện nghi lỗi, mở sự cố  → suspect_events
+  cg/state/incremental.py  áp lô lên trạng thái: cur, lastclean, replay
+  cg/detect/base.py  đóng sự cố khi dữ liệu đã sạch; lan rộng, phần dư
+cg/overview.py  ContractGate.decide(B, state, reports)
+  cg/gate/lineage.py     báo cáo có đọc cột của sự cố không
+  cg/gate/hypotheses.py  các cách hiểu giá trị nghi lỗi → biến thể (cg/state/views.py)
+  cg/gate/deviation.py   kết quả lệch nhau bao nhiêu
+  cg/gate/decide.py      full | pass | warn | clean | pin
 ```
 
-Trên Trino (M7), `engines/trino.py` làm lại đúng các bước này với dữ liệu trong Iceberg, và gọi cổng trực tiếp
-mỗi lô thay vì qua replay.
+Trên Trino + Iceberg, `cg/engines/trino.py::TrinoGate.serve_batch` làm đúng các bước của `decide`, với dữ liệu nằm
+trong Iceberg; kết quả ghi vào bảng `report_results`.
+
+## Benchmark quanh sản phẩm
+
+```
+bench/gen/      sinh thao tác của lô, áp lên hai luồng (sạch = đáp án, bẩn = có drift), ghi nhật ký như CDC
+bench/sim.py    luồng sạch cập nhật song song; luồng bẩn đưa cho cg.overview.ContractGate.ingest
+bench/run.py    mọi báo cáo trên truth, full; báo cáo ứng viên thêm khung nhìn sạch, giả thuyết → results.parquet
+  ── hết phần chạy; phần dưới chỉ đọc log ──
+bench/replay.py mỗi chiến lược × tổ hợp tham số: báo cáo hiện gì; cổng gọi cg/gate/decide.py → metrics, trace
+bench/metrics.py, plots.py, report.py   gộp seed, biểu đồ, BAO_CAO_BENCHMARK.md
+```
+
+## Demo quanh sản phẩm
+
+```
+demo/deploy/    docker compose: MinIO, Iceberg REST, Trino, Superset
+demo/load.py    sinh lại một lần chạy của benchmark, nạp vào Iceberg, mỗi lô một snapshot
+demo/serve.py   chạy cg.engines.trino.TrinoGate từng lô, thêm bảng cho dashboard và so với DuckDB
+demo/deploy/superset/build_dashboard.py  dựng dashboard đọc report_results, report_compare
+```
 
 ## Bản đồ code
 
-Mỗi module của `cg/` có đúng một dòng ở đây; `tests/test_architecture.py` kiểm điều này.
+Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` kiểm điều này.
+
+**Sản phẩm (`cg/`)**
 
 | File | Trả lời câu hỏi |
 |---|---|
-| `cg/overview.py` | Hệ thống chạy theo thứ tự nào? (một lô, một lần chạy, replay, cả thí nghiệm) |
-| `cg/cli.py`, `cg/__main__.py` | Lệnh `python -m cg …` nào gọi hàm nào? |
-| `cg/config.py` | Một cấu hình thí nghiệm gồm những gì? Lô sửa F tính thế nào? |
+| `cg/overview.py` | Một lô đi qua sản phẩm theo thứ tự nào? |
 | `cg/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột là gì? |
-| `cg/gen/initial.py` | Lô 0 nạp từ TPC-H thế nào? Cache lô 0 ở đâu? |
-| `cg/gen/ops.py` | Mỗi lô có những thao tác nghiệp vụ nào? |
-| `cg/gen/streams.py` | Một thao tác thành sự kiện CDC ở hai luồng ra sao? Đội nguồn sửa dữ liệu ở lô F thế nào? |
-| `cg/gen/inject.py` | Drift biến đổi thao tác nào, thành giá trị gì? |
-| `cg/state/incremental.py` | Áp một lô lên `cur`, `lastclean`, `replay` thế nào? |
-| `cg/state/reference.py` | Khung nhìn tính lại từ toàn bộ log (cho test và Trino) ra sao? Luật `replay_event`? |
+| `cg/clock.py` | Mỗi pha của một lô tốn bao lâu? |
+| `cg/state/incremental.py` | Trạng thái lô 0 dựng thế nào? Áp một lô lên `cur`, `lastclean`, `replay` ra sao? |
 | `cg/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? |
-| `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Phần dư, lỗi lan rộng tính thế nào? |
-| `cg/detect/oracle.py` | Bộ phát hiện dựa trên nhãn thật, cộng nhiễu precision/recall |
+| `cg/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
+| `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
 | `cg/detect/rules.py` | Bộ phát hiện bằng luật thống kê |
 | `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
 | `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? |
 | `cg/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
 | `cg/gate/decide.py` | Báo cáo hiển thị gì ở lô B? (năm chế độ) |
 | `cg/reports/registry.py` | Một báo cáo khai báo những gì? |
-| `cg/bench/sim.py` | Thế giới của một lần chạy: kết nối, bộ sinh, bộ phát hiện, cache luồng |
-| `cg/bench/run.py` | Báo cáo nào chạy trên biến thể nào? Đầu ra parquet gồm gì? |
-| `cg/bench/replay.py` | Mỗi chiến lược hiện gì? Chỉ số tính thế nào? |
-| `cg/bench/metrics.py` | Gộp seed, KTC 95%, cần bao nhiêu seed? |
-| `cg/bench/configs.py` | 37 cấu hình của thí nghiệm là gì? |
-| `cg/bench/plots.py` | Biểu đồ §13 |
-| `cg/bench/report.py` | Báo cáo benchmark Markdown (mẫu cố định) |
-| `cg/bench/demo.py` | In quyết định của 16 báo cáo ở một lô (`cg demo`) |
 | `cg/engines/duck.py` | Chạy SQL báo cáo trên một biến thể DuckDB |
-| `cg/engines/trino.py` | M7: nạp vào Iceberg, chạy cùng logic trên Trino, so với DuckDB |
+| `cg/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
+
+**Benchmark (`bench/`)**
+
+| File | Trả lời câu hỏi |
+|---|---|
+| `bench/overview.py` | Benchmark chạy theo thứ tự nào? (một lô, một lần chạy, replay, cả thí nghiệm) |
+| `bench/cli.py`, `bench/__main__.py` | Lệnh `python -m bench …` nào gọi hàm nào? |
+| `bench/config.py` | Một cấu hình thí nghiệm gồm những gì? Lô sửa F tính thế nào? |
+| `bench/configs.py` | 37 cấu hình của thí nghiệm là gì? |
+| `bench/gen/initial.py` | Lô 0 nạp từ TPC-H thế nào? Cache lô 0 ở đâu? |
+| `bench/gen/ops.py` | Mỗi lô có những thao tác nghiệp vụ nào? |
+| `bench/gen/streams.py` | Một thao tác thành sự kiện CDC ở hai luồng ra sao? Đội nguồn sửa dữ liệu ở lô F thế nào? |
+| `bench/gen/inject.py` | Drift biến đổi thao tác nào, thành giá trị gì? |
+| `bench/oracle.py` | Bộ phát hiện dựa trên nhãn thật, cộng nhiễu precision/recall |
+| `bench/sim.py` | Nguồn dữ liệu giả lập quanh sản phẩm; cache luồng |
+| `bench/run.py` | Báo cáo nào chạy trên biến thể nào? Đầu ra parquet gồm gì? |
+| `bench/replay.py` | Mỗi chiến lược hiện gì? Chỉ số tính thế nào? |
+| `bench/metrics.py` | Gộp seed, KTC 95%, cần bao nhiêu seed? |
+| `bench/plots.py` | Biểu đồ §13 |
+| `bench/report.py` | Báo cáo benchmark Markdown (mẫu cố định) |
+
+**Demo (`demo/`)**
+
+| File | Trả lời câu hỏi |
+|---|---|
+| `demo/cli.py`, `demo/__main__.py` | Lệnh `python -m demo …` nào gọi hàm nào? |
+| `demo/decide.py` | Sản phẩm quyết định gì ở một lô? (DuckDB, không cần Docker) |
+| `demo/load.py` | Dữ liệu giả lập vào Iceberg thế nào? |
+| `demo/serve.py` | Chạy cổng trên Trino kèm bảng cho dashboard và so với DuckDB |
+| `demo/check.py` | Mọi biến thể trên Trino có khớp DuckDB không? (T2) |
+| `demo/deploy/superset/build_dashboard.py` | Dashboard Superset dựng qua REST API |
+| `demo/deploy/superset/superset_config.py` | Cấu hình Superset trong container |
+| `demo/docs/anh/chup_man_hinh.py` | Chụp ảnh dashboard của hai màn demo |
 
 ## Muốn đổi … thì mở …
 
 | Muốn | Mở |
 |---|---|
-| Đổi luật chọn chế độ | `gate/decide.py`, hàm `decide_core` |
+| Đổi luật chọn chế độ | `cg/gate/decide.py`, hàm `decide_core` |
+| Thêm bộ phát hiện | `cg/detect/`, theo interface `Detector` trong `cg/detect/base.py` |
+| Đổi bảng hay cột | `cg/schema.py` (mọi file khác lấy tên từ đây) |
 | Thêm chiến lược để so sánh | `bench/replay.py`, bảng `STRATEGY_RULES` |
 | Thêm hoặc đổi chỉ số | `bench/replay.py`, hàm `_metrics` |
-| Đổi cách sinh dữ liệu | `gen/ops.py`, hàm `generate_ops` |
-| Thêm kiểu drift | `gen/inject.py`, `detect/`, `gate/hypotheses.py`, `detect/base.py::violations` |
-| Thêm báo cáo | `reports/*.yaml` |
-| Đổi bảng hay cột | `schema.py` (mọi file khác lấy tên từ đây) |
-| Hiểu một dòng nhật ký Trino | `engines/trino.py`, hàm `_serve_batch` |
+| Đổi cách sinh dữ liệu | `bench/gen/ops.py`, hàm `generate_ops` |
+| Thêm kiểu drift | `bench/gen/inject.py`, `cg/detect/`, `cg/gate/hypotheses.py`, `cg/detect/base.py::violations` |
+| Thêm báo cáo | `bench/reports/*.yaml` |
+| Đổi dashboard | `demo/deploy/superset/build_dashboard.py` |
 
 ## Điều luôn đúng
 
+- **Sản phẩm không biết đáp án.** `cg/` chỉ đọc luồng bẩn (`dirty_*`), là dữ liệu thật mà nó thấy. Luồng sạch, nhãn
+  thật (`truth_events`) và biến thể `truth` chỉ có trong `bench/`; bộ phát hiện oracle đọc nhãn thật nên nằm ở
+  `bench/oracle.py`, không ở `cg/detect/`.
 - **Tất định.** Mọi lựa chọn ngẫu nhiên đi qua `numpy.random.Generator` có seed tường minh, không dùng `random`
-  (test kiểm). Mỗi nguồn ngẫu nhiên có một độ lệch seed riêng, để đổi một phần không làm đổi phần khác:
+  (test kiểm). Mỗi nguồn ngẫu nhiên có một độ lệch seed riêng:
 
   | Nguồn | Seed | Hằng |
   |---|---|---|
-  | Thao tác nghiệp vụ | `seed` | (trong `gen/streams.py`) |
-  | Chèn drift | `seed + 1` | `gen/streams.py::INJECT_SEED_OFFSET` |
-  | Nhiễu của oracle | `seed + 7919` | `detect/oracle.py::NOISE_SEED_OFFSET` |
+  | Thao tác nghiệp vụ | `seed` | (trong `bench/gen/streams.py`) |
+  | Chèn drift | `seed + 1` | `bench/gen/streams.py::INJECT_SEED_OFFSET` |
+  | Nhiễu của oracle | `seed + 7919` | `bench/oracle.py::NOISE_SEED_OFFSET` |
   | Sự cố giả / bỏ sót mức lô | `seed + 104729` | `bench/replay.py::SEED_OFFSET_FPFN` |
 
-- **Hai luồng chung một chuỗi `_lsn`** và chỉ khác nhau ở giá trị cột. Thao tác sinh từ luồng sạch nên không phụ
-  thuộc drift; bản sửa của đội nguồn ở lô F không dùng Generator nào.
 - **Báo cáo chạy SQL không sửa đổi**; chỉ đổi `search_path` sang schema của biến thể. Mọi biến thể có đúng cột và
   thứ tự cột như bảng TPC-H gốc.
-- **Replay không chạy lại hệ thống.** Mọi kết quả cần thiết đã nằm trong `results.parquet`; cổng trong replay và trên
-  Trino là cùng một hàm `decide_core`.
-- **Cache luồng tự hết hạn khi mã đổi.** Khóa cache gồm băm của mã sinh luồng (`bench/sim.py::_KEY_SOURCES`), nên sửa
-  `schema.py`, `config.py`, `gen/`, `state/views.py` hay `reports/*.yaml` thì lần chạy sau sinh lại.
-- **`overview.py` đứng trên cùng.** Chỉ các lệnh đầu vào (`cli.py`, `bench/demo.py`, `engines/trino.py`) được import
-  nó; các file chi tiết không gọi ngược lên (test kiểm).
+- **Một cổng, ba nơi dùng.** DuckDB (`ContractGate.decide`), replay của benchmark và Trino (`TrinoGate`) đều gọi
+  cùng hàm `decide_core`.
+- **Replay không chạy lại hệ thống.** Mọi kết quả cần thiết đã nằm trong `results.parquet`.
+- **Cache luồng tự hết hạn khi mã đổi.** Khóa cache gồm băm của `cg/schema.py`, `cg/state/views.py`,
+  `bench/config.py`, `bench/gen/`, `bench/reports/*.yaml` (`bench/sim.py::_KEY_SOURCES`).
+- **File tổng quan đứng trên cùng.** Trong `cg/` và `bench/`, file chi tiết không import ngược `overview.py` của
+  chính nó (test kiểm).
 
 ## Thuật ngữ trong SPEC và tên trong code
 
 | SPEC (tiếng Việt) | Trong code |
 |---|---|
 | lô | `batch`, `B`, `b`, cột `_batch_id` |
-| luồng sạch, luồng bẩn | `stream = "clean"`, `"dirty"`; bảng `clean_*`, `dirty_*` |
+| luồng sạch, luồng bẩn | `stream = "clean"` (chỉ benchmark), `"dirty"` (dữ liệu sản phẩm thấy) |
 | sự kiện nghi lỗi | `suspects`, bảng `suspect_events`, cờ `_sus_<cột>` |
-| nhãn thật | bảng `truth_events` |
+| nhãn thật | bảng `truth_events` (chỉ benchmark) |
 | sự cố | `Incident`; `incident_id = "<cột>@<lô mở>"` |
 | mức chắc chắn | `certainty`: `exact`, `high`, `low`, `approx` |
 | trạng thái sự cố ở một lô | `IncidentStats`: `widespread`, `n_suspect_cur`, `residual*` |
 | lỗi lan rộng | `widespread` |
 | phần dư | `residual` (trên `v_revert`), `residual_drop`, `residual_event` |
-| biến thể | `variant`: `truth`, `full`, `revert`, `drop`, `revert_event`, `hyp:<cột>:<tên>` |
+| biến thể | `variant`: `full`, `revert`, `drop`, `revert_event`, `hyp:<cột>:<tên>`; `truth` (chỉ benchmark) |
 | khung nhìn sạch | `CLEAN_VARIANTS` = `revert`, `drop`, `revert_event` |
 | hoàn tác theo cột | `revert`, V_revert, bảng `dirty_lastclean_lineitem` |
 | hoàn tác theo sự kiện | `revert_event`, V_revert_event, bảng `dirty_replay_lineitem` |
@@ -130,11 +186,14 @@ Mỗi module của `cg/` có đúng một dòng ở đây; `tests/test_architect
 | lô dữ liệu đang hiện | `read_batch` |
 | chiến lược | `strategy` |
 | tổ hợp tham số replay | `combo = (tau, refresh_every, batch_fp, batch_fn, hyp_set, max_hold)` |
-| lô sửa F | `cfg.fix_batch` |
+| lô sửa F | `cfg.fix_batch`; với sản phẩm: `detector.fix_batch`, lô từ đó được kiểm lại toàn bộ |
 | cửa sổ đánh giá | `eval_window` |
 
 ## Đầu ra
 
-`runs/<cấu hình>/seed=<s>/`: `results.parquet`, `incidents.parquet`, `marking.parquet`, `timing.parquet`,
-`storage.json`, `config.yaml` (do `cg run`); `metrics.parquet`, `trace.parquet` (do `cg replay`).
-`runs/<cấu hình>/metrics.csv` (mọi seed) và `metrics_summary.csv` (gộp, do `cg metrics`).
+Benchmark: `bench/runs/<cấu hình>/seed=<s>/` gồm `results.parquet`, `incidents.parquet`, `marking.parquet`,
+`timing.parquet`, `storage.json`, `config.yaml` (do `python -m bench run`); `metrics.parquet`, `trace.parquet` (do
+`python -m bench replay`). `bench/runs/<cấu hình>/metrics.csv` (mọi seed), `metrics_summary.csv` (gộp).
+
+Demo: bảng Iceberg `report_results` (sản phẩm), `report_compare`, `report_variants` (demo); sổ sách và nhật ký ở
+`bench/runs/<cấu hình>/seed=<s>/m7/<namespace>/`.

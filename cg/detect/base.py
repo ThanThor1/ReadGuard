@@ -1,7 +1,8 @@
 """Sự cố, trạng thái sự cố ở mỗi lô, và phần chung của mọi bộ phát hiện (SPEC §7.1).
 
-Trong `overview.simulate_batch`, bộ phát hiện chạy hai lần mỗi lô: `observe` (trước khi áp lô: đánh dấu sự kiện nghi
-lỗi, mở sự cố) và `after_apply` (sau khi áp lô: đóng sự cố khi dữ liệu đã sạch).
+Trong `overview.ContractGate.ingest`, bộ phát hiện chạy hai lần mỗi lô: `observe` (trước khi áp lô: đánh dấu sự kiện
+nghi lỗi, mở sự cố) và `after_apply` (sau khi áp lô: đóng sự cố khi dữ liệu đã sạch). Giữa hai lần đó, `record_suspects`
+ghi sự kiện nghi lỗi vào `suspect_events`; sau đó `incident_stats` tính lỗi lan rộng và phần dư.
 """
 
 from __future__ import annotations
@@ -10,8 +11,10 @@ from dataclasses import dataclass, field
 from typing import NamedTuple, Protocol
 
 import pandas as pd
+import pyarrow as pa
 
 from cg import schema as S
+from cg.state.views import CLEAN_VARIANTS, VARIANT_SCHEMA
 
 # Luật của kiểu drift dùng để kiểm lại dữ liệu (§7.1 luật b, phần dư §8.4); cùng ngưỡng với RulesDetector §7.3.
 UNIT_RATIO = 5.0
@@ -82,7 +85,7 @@ def lot0_params(con) -> dict:
     p05, p95 = con.execute(
         f"SELECT quantile_disc(l_discount, 0.05), quantile_disc(l_discount, 0.95) FROM {log} "
         "WHERE _batch_id = 0"
-    ).fetchone()
+    ).fetchall()[0]
     return {"known_values": known, "p05": float(p05), "p95": float(p95)}
 
 
@@ -113,7 +116,7 @@ def violations(con, relation: str, inc: Incident) -> int:
             con.execute(
                 f"SELECT COUNT(*) FROM {relation} WHERE {col} IS NOT NULL AND {col} NOT IN ({marks})",
                 known,
-            ).fetchone()[0]
+            ).fetchall()[0][0]
         )
     if inc.drift_type == "unit":
         _ensure_ppu(con)
@@ -122,7 +125,7 @@ def violations(con, relation: str, inc: Incident) -> int:
                 f"SELECT COUNT(*) FROM {relation} t JOIN {PPU_TABLE} p USING (l_partkey) "
                 "WHERE t.l_quantity <> 0 AND p.ppu > 0 AND (CAST(t.l_extendedprice AS DOUBLE) / "
                 f"CAST(t.l_quantity AS DOUBLE)) / p.ppu >= {UNIT_RATIO}"
-            ).fetchone()[0]
+            ).fetchall()[0][0]
         )
     if inc.drift_type == "null_spike":
         log = S.log_table("dirty", "lineitem")
@@ -130,7 +133,7 @@ def violations(con, relation: str, inc: Incident) -> int:
             f"SELECT (SELECT AVG(CASE WHEN {col} IS NULL THEN 1.0 ELSE 0 END) FROM {log} "
             f"WHERE _batch_id = 0), (SELECT AVG(CASE WHEN {col} IS NULL THEN 1.0 ELSE 0 END) "
             f"FROM {relation})"
-        ).fetchone()
+        ).fetchall()[0]
         return int(float(rate or 0.0) > float(rate0 or 0.0) + NULL_CLOSE_MARGIN)
     return 0
 
@@ -142,6 +145,37 @@ def residual(con, inc: Incident, relation: str = "v_revert.lineitem") -> int:
     if inc.drift_type == "null_spike":
         return 0
     return violations(con, relation, inc)
+
+
+def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
+    """Ghi sự kiện nghi lỗi của lô vào `suspect_events`; trả lại dạng Arrow mà `apply_batch` nhận."""
+    sus = pa.Table.from_pandas(
+        suspects, schema=S.arrow_schema(S.SUSPECT_COLS), preserve_index=False
+    )
+    if sus.num_rows:
+        con.register("_reg_sus", sus)
+        con.execute("INSERT INTO suspect_events SELECT * FROM _reg_sus")
+        con.unregister("_reg_sus")
+    return sus
+
+
+def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
+    """Lỗi lan rộng và phần dư của từng khung nhìn sạch, cho mỗi sự cố đang mở (§7.1)."""
+    out = {}
+    if not incidents:
+        return out
+    total = con.execute("SELECT COUNT(*) FROM dirty_cur_lineitem").fetchall()[0][0]
+    for inc in incidents:
+        n = con.execute(
+            f"SELECT COUNT(*) FROM dirty_cur_lineitem WHERE {S.sus_col(inc.column)}"
+        ).fetchall()[0][0]
+        out[inc.incident_id] = IncidentStats(
+            # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
+            total > 0 and n / total > 0.5,
+            int(n),
+            *(residual(con, inc, f"{VARIANT_SCHEMA[v]}.lineitem") for v in CLEAN_VARIANTS),
+        )
+    return out
 
 
 class BaseDetector:
@@ -156,7 +190,8 @@ class BaseDetector:
         self.closed: list[Incident] = []
         self._signal: set[str] = set()  # cột có tín hiệu nghi lỗi ở lô hiện tại
         self._marked: set[str] = set()  # cột có sự kiện bị đánh dấu ở lô hiện tại
-        # Lô sửa F (§5.6), do Simulation gán; dùng cho luật đóng (b).
+        # Lô từ đó được kiểm lại toàn bộ dữ liệu để đóng sự cố (luật đóng (b), §7.1): lúc đội nguồn báo đã sửa.
+        # Benchmark gán bằng lô sửa F (§5.6); None = chỉ đóng khi không còn dòng nghi lỗi (luật (a)).
         self.fix_batch: int | None = None
 
     def _open(self, B: int, column: str, drift_type: str, certainty: str, params: dict) -> Incident:
@@ -197,7 +232,7 @@ class BaseDetector:
             "GROUP BY l_orderkey, l_linenumber) t JOIN suspect_events s "
             "ON s._lsn = t.m AND s.column_name = ?",
             [B, col],
-        ).fetchone()[0]
+        ).fetchall()[0][0]
         return n > 0
 
     def after_apply(self, B: int, con) -> list[Incident]:
@@ -206,7 +241,7 @@ class BaseDetector:
                 continue
             n = con.execute(
                 f"SELECT COUNT(*) FROM dirty_cur_lineitem WHERE {S.sus_col(col)}"
-            ).fetchone()[0]
+            ).fetchall()[0][0]
             # (a) không còn dòng nghi lỗi; (b) đã qua lô sửa và kiểm lại toàn bộ dữ liệu không còn vi phạm.
             ok = n == 0
             if not ok and self.fix_batch is not None and B >= self.fix_batch:

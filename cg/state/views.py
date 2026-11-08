@@ -5,7 +5,6 @@ Mỗi biến thể là một schema DuckDB chứa view `lineitem` và `orders` c
 
 | Biến thể | Schema | Nghĩa |
 |---|---|---|
-| `truth` | `v_truth` | luồng sạch: đáp án, chỉ dùng để đánh giá |
 | `full` | `v_full` | luồng bẩn đầy đủ: cái người dùng thấy nếu không có cổng |
 | `revert` | `v_revert` | khung nhìn sạch, hoàn tác theo cột (§6) |
 | `drop` | `v_drop` | khung nhìn sạch, loại dòng nghi lỗi (đối chứng) |
@@ -20,7 +19,6 @@ import re
 from cg import schema as S
 
 VARIANT_SCHEMA = {
-    "truth": "v_truth",
     "full": "v_full",
     "revert": "v_revert",
     "drop": "v_drop",
@@ -83,22 +81,24 @@ def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
     return f"SELECT {', '.join(sel)} FROM main.dirty_cur_lineitem"
 
 
-def _create(con, schema: str, lineitem_sql: str, orders_sql: str) -> None:
+def create_variant(con, schema: str, lineitem_sql: str, orders_sql: str) -> None:
+    """Schema `schema` gồm view `lineitem` và `orders` (báo cáo chạy với search_path trỏ vào đây)."""
     con.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
     con.execute(f"CREATE OR REPLACE VIEW {schema}.lineitem AS {lineitem_sql}")
     con.execute(f"CREATE OR REPLACE VIEW {schema}.orders AS {orders_sql}")
 
 
 def create_static_views(con) -> None:
-    clean_o = f"SELECT {S.col_list('orders')} FROM main.clean_cur_orders"
+    """Bốn biến thể không phụ thuộc sự cố: full và ba khung nhìn sạch (view, nên luôn theo trạng thái hiện tại)."""
     dirty_o = f"SELECT {S.col_list('orders')} FROM main.dirty_cur_orders"
-    _create(
-        con, "v_truth", f"SELECT {S.col_list('lineitem')} FROM main.clean_cur_lineitem", clean_o
+    create_variant(
+        con, "v_full", f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem", dirty_o
     )
-    _create(con, "v_full", f"SELECT {S.col_list('lineitem')} FROM main.dirty_cur_lineitem", dirty_o)
-    _create(con, "v_revert", revert_select(), dirty_o)
-    _create(con, "v_drop", drop_select(), dirty_o)
-    _create(con, "v_revert_event", f"SELECT {S.col_list('lineitem')} FROM main.{S.REPLAY}", dirty_o)
+    create_variant(con, "v_revert", revert_select(), dirty_o)
+    create_variant(con, "v_drop", drop_select(), dirty_o)
+    create_variant(
+        con, "v_revert_event", f"SELECT {S.col_list('lineitem')} FROM main.{S.REPLAY}", dirty_o
+    )
 
 
 def hyp_variant(column: str, name: str) -> str:
@@ -108,7 +108,7 @@ def hyp_variant(column: str, name: str) -> str:
 
 def create_hyp_view(con, name: str, column: str, kind: str, sql_expr: str | None) -> str:
     schema = schema_of(hyp_variant(column, name))
-    _create(
+    create_variant(
         con,
         schema,
         hyp_select(column, kind, sql_expr),
