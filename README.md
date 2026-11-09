@@ -77,6 +77,26 @@ Kịch bản trình bày 5 phút, hai màn: [`demo/docs/KICH_BAN_DEMO.md`](demo/
 ở chế độ production và RAM: `bench/PILOT.md` (mục "M7"). Cú pháp hạ tầng đã kiểm: [`demo/NOTES.md`](demo/NOTES.md).
 Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) hoặc `down -v` (xóa dữ liệu).
 
+## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12, SPEC §19)
+
+Container `contractgate` trong `demo/deploy/` chạy dịch vụ (xử lý từng lô mới đã nạp vào namespace `cg_svc`) và trang
+theo dõi ở <http://localhost:18090/>. Kịch bản trình bày: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md),
+"Màn 3"; ảnh chụp: `demo/docs/anh/m12/`.
+
+Chạy ngoài container (cần extra web: `uv pip install --python .venv-cg/bin/python -e "./cg[trino,web]"`):
+
+```bash
+PY=.venv-cg/bin/python
+export CG_M7_NS=cg_svc                               # namespace Iceberg đã nạp bằng demo load-trino
+$PY -m cg serve --reports 'bench/reports/*.yaml' --web-port 8090   # dịch vụ + trang; --once / --until B để dừng
+$PY -m cg incident accept l_returnflag@10 --by Lan --reason "mã trả hàng mới"   # hiệu lực từ lô kế tiếp
+$PY -m cg incident reopen l_returnflag@10 --by Lan --reason "xác nhận nhầm"
+$PY -m cg incident list                                           # nhật ký thao tác (bảng incident_actions)
+```
+
+"Xác nhận không phải lỗi" tác động theo chữ ký lỗi (bảng, cột, kiểu, giá trị lạ), có hiệu lực từ lô kế tiếp, không sửa
+quyết định đã qua. Không có thao tác nào thì quyết định giống hệt trước M12. Bấm hai lần chỉ ghi một lần.
+
 ---
 
 ## Hệ thống cũ (đã xóa khỏi `master`)

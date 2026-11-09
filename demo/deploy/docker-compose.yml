@@ -97,7 +97,25 @@ services:
       retries: 60
     mem_limit: 1200m
 
+  # Dịch vụ ContractGate + trang theo dõi (M12, SPEC §19.5): xử lý từng lô mới đã nạp vào namespace CG_SVC_NS, đầu mỗi
+  # lô áp dụng thao tác của người vận hành. Namespace riêng (mặc định cg_svc) để không ghi chồng report_results của
+  # `python -m demo serve-trino` (namespace cg, cg_unit).
+  contractgate:
+    build: {context: ../.., dockerfile: demo/deploy/contractgate/Dockerfile}
+    image: cg-m7-contractgate:m12
+    environment:
+      <<: *s3-env
+      CG_M7_NS: ${CG_SVC_NS:-cg_svc}
+      CG_S3_KEY: ${MINIO_USER:-minioadmin}
+      CG_S3_SECRET: ${MINIO_PASSWORD:-minioadmin}
+    ports: ["127.0.0.1:${CG_WEB_PORT:-18090}:8090"]
+    volumes: [cgstate:/state]
+    depends_on:
+      trino: {condition: service_healthy}
+    mem_limit: 1g
+
 volumes:
+  cgstate:
   miniodata:
   catalogpg:
   supersetdata:

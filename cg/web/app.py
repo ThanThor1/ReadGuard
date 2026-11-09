@@ -1,0 +1,154 @@
+"""Trang theo dõi ContractGate (SPEC §19.5): FastAPI + Jinja, render phía server, không JavaScript, tự tải lại 30 giây.
+
+    /                         trang chính: tổng quan, sự cố, 16 báo cáo, lịch sử theo lô
+    /su-co/<mã>               chi tiết một sự cố
+    /su-co/<mã>/xac-nhan      form "Xác nhận không phải lỗi" (GET hiện form, POST ghi)
+    /su-co/<mã>/mo-lai        form "Mở lại"
+
+Trang chỉ đọc `report_results`, `gate_incidents`, `incident_actions` (`cg/web/view.py`); nút bấm gọi đúng hàm mà lệnh
+`python -m cg incident …` gọi (`cg/ops/actions.py::request`). Không có logic quyết định ở đây.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from urllib.parse import parse_qs, quote
+
+import pandas as pd
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from cg.ops import actions as A
+from cg.web import view as V
+
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+TEMPLATES.env.globals.update(MODES=V.MODES, BOXES=V.BOXES, quote=quote, ids=V.ids)
+
+
+class IcebergSource:
+    """Ba bảng trên Iceberg, namespace hiện tại (CG_M7_NS)."""
+
+    def __init__(self) -> None:
+        from cg.engines.trino import iceberg_catalog, ns
+        from cg.ops.iceberg import IcebergActions
+
+        self.cat = iceberg_catalog()
+        self.ns = ns()
+        self.store = IcebergActions(self.cat)
+
+    def _df(self, name: str) -> pd.DataFrame:
+        ident = f"{self.ns}.{name}"
+        if not self.cat.table_exists(ident):
+            return pd.DataFrame()
+        return self.cat.load_table(ident).scan().to_pandas()
+
+    def results(self) -> pd.DataFrame:
+        return self._df("report_results")
+
+    def incidents(self) -> pd.DataFrame:
+        return self._df("gate_incidents")
+
+
+def _empty_results() -> pd.DataFrame:
+    cols = [
+        "report_id",
+        "batch",
+        "mode",
+        "read_batch",
+        "label",
+        "incident_ids",
+        "accepted_incidents",
+    ]
+    return pd.DataFrame({c: pd.Series(dtype="object") for c in cols}).astype({"batch": "int64"})
+
+
+def make_app(source) -> FastAPI:
+    """Ứng dụng web trên một nguồn dữ liệu (`IcebergSource`, hoặc nguồn giả trong test)."""
+    app = FastAPI(title="ContractGate", docs_url=None, redoc_url=None, openapi_url=None)
+
+    def load():
+        res = source.results()
+        return (res if len(res) else _empty_results()), source.incidents(), source.store.read()
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request):
+        res, inc, acts = load()
+        return TEMPLATES.TemplateResponse(request, "index.html", {"p": V.build(res, inc, acts)})
+
+    @app.get("/su-co/{iid}", response_class=HTMLResponse)
+    def incident(request: Request, iid: str):
+        res, inc, acts = load()
+        d = V.incident_detail(res, inc, acts, iid)
+        return TEMPLATES.TemplateResponse(request, "incident.html", {"d": d, "iid": iid})
+
+    def form_page(request, iid, action, errors=None, actor="", reason="", status=200):
+        res, inc, acts = load()
+        ctx = {
+            "iid": iid,
+            "action": action,
+            "c": V.confirm(res, inc, iid),
+            "accepted": A.accepted_at(acts, V.current_batch(res)).get(iid),
+            "errors": errors or {},
+            "actor": actor,
+            "reason": reason,
+        }
+        return TEMPLATES.TemplateResponse(request, "form.html", ctx, status_code=status)
+
+    def submit(request, iid, action, actor, reason):
+        errors = {}
+        if not actor.strip():
+            errors["actor"] = "Cần ghi tên người thao tác."
+        if not reason.strip():
+            errors["reason"] = "Cần ghi lý do."
+        if not errors:
+            try:
+                A.request(source.store, iid, action, actor, reason)
+            except ValueError as e:
+                errors["form"] = str(e)
+        if errors:
+            return form_page(request, iid, action, errors, actor, reason, status=422)
+        return RedirectResponse(f"/su-co/{quote(iid)}", status_code=303)
+
+    @app.get("/su-co/{iid}/xac-nhan", response_class=HTMLResponse)
+    def accept_form(request: Request, iid: str):
+        return form_page(request, iid, "accept")
+
+    @app.post("/su-co/{iid}/xac-nhan", response_class=HTMLResponse)
+    async def accept(request: Request, iid: str):
+        actor, reason = await _form(request)
+        return submit(request, iid, "accept", actor, reason)
+
+    @app.get("/su-co/{iid}/mo-lai", response_class=HTMLResponse)
+    def reopen_form(request: Request, iid: str):
+        return form_page(request, iid, "reopen")
+
+    @app.post("/su-co/{iid}/mo-lai", response_class=HTMLResponse)
+    async def reopen(request: Request, iid: str):
+        actor, reason = await _form(request)
+        return submit(request, iid, "reopen", actor, reason)
+
+    return app
+
+
+async def _form(request: Request) -> tuple[str, str]:
+    """Đọc form (application/x-www-form-urlencoded) bằng thư viện chuẩn, khỏi cần thêm python-multipart."""
+    q = parse_qs((await request.body()).decode("utf-8"), keep_blank_values=True)
+    return q.get("actor", [""])[0], q.get("reason", [""])[0]
+
+
+def run(source, host: str = "0.0.0.0", port: int = 8090, background: bool = False):
+    """Chạy trang trên `host:port`; `background` thì chạy trong một luồng riêng (cùng tiến trình với dịch vụ)."""
+    import threading
+
+    import uvicorn
+
+    server = uvicorn.Server(
+        uvicorn.Config(make_app(source), host=host, port=port, log_level="warning")
+    )
+    if not background:
+        server.run()
+        return server
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    return server

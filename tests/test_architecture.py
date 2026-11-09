@@ -86,3 +86,17 @@ def test_tong_quan_doc_duoc_trong_mot_lan():
         assert n <= OVERVIEW_MAX_LINES, (
             f"{pkg}/overview.py dài {n} dòng; chuyển chi tiết ra file riêng"
         )
+
+
+def test_thu_vien_web_chi_o_cg_web():
+    """SPEC §19.5: fastapi, uvicorn, jinja2 chỉ ở extra `cg[web]`; ngoài `cg/web/` không module nào import chúng,
+    nên gói lõi, benchmark và demo chạy được khi chưa cài extra này."""
+    web = {"fastapi", "uvicorn", "jinja2", "starlette"}
+    bad = [
+        str(p.relative_to(ROOT))
+        for pkg in PACKAGES
+        for p in _modules(pkg)
+        if not str(p.relative_to(ROOT)).startswith("cg/web/")
+        and {m.split(".")[0] for m in _imports(p)} & web
+    ]
+    assert not bad, bad

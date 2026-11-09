@@ -77,3 +77,50 @@ circuit breaker từng nhánh, đáp án; thêm **dải xanh nhạt** là khoả
 
 Ảnh dashboard ở `demo/docs/anh/`: `man1_lo09_*`, `man1_lo12_*`, `man1_lo20_*`, `man1_lo25_*`, `man2_lo12_*`,
 `man2_lo14_*`, `man2_lo20_*`. Chụp lại bằng `$PY demo/docs/anh/chup_man_hinh.py` (chỉ màn 1: `--man 1`).
+
+---
+
+## Màn 3 (M12): trang theo dõi và "Xác nhận không phải lỗi"
+
+Dịch vụ ContractGate và trang theo dõi chạy chung một container (`contractgate` trong `demo/deploy/docker-compose.yml`),
+xử lý namespace riêng `cg_svc` (biến `CG_SVC_NS` trong `.env`), nên không đụng `cg`, `cg_unit` của màn 1, 2.
+
+**Chuẩn bị** (container dựng cùng các container khác bằng `demo/deploy/khoi_dong.sh`):
+
+```bash
+PY=.venv-cg/bin/python
+export CG_M7_NS=cg_svc
+$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12    # dịch vụ tự xử lý lô 0–12
+docker logs -f cg-m7-contractgate-1                                          # đợi dòng "lô 12; clean 6, full 10; …"
+```
+
+Mở <http://localhost:18090/> (cổng `CG_WEB_PORT`). Trang tự tải lại mỗi 30 giây.
+
+**Trình bày:**
+
+1. Lô 12: một sự cố `lineitem.l_returnflag` (giá trị lạ 'X', từ lô 10); 6 báo cáo đọc cột đó ở chế độ "Hoàn tác", lý
+   do ghi từ `report_results` ("Đọc cột lỗi · lệch 0,2% > 0% · hoàn tác 242 dòng · phần dư 0"). Lưới lịch sử tô cột
+   lô 10.
+2. Giả sử công ty thật sự thêm mã trả hàng 'X'. Bấm **Xác nhận không phải lỗi** → form nêu lô hiệu lực (13), giá trị
+   'X', 6 báo cáo sẽ về bình thường, nhắc kiểm tra SQL. Để trống lý do → báo lỗi cạnh ô, không ghi gì. Điền tên và lý
+   do → thẻ sự cố hiện "Đang chờ áp dụng ở lô kế tiếp".
+3. Nạp tiếp: `$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --next` (hai lần). Ở lô 13, 14: 16 báo cáo
+   "Bình thường"; 6 báo cáo đọc `l_returnflag` có nhãn "Giá trị 'X' được xác nhận hợp lệ từ lô 13. Kiểm tra SQL báo cáo
+   có cần xử lý giá trị này không." (giữ 5 lô). Thẻ sự cố chuyển sang "Đã đóng gần đây", ghi ai, lý do, bộ đếm "Từ lô 13
+   có thêm M dòng nghi lỗi", nút **Mở lại**. Lô 10–12 trên lưới không đổi: thao tác không sửa ngược.
+4. (Tùy chọn) Bấm **Mở lại**, nạp thêm một lô: báo cáo quay lại "Hoàn tác" như trước khi xác nhận.
+
+Lệnh tương đương không cần web: `$PY -m cg incident accept l_returnflag@10 --by Lan --reason "…"`,
+`$PY -m cg incident reopen …`, `$PY -m cg incident list` (cùng hàm với nút bấm).
+
+**Làm lại từ đầu** (xóa sổ sách của dịch vụ, nạp lại dữ liệu, xóa nhật ký thao tác):
+
+```bash
+cd demo/deploy && docker compose rm -sf contractgate && docker volume rm cg-m7_cgstate && cd ../..
+CG_M7_NS=cg_svc $PY -c "from cg.ops.iceberg import drop; drop()"
+CG_M7_NS=cg_svc $PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12 --reset
+cd demo/deploy && docker compose up -d contractgate
+```
+
+Lưu ý: `--reset` của `load-trino` chỉ xóa bảng đầu vào; dịch vụ phải bắt đầu với sổ sách trống (bước đầu) và chạy
+lại từ lô 0 thì mới ghi `report_results` từ đầu. Ảnh chụp: `demo/docs/anh/m12/`.

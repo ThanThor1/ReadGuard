@@ -8,6 +8,8 @@ dependencies = ["duckdb>=1.1", "sqlglot>=25", "pandas", "pyarrow", "numpy", "pyy
 
 [project.optional-dependencies]
 trino = ["trino", "pyiceberg[s3fs]"]
+# Trang theo dõi (M12, SPEC §19.5): python -m cg serve --web
+web = ["fastapi", "uvicorn", "jinja2"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -16,4 +18,7 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 # Folder này chính là package `cg`.
 package-dir = { "cg" = "." }
-packages = ["cg", "cg.detect", "cg.engines", "cg.gate", "cg.reports", "cg.state"]
+packages = ["cg", "cg.detect", "cg.engines", "cg.gate", "cg.ops", "cg.reports", "cg.state", "cg.web"]
+
+[tool.setuptools.package-data]
+"cg.web" = ["templates/*.html"]

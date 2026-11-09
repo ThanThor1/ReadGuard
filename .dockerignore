@@ -1,0 +1,6 @@
+# Chỉ dùng cho image ContractGate (demo/deploy/contractgate/Dockerfile, ngữ cảnh = gốc repo).
+*
+!cg/
+!bench/reports/
+cg/**/__pycache__
+cg/cg.egg-info

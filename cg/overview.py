@@ -40,6 +40,8 @@ from cg.detect.base import Detector, Incident, IncidentStats, incident_stats, re
 from cg.engines.duck import run_report
 from cg.gate.decide import Decision, decide_core
 from cg.gate.hypotheses import default_hypotheses
+from cg.gate.lineage import columns_read_cached
+from cg.ops.override import GateView, Overrides
 from cg.reports.registry import Report
 from cg.state.incremental import apply_batch
 from cg.state.views import create_hyp_view, create_static_views, hyp_variant, schema_of
@@ -58,6 +60,9 @@ class BatchState:
     suspects: pa.Table  # sự kiện nghi lỗi của riêng lô này (đã ghi vào suspect_events)
     stats: dict[str, IncidentStats]  # incident_id -> lan rộng, số dòng nghi lỗi, phần dư
     timing: dict[str, float] = field(default_factory=dict)  # giây theo pha: detect, apply
+    view: GateView | None = (
+        None  # có thao tác của người vận hành: sự cố mà cổng dùng (cg/ops/override.py)
+    )
 
 
 class ContractGate:
@@ -68,7 +73,7 @@ class ContractGate:
     duy trì trạng thái của riêng nó (cur, lastclean, replay, suspect_events) và các view.
     """
 
-    def __init__(self, con, detector: Detector) -> None:
+    def __init__(self, con, detector: Detector, actions=None) -> None:
         """Gắn cổng vào kết nối và tạo các view không phụ thuộc sự cố.
 
         Mục đích: các biến thể `full`, `revert`, `drop`, `revert_event` là view trên trạng thái tăng dần, nên tạo một
@@ -82,6 +87,11 @@ class ContractGate:
         # state/views.py: full và ba khung nhìn sạch (revert, drop, revert_event), là view nên luôn theo lô mới nhất
         create_static_views(con)
         self._hyp_views: set[str] = set()  # tên biến thể giả thuyết đã có view, để không tạo lại
+        # Thao tác của người vận hành (SPEC §19): nơi lưu `incident_actions`; None = không có (benchmark)
+        self.ops = Overrides(actions, con) if actions is not None else None
+        self._last_incidents: list[
+            Incident
+        ] = []  # sự cố cuối lô trước: thao tác chờ tính chữ ký trên đó
 
     # ---- bước 1: nhận một lô ----------------------------------------------------------------------------------
     def ingest(self, B: int, events: dict[str, pa.Table] | None) -> BatchState:
@@ -97,6 +107,9 @@ class ContractGate:
         (lô 0 đã nằm trong trạng thái từ `init_state`). Ra: `BatchState`.
         """
         clock = PhaseClock()
+        if self.ops is not None:
+            # ops/override.py: áp dụng thao tác đang chờ, hiệu lực từ lô B (§19.2)
+            self.ops.begin(B, self._last_incidents)
         with clock("detect"):
             # detect/rules.py::RulesDetector.observe: xem sự kiện của lô, đánh dấu sự kiện nghi lỗi, mở sự cố (§7)
             _, suspects = self.detector.observe(B, _lineitem_events(events), self.con)
@@ -111,7 +124,12 @@ class ContractGate:
             incidents = self.detector.after_apply(B, self.con)
             # detect/base.py: lỗi lan rộng, phần dư của mỗi khung nhìn sạch (bước 2 dùng để chọn clean hay pin)
             stats = incident_stats(self.con, incidents)
-        return BatchState(B, incidents, sus, stats, dict(clock.seconds))
+        st = BatchState(B, incidents, sus, stats, dict(clock.seconds))
+        self._last_incidents = list(incidents)
+        if self.ops is not None:
+            # ops/override.py: bỏ qua sự cố khớp chữ ký lỗi đã xác nhận (§19.3)
+            st.view = self.ops.view(B, incidents, stats)
+        return st
 
     # ---- bước 2: quyết định cho từng báo cáo ------------------------------------------------------------------
     def decide(self, B: int, st: BatchState, reports: list[Report]) -> dict[str, Decision]:
@@ -127,17 +145,24 @@ class ContractGate:
         """
         # gate/lineage.py cần schema để giải `*`, alias, CTE trong SQL báo cáo
         schema = S.sqlglot_schema(self.con)
-        for inc in st.incidents:
+        incidents, st_stats = (
+            (st.view.incidents, st.view.stats) if st.view else (st.incidents, st.stats)
+        )
+        for inc in incidents:
             # gate/hypotheses.py + state/views.py: mỗi cách hiểu giá trị nghi lỗi là một biến thể
             self.ensure_hyp_views(inc)
         # Phần dư của khung nhìn mà chế độ clean dùng (revert_event), dạng (lan rộng, số dòng nghi lỗi, phần dư)
-        stats = {k: v.for_view("revert_event") for k, v in st.stats.items()}
+        stats = {k: v.for_view("revert_event") for k, v in st_stats.items()}
         out = {}
         for rep in reports:
             # gate/decide.py: lineage → giả thuyết → độ lệch → full | pass | warn | clean | pin
-            out[rep.id] = decide_core(
-                rep, B, st.incidents, self._runner(rep), None, rep.threshold, schema, stats=stats
+            d = decide_core(
+                rep, B, incidents, self._runner(rep), None, rep.threshold, schema, stats=stats
             )
+            if st.view is not None:
+                # ops/override.py: nhãn "kiểm tra SQL" sau khi xác nhận
+                d = self.ops.annotate(st.view, d, columns_read_cached(rep.sql, schema))
+            out[rep.id] = d
         return out
 
     # ---- chi tiết ---------------------------------------------------------------------------------------------

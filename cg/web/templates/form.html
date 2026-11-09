@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "_macros.html" as M with context %}
+{% block title %}{{ "Xác nhận" if action == "accept" else "Mở lại" }} {{ iid }} · ContractGate{% endblock %}
+{% block body %}
+<p><a href="/su-co/{{ quote(iid) }}">← Sự cố {{ iid }}</a></p>
+{% if action == "accept" %}
+<h2>Xác nhận không phải lỗi: {{ iid }}</h2>
+<div class="warnbox">
+<p><b>{{ c.warning }}</b></p>
+{% if c.reports %}<p>Báo cáo sẽ về bình thường từ lô {{ c.N }}:</p>
+<ul>{% for r in c.reports %}<li><code>{{ r }}</code></li>{% endfor %}</ul>
+{% else %}<p>Hiện không có báo cáo nào đang bị sự cố này ảnh hưởng.</p>{% endif %}
+</div>
+{% else %}
+<h2>Mở lại: {{ iid }}</h2>
+<div class="warnbox">
+<p><b>Từ lô {{ c.N }}, lỗi này được xử lý lại như trước khi xác nhận</b>{% if accepted %} (đang xác nhận từ lô {{ accepted.since }} bởi {{ accepted.actor }}: {{ accepted.reason }}){% endif %}. Quyết định của các lô đã qua không đổi.</p>
+</div>
+{% endif %}
+{% if errors.form %}<p class="err">{{ errors.form }}</p>{% endif %}
+<form method="post">
+  <div class="field">
+    <label for="actor">Tên người {{ "xác nhận" if action == "accept" else "mở lại" }}</label>
+    <input id="actor" name="actor" value="{{ actor }}" required>{% if errors.actor %}<span class="err">{{ errors.actor }}</span>{% endif %}
+  </div>
+  <div class="field">
+    <label for="reason">Lý do (bắt buộc)</label>
+    <textarea id="reason" name="reason" rows="3" required>{{ reason }}</textarea>{% if errors.reason %}<span class="err">{{ errors.reason }}</span>{% endif %}
+  </div>
+  <button class="btn" type="submit">{{ "Xác nhận không phải lỗi" if action == "accept" else "Mở lại" }}</button>
+  <a class="btn light" href="/su-co/{{ quote(iid) }}">Hủy</a>
+</form>
+<p class="label">Thao tác có hiệu lực từ lô kế tiếp mà dịch vụ xử lý (dự kiến lô {{ c.N }}); bấm lại lần nữa không tạo thêm bản ghi.</p>
+{% endblock %}

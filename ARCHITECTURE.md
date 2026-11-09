@@ -45,6 +45,16 @@ cg/overview.py  ContractGate.decide(B, state, reports)
 Trên Trino + Iceberg, `cg/engines/trino.py::TrinoGate.serve_batch` làm đúng các bước của `decide`, với dữ liệu nằm
 trong Iceberg; kết quả ghi vào bảng `report_results`.
 
+Thao tác của người vận hành (M12, SPEC §19), cùng một lớp cho cả hai đường:
+
+```
+python -m cg incident accept|reopen   cg/ops/actions.py::request   → incident_actions (dòng yêu cầu)
+đầu lô B   cg/ops/override.py::Overrides.begin   áp dụng yêu cầu đang chờ, hiệu lực từ B (dòng áp dụng)
+sau phát hiện   Overrides.view       sự cố khớp chữ ký lỗi đã xác nhận → bỏ qua; giá trị lạ mới → sự cố dẫn xuất
+sau decide_core Overrides.annotate   nhãn "kiểm tra SQL" trong K lô
+python -m cg serve   cg/ops/service.py: vòng lặp TrinoGate.serve_batch trên mọi lô mới
+```
+
 ## Benchmark quanh sản phẩm
 
 ```
@@ -88,6 +98,14 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/reports/registry.py` | Một báo cáo khai báo những gì? |
 | `cg/engines/duck.py` | Chạy SQL báo cáo trên một biến thể DuckDB |
 | `cg/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
+| `cg/ops/actions.py` | Thao tác của người vận hành lưu thế nào? Khi nào có hiệu lực? (`incident_actions`, file DuckDB) |
+| `cg/ops/iceberg.py` | `incident_actions` trên Iceberg, ghi đồng thời từ nhiều tiến trình |
+| `cg/ops/signature.py` | "Xác nhận không phải lỗi" xác nhận cái gì? (chữ ký lỗi) |
+| `cg/ops/override.py` | Thao tác đổi quyết định của cổng ra sao? (lớp ghi đè, nhãn) |
+| `cg/ops/service.py` | Dịch vụ chạy liên tục `python -m cg serve` |
+| `cg/cli.py`, `cg/__main__.py` | Lệnh `python -m cg …` nào gọi hàm nào? |
+| `cg/web/app.py` | Trang theo dõi: đường dẫn nào, nút bấm gọi gì? (FastAPI + Jinja, `cg/web/templates/`) |
+| `cg/web/view.py` | Trang theo dõi hiện gì, lấy từ cột nào của bảng nào? |
 
 **Benchmark (`bench/`)**
 

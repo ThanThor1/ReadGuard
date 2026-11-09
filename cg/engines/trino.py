@@ -10,7 +10,12 @@ Mỗi lô B, `TrinoGate.serve_batch`:
 2. tạo view `v_full`, `v_revert_event`, `v_hyp_*` từ SQL tham chiếu (`state/reference.py`, dialect Trino) ở lô B;
 3. chạy báo cáo: `full` cho mọi báo cáo; khung nhìn sạch và giả thuyết cho báo cáo đọc cột của sự cố đang mở;
 4. quyết định bằng `gate/decide.py::decide_core` (tau = `threshold` của báo cáo, chế độ clean dùng `revert_event`);
-5. ghi `report_results(report_id, batch, mode, read_batch, result_json, value, range_min, range_max, max_dev, label)`.
+5. ghi `report_results(report_id, batch, mode, read_batch, result_json, value, range_min, range_max, max_dev, label,
+   tau, incident_ids, n_suspect, residual, accepted_incidents)`: năm cột sau thêm từ M12 để trang theo dõi hiện lý do
+   mà không tính lại.
+
+Có nơi lưu thao tác (`actions`, SPEC §19): đầu lô áp dụng thao tác đang chờ, và lớp ghi đè `cg/ops/override.py` đặt
+giữa sự cố đọc từ Iceberg và `decide_core`. Không có thao tác thì quyết định giống hệt.
 
 Kết nối qua biến môi trường: CG_TRINO_HOST, CG_TRINO_PORT, CG_ICEBERG_REST, CG_S3_ENDPOINT, CG_S3_KEY, CG_S3_SECRET;
 CG_M7_NS là namespace (mặc định `cg`).
@@ -36,6 +41,7 @@ from cg.gate import deviation as dv
 from cg.gate.decide import Decision, decide_core
 from cg.gate.hypotheses import default_hypotheses
 from cg.gate.lineage import columns_read
+from cg.ops.override import LABEL_BATCHES, GateView, Overrides, accepted_ids, ids_json
 from cg.reports.registry import Report
 from cg.state import reference as R
 from cg.state.incremental import apply_batch, init_state
@@ -69,9 +75,39 @@ RESULT_SCHEMA = pa.schema(
         ("range_max", pa.float64()),
         ("max_dev", pa.float64()),
         ("label", pa.string()),
+        # Từ M12 (SPEC §19.5): lý do của quyết định, để trang theo dõi không phải tính lại.
+        ("tau", pa.float64()),  # ngưỡng của báo cáo
+        ("incident_ids", pa.string()),  # JSON: sự cố làm báo cáo bị ảnh hưởng (rỗng: chế độ full)
+        ("n_suspect", pa.int64()),  # tổng số dòng nghi lỗi của các sự cố đó (NULL nếu không có)
+        ("residual", pa.int64()),  # tổng phần dư của khung nhìn revert_event (NULL nếu không có)
+        (
+            "accepted_incidents",
+            pa.string(),
+        ),  # JSON: thao tác xác nhận làm cổng bỏ qua sự cố báo cáo đọc
     ]
 )
-OUTPUT_TABLES = ["revert_event_lineitem", "report_results"]
+# Sự cố mà cổng dùng ở mỗi lô sau lớp ghi đè (chỉ ghi khi có nơi lưu thao tác: dịch vụ M12), cho trang theo dõi.
+GATE_INC_SCHEMA = pa.schema(
+    [
+        ("batch", pa.int32()),
+        ("incident_id", pa.string()),  # mã của bộ phát hiện, hoặc mã dẫn xuất `<mã>#<lô>`
+        ("base_id", pa.string()),  # mã của bộ phát hiện
+        ("column_name", pa.string()),
+        ("drift_type", pa.string()),
+        ("certainty", pa.string()),
+        ("start_batch", pa.int32()),
+        ("status", pa.string()),  # open | accepted
+        ("values_json", pa.string()),  # JSON: giá trị lạ đang mang cờ nghi lỗi (kiểu new_value)
+        ("n_suspect_cur", pa.int64()),
+        ("residual_event", pa.int64()),
+        ("n_suspect_batch", pa.int64()),  # số sự kiện nghi lỗi của riêng lô này ở cột đó
+        (
+            "accepted_by",
+            pa.string(),
+        ),  # JSON: mã sự cố của các lần xác nhận làm cổng bỏ qua sự cố này
+    ]
+)
+OUTPUT_TABLES = ["revert_event_lineitem", "report_results", "gate_incidents"]
 WORKERS = int(os.environ.get("CG_TRINO_WORKERS", "4"))
 
 
@@ -303,6 +339,7 @@ class BatchServed:
     decisions: dict[str, Decision]
     shown: dict[str, list[dict]]  # report_id → kết quả đang hiển thị
     ms: dict[str, float]  # thời gian theo pha (mili giây)
+    view: GateView | None = None  # có thao tác của người vận hành: sự cố mà cổng dùng
 
 
 class TrinoGate:
@@ -316,7 +353,13 @@ class TrinoGate:
     """
 
     def __init__(
-        self, reports: list[Report], state_path: Path, reset: bool = False, workers: int = WORKERS
+        self,
+        reports: list[Report],
+        state_path: Path,
+        reset: bool = False,
+        workers: int = WORKERS,
+        actions=None,
+        label_batches: int = LABEL_BATCHES,
     ) -> None:
         self.reports = reports
         self.schema = {t: dict(S.COLS[t]) for t in S.LOGGED_TABLES}
@@ -331,6 +374,10 @@ class TrinoGate:
         self.cur = self.conn.cursor()
         self.made: set[str] = set()
         self.pool = ThreadPoolExecutor(workers)
+        # Thao tác của người vận hành (SPEC §19): None = không có (M7, đo chi phí)
+        self.ops = (
+            Overrides(actions, self.state.con, label_batches) if actions is not None else None
+        )
 
     def pending(self, until: int | None = None, next_: bool = False) -> range:
         """Các lô đã nạp mà cổng chưa xử lý: tới `until` (mặc định lô nạp cuối), hoặc đúng một lô (`next_`)."""
@@ -353,6 +400,10 @@ class TrinoGate:
         """
         ms: dict[str, float] = {}
         p = prefix()
+        self._sus_batch: list[str] = []
+        if self.ops is not None:
+            # 0. Áp dụng thao tác đang chờ, hiệu lực từ lô b; chữ ký tính trên trạng thái cuối lô b − 1 (§19.2).
+            self.ops.begin(b, incidents_at(self.cat, b - 1)[0] if b > 0 else [])
 
         # 1. Khung nhìn hoàn tác theo sự kiện, cập nhật tăng dần rồi ghi vào Iceberg (§6.4).
         t = time.perf_counter()
@@ -362,6 +413,10 @@ class TrinoGate:
         # 2. View của lô b.
         t = time.perf_counter()
         incs, stats = incidents_at(self.cat, b)
+        detected = incs
+        view = self.ops.view(b, incs, stats) if self.ops is not None else None
+        if view is not None:
+            incs, stats = view.incidents, view.stats
         cols = S.col_list("lineitem")
         variants: dict[str, tuple[str, str | None]] = {
             "full": (R.current_sql("dirty", "lineitem", b, p, "trino"), None),
@@ -420,23 +475,29 @@ class TrinoGate:
                 stats=st_event,
                 max_hold=None,
             )
+            if view is not None:
+                d = self.ops.annotate(view, d, self.reads[rep.id])
             decisions[rep.id] = d
             shown[rep.id] = self._shown(rep.id, d, res)
-            rows.append(_result_row(rep, b, d, shown[rep.id]))
+            acc = accepted_ids(view, self.reads[rep.id])
+            rows.append(_result_row(rep, b, d, shown[rep.id], st_event, acc))
         ms["decide"] = (time.perf_counter() - t) * 1000
 
         # 5. Ghi report_results; nhớ kết quả full của lô (cho chế độ pin ở các lô sau).
         t = time.perf_counter()
-        table(self.cat, "report_results", RESULT_SCHEMA).append(
-            pa.Table.from_pylist(rows, schema=RESULT_SCHEMA)
-        )
+        result_table(self.cat).append(pa.Table.from_pylist(rows, schema=RESULT_SCHEMA))
+        if view is not None:
+            rows_inc = gate_incident_rows(self.state.con, b, detected, view, self._sus_batch)
+            table(self.cat, "gate_incidents", GATE_INC_SCHEMA).append(
+                pa.Table.from_pylist(rows_inc, schema=GATE_INC_SCHEMA)
+            )
         ms["write"] = (time.perf_counter() - t) * 1000
         self.state.con.executemany(
             "INSERT INTO shown_full VALUES (?, ?, ?)",
             [(rep.id, b, dv.to_json(res[(rep.id, "full")])) for rep in self.reports],
         )
         self.state.con.execute("INSERT INTO served VALUES (?)", [b])
-        return BatchServed(b, incs, cand, res, decisions, shown, ms)
+        return BatchServed(b, incs, cand, res, decisions, shown, ms, view)
 
     def close(self) -> None:
         """Đóng luồng chạy song song, kết nối Trino và sổ sách cục bộ."""
@@ -462,6 +523,7 @@ class TrinoGate:
                 con.unregister(f"_lot0_{t}")
         else:
             sus = scan(self.cat, "suspect_events", "_batch_id", b, SUS_COLS)
+            self._sus_batch = sus.column("column_name").to_pylist()
             apply_batch(con, "dirty", b, ev, sus.drop_columns(["_batch_id"]))
         rows = duck_arrow(
             con, f"SELECT {S.col_list('lineitem')} FROM {S.REPLAY}", S.COLS["lineitem"]
@@ -490,8 +552,59 @@ class TrinoGate:
         return res[(rid, "full")]
 
 
-def _result_row(rep: Report, b: int, d: Decision, shown: list[dict]) -> dict:
-    """Một dòng của `report_results`: quyết định, kết quả hiển thị và số chính (báo cáo scalar) cho dashboard."""
+def gate_incident_rows(con, b: int, detected: list[Incident], view, sus_cols: list[str]):
+    """Dòng `gate_incidents` của lô b: mỗi sự cố của bộ phát hiện (open, hoặc accepted nếu bị bỏ qua) và mỗi sự cố
+    dẫn xuất. `sus_cols`: cột của từng sự kiện nghi lỗi trong lô (bộ đếm "từ lô N có thêm M dòng nghi lỗi")."""
+    from cg.ops.signature import flagged_values
+
+    out = []
+    used = {i.incident_id: i for i in view.incidents}
+    for inc in detected:
+        st = view.stats.get(inc.incident_id)
+        derived = [d for d in view.incidents if d.incident_id.startswith(inc.incident_id + "#")]
+        for i, status in [(inc, "accepted" if inc.incident_id in view.ignored else "open")] + [
+            (d, "open") for d in derived
+        ]:
+            if status == "open" and i.incident_id not in used:
+                continue
+            vals = flagged_values(con, i) if i.drift_type == "new_value" else []
+            out.append(
+                {
+                    "batch": b,
+                    "incident_id": i.incident_id,
+                    "base_id": inc.incident_id,
+                    "column_name": i.column,
+                    "drift_type": i.drift_type,
+                    "certainty": i.certainty,
+                    "start_batch": i.start_batch,
+                    "status": status,
+                    "values_json": json.dumps(vals, ensure_ascii=False),
+                    "n_suspect_cur": st.n_suspect_cur if st else None,
+                    "residual_event": st.residual_event if st else None,
+                    "n_suspect_batch": sum(1 for c in sus_cols if c == i.column),
+                    "accepted_by": json.dumps(view.ignored.get(i.incident_id, [])),
+                }
+            )
+    return out
+
+
+def result_table(cat):
+    """Bảng `report_results`; bảng tạo trước M12 thì thêm các cột mới (dòng cũ có giá trị NULL ở đó)."""
+    tbl = table(cat, "report_results", RESULT_SCHEMA)
+    have = set(tbl.schema().column_names)
+    if any(f.name not in have for f in RESULT_SCHEMA):
+        with tbl.update_schema() as up:
+            up.union_by_name(RESULT_SCHEMA)
+        tbl = cat.load_table(tbl.name())
+    return tbl
+
+
+def _result_row(
+    rep: Report, b: int, d: Decision, shown: list[dict], stats: dict, accepted: list[str]
+) -> dict:
+    """Một dòng của `report_results`: quyết định, kết quả hiển thị, số chính (báo cáo scalar) cho dashboard, và lý
+    do của quyết định (ngưỡng, sự cố, số dòng nghi lỗi, phần dư, thao tác xác nhận) cho trang theo dõi."""
+    hit = [stats.get(i, (False, 0, 0)) for i in d.incidents]
     lo = hi = None
     if rep.kind == "scalar" and d.range_min:
         lo, hi = scalar(json.loads(d.range_min)), scalar(json.loads(d.range_max))
@@ -506,4 +619,9 @@ def _result_row(rep: Report, b: int, d: Decision, shown: list[dict]) -> dict:
         "range_max": hi,
         "max_dev": d.max_dev,
         "label": d.label,
+        "tau": float(rep.threshold),
+        "incident_ids": ids_json(d.incidents),
+        "n_suspect": sum(int(s[1]) for s in hit) if hit else None,
+        "residual": sum(int(s[2]) for s in hit) if hit else None,
+        "accepted_incidents": ids_json(accepted),
     }

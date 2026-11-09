@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_macros.html" as M with context %}
+{% set refresh = true %}
+{% block body %}
+<div class="band">
+  <div class="stat"><div class="n">{{ p.batch if p.batch >= 0 else "—" }}</div><div class="l">Lô hiện tại</div></div>
+  <div class="stat"><div class="n">{{ p.open_cards|length }}</div><div class="l">Sự cố đang mở</div></div>
+  {% for m in BOXES %}{% set i = MODES[m] %}
+  <div class="stat" style="background:{{ i[1] }};color:{{ i[2] }}"><div class="n">{{ p.counts[m] }}</div><div class="l" style="color:{{ i[2] }}">{{ i[0] }}</div></div>
+  {% endfor %}
+  {% if p.counts["warn"] %}<div class="stat"><div class="n">{{ p.counts["warn"] }}</div><div class="l">Cảnh báo</div></div>{% endif %}
+</div>
+
+<h2>Sự cố đang mở</h2>
+{% if p.open_cards %}<div class="cards">{% for c in p.open_cards %}{{ M.card(c) }}{% endfor %}</div>
+{% else %}<p class="label">Không có sự cố đang mở.</p>{% endif %}
+
+<h2>Đã đóng gần đây</h2>
+{% if p.closed_cards %}<div class="cards">{% for c in p.closed_cards %}{{ M.card(c) }}{% endfor %}</div>
+{% else %}<p class="label">Chưa có.</p>{% endif %}
+
+<h2>Báo cáo ở lô {{ p.batch }}</h2>
+<table>
+<thead><tr><th>Báo cáo</th><th>Chế độ</th><th>Lý do</th><th>Đang hiện số tới lô</th></tr></thead>
+<tbody>
+{% for r in p.reports %}<tr>
+<td><code>{{ r.report_id }}</code></td>
+<td>{{ M.tag(r.mode) }}</td>
+<td>{{ r.reason }}{% if r.label %}<div class="label">{{ r.label }}</div>{% endif %}</td>
+<td>{{ r.read_batch }}</td>
+</tr>{% endfor %}
+</tbody>
+</table>
+
+<h2>Lịch sử theo lô</h2>
+{{ M.grid(p.reports|map(attribute="report_id")|list, p.grid, p.batches, p.marks) }}
+{% endblock %}

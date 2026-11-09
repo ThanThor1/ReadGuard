@@ -1,0 +1,289 @@
+"""Dữ liệu cho trang theo dõi (SPEC §19.5), chỉ đọc ba bảng mà ContractGate đã ghi:
+
+    report_results     quyết định từng báo cáo ở từng lô, kèm lý do (tau, max_dev, n_suspect, residual, …)
+    gate_incidents     sự cố mà cổng dùng ở từng lô (open, accepted), bộ đếm dòng nghi lỗi của lô
+    incident_actions   nhật ký thao tác của người vận hành
+
+File này không quyết định gì: mọi chế độ, lô, nhãn lấy nguyên từ bảng; ở đây chỉ chọn dòng, đếm, và viết thành chữ.
+Không import fastapi: test được khi chưa cài extra `cg[web]`.
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+from dataclasses import dataclass, field
+
+import pandas as pd
+
+from cg.ops import actions as A
+from cg.ops.signature import DRIFT_TEXT
+
+# Chế độ → (tên cho người đọc, màu nền, màu chữ)
+MODES = {
+    "full": ("Bình thường", "#E9ECEF", "#374151"),
+    "pass": ("Số mới + khoảng", "#DDEFEA", "#1F6B5F"),
+    "clean": ("Hoàn tác", "#FFE7D1", "#9A4A12"),
+    "pin": ("Giữ số cũ", "#E8E3F3", "#5B4391"),
+    "warn": ("Cảnh báo", "#E9ECEF", "#374151"),
+}
+BOXES = ["full", "pass", "clean", "pin"]
+RECENT = 10  # "đã đóng gần đây": trong 10 lô
+SPIKE = 3.0  # bộ đếm bất thường: lô mới nhất gấp 3 lần trung vị các lô trước (kể từ lô hiệu lực)
+SPIKE_MIN = 10  # và ít nhất 10 dòng
+
+
+def pct(x: float) -> str:
+    """0.021 → "2,1%", 0.5 → "50%" (dấu phẩy thập phân)."""
+    v = round(float(x) * 100, 1)
+    s = f"{v:.0f}" if v == int(v) else f"{v:.1f}".replace(".", ",")
+    return s + "%"
+
+
+def ids(s) -> list[str]:
+    return json.loads(s) if isinstance(s, str) and s else []
+
+
+def reason(r, any_incident: bool) -> str:
+    """Lý do bằng lời thường, ghép từ các cột của `report_results` (không tính lại gì)."""
+    if r["mode"] == "full":
+        if ids(r.get("accepted_incidents")):
+            return "Cột lỗi đã được xác nhận hợp lệ"
+        return "Không đọc cột lỗi" if any_incident else "Không có sự cố"
+    dev, tau = r.get("max_dev"), r.get("tau")
+    has = dev is not None and not pd.isna(dev) and tau is not None and not pd.isna(tau)
+    if r["mode"] == "pass":
+        return (
+            f"Đọc cột lỗi · lệch tối đa {pct(dev)} ≤ mức cho phép {pct(tau)}"
+            if has
+            else "Đọc cột lỗi"
+        )
+    if r["mode"] == "clean":
+        head = f"Đọc cột lỗi · lệch {pct(dev)} > {pct(tau)}" if has else "Đọc cột lỗi"
+        return (
+            f"{head} · hoàn tác {int(r['n_suspect'] or 0)} dòng · phần dư {int(r['residual'] or 0)}"
+        )
+    if r["mode"] == "pin":
+        return f"Không xác định được dòng lỗi · giữ số lô {int(r['read_batch'])}"
+    return "Đọc cột lỗi · chủ báo cáo chọn chỉ cảnh báo"
+
+
+@dataclass
+class Card:
+    incident_id: str
+    column: str
+    drift: str
+    values: list[str]
+    start: int
+    n_suspect: int | None
+    n_reports: int
+    status: str  # open | accepted | resolved
+    pending: list[A.Action] = field(default_factory=list)
+    accepted: A.Accepted | None = None
+    since_count: int = 0  # accepted: số dòng nghi lỗi thêm từ lô hiệu lực
+    alarm: str = ""  # accepted: cảnh báo nổi bật
+    closed_at: int | None = None
+
+
+@dataclass
+class Page:
+    batch: int
+    counts: dict[str, int]
+    open_cards: list[Card]
+    closed_cards: list[Card]
+    reports: list[dict]
+    batches: list[int]
+    grid: dict[str, dict[int, dict]]
+    marks: dict[int, list[str]]
+    pending: list[A.Action]
+
+
+def current_batch(res: pd.DataFrame) -> int:
+    return int(res.batch.max()) if len(res) else -1
+
+
+def _affected(res_b: pd.DataFrame, iid: str) -> list[str]:
+    return sorted(r.report_id for r in res_b.itertuples() if iid in ids(r.incident_ids))
+
+
+def _alarm(counts: list[int], derived_vals: list[str]) -> str:
+    if derived_vals:
+        vals = ", ".join(f"'{v}'" for v in derived_vals)
+        return f"Có giá trị lạ mới {vals} chưa được xác nhận: đang được xử lý như lỗi mới."
+    if len(counts) >= 3:
+        last, before = counts[-1], statistics.median(counts[:-1])
+        if last >= SPIKE_MIN and last > SPIKE * max(before, 1):
+            return (
+                f"Lô mới nhất có {last} dòng nghi lỗi, gấp {last / max(before, 1):.0f} lần bình thường. "
+                "Có thể là lỗi mới trên cùng cột: cân nhắc mở lại."
+            )
+    return ""
+
+
+def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page:
+    """Mọi thứ trang chính cần, từ ba bảng."""
+    B = current_batch(res)
+    res_b = res[res.batch == B]
+    inc_b = inc[inc.batch == B] if len(inc) else inc
+    pend = A.pending(actions)
+    acc = A.accepted_at(actions, B) if B >= 0 else {}
+
+    open_cards = []
+    for r in inc_b[inc_b.status == "open"].itertuples() if len(inc_b) else []:
+        open_cards.append(
+            Card(
+                r.incident_id,
+                r.column_name,
+                DRIFT_TEXT.get(r.drift_type, r.drift_type),
+                ids(r.values_json),
+                int(r.start_batch),
+                None if pd.isna(r.n_suspect_cur) else int(r.n_suspect_cur),
+                len(_affected(res_b, r.incident_id)),
+                "open",
+                [p for p in pend if p.incident_id == r.incident_id],
+            )
+        )
+
+    closed = []
+    for a in acc.values():
+        rows = (
+            inc[inc.accepted_by.apply(lambda s, i=a.incident_id: i in ids(s))] if len(inc) else inc
+        )
+        rows = rows[rows.batch >= a.since] if len(rows) else rows
+        per = rows.groupby("batch").n_suspect_batch.sum() if len(rows) else pd.Series(dtype=int)
+        per = per.reindex(range(a.since, B + 1), fill_value=0) if B >= a.since else per
+        base = a.incident_id.split("#")[0]
+        der = inc_b[(inc_b.base_id == base) & (inc_b.status == "open")] if len(inc_b) else inc_b
+        new_vals = [v for d in der.itertuples() for v in ids(d.values_json)]
+        new_vals = [v for v in dict.fromkeys(new_vals) if v not in a.signature.values]
+        c = Card(
+            a.incident_id,
+            a.signature.column,
+            DRIFT_TEXT.get(a.signature.drift_type, a.signature.drift_type),
+            list(a.signature.values),
+            a.since,
+            None,
+            len(_affected_acc(res_b, a.incident_id)),
+            "accepted",
+            [p for p in pend if p.incident_id == a.incident_id],
+            a,
+            int(per.sum()),
+            _alarm([int(x) for x in per.tolist()], new_vals),
+        )
+        closed.append(c)
+    # Đóng theo dữ liệu (resolved): có ở lô trước, không còn ở lô hiện tại, không phải do xác nhận.
+    if len(inc):
+        seen = inc.groupby("incident_id").batch.max()
+        for iid, last in seen.items():
+            if last < B and B - last <= RECENT and iid not in acc:
+                r = inc[(inc.incident_id == iid) & (inc.batch == last)].iloc[0]
+                if r.status == "accepted":
+                    continue
+                closed.append(
+                    Card(
+                        iid,
+                        r.column_name,
+                        DRIFT_TEXT.get(r.drift_type, r.drift_type),
+                        ids(r.values_json),
+                        int(r.start_batch),
+                        None,
+                        0,
+                        "resolved",
+                        closed_at=int(last) + 1,
+                    )
+                )
+
+    any_inc = bool(len(open_cards)) or any(ids(x) for x in res_b.incident_ids)
+    reports = []
+    for r in res_b.to_dict("records"):
+        hit = bool(ids(r["incident_ids"])) or bool(ids(r.get("accepted_incidents")))
+        reports.append(
+            {**r, "reason": reason(r, any_inc), "hit": hit, "mode_info": MODES[r["mode"]]}
+        )
+    reports.sort(key=lambda r: (not r["hit"], r["report_id"]))
+
+    counts = {m: int((res_b["mode"] == m).sum()) for m in MODES}
+    batches = sorted(int(b) for b in res.batch.unique())
+    grid: dict[str, dict[int, dict]] = {}
+    any_by_batch = {b: bool(any(ids(x) for x in g.incident_ids)) for b, g in res.groupby("batch")}
+    for r in res.to_dict("records"):
+        b = int(r["batch"])
+        grid.setdefault(r["report_id"], {})[b] = {
+            "mode": r["mode"],
+            "info": MODES[r["mode"]],
+            "reason": reason(r, any_by_batch.get(b, False))
+            + (f" · {r['label']}" if r["label"] else ""),
+        }
+    return Page(B, counts, open_cards, closed, reports, batches, grid, marks(inc, actions), pend)
+
+
+def _affected_acc(res_b: pd.DataFrame, accept_id: str) -> list[str]:
+    return sorted(r.report_id for r in res_b.itertuples() if accept_id in ids(r.accepted_incidents))
+
+
+def marks(inc: pd.DataFrame, actions: list[A.Action]) -> dict[int, list[str]]:
+    """Đánh dấu trên lưới lịch sử: lô bắt đầu sự cố (▲), lô xác nhận (✓), lô mở lại (↺)."""
+    out: dict[int, list[str]] = {}
+    if len(inc):
+        for iid, start in inc.groupby("incident_id").start_batch.min().items():
+            out.setdefault(int(start), []).append(f"▲ {iid} bắt đầu")
+    for r in A.applied(actions).values():
+        if r.outcome == "applied":
+            sym = "✓ xác nhận" if r.action == "accept" else "↺ mở lại"
+            out.setdefault(int(r.effective_batch), []).append(f"{sym} {r.incident_id} ({r.actor})")
+    return out
+
+
+def incident_detail(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action], iid: str):
+    """Trang chi tiết: dòng gate_incidents mới nhất của sự cố, báo cáo bị ảnh hưởng qua các lô, nhật ký thao tác."""
+    B = current_batch(res)
+    rows = inc[inc.incident_id == iid] if len(inc) else inc
+    info = rows.sort_values("batch").iloc[-1].to_dict() if len(rows) else None
+    acc = A.accepted_at(actions, B).get(iid) if B >= 0 else None
+    touched = {
+        r.report_id
+        for r in res.itertuples()
+        if iid in ids(r.incident_ids) or iid in ids(r.accepted_incidents)
+    }
+    reps = sorted(touched)
+    base = iid.split("#")[0]
+    log = sorted(
+        (a for a in actions if a.incident_id == iid or a.incident_id.split("#")[0] == base),
+        key=lambda a: (a.requested_at, a.effective_batch is not None),
+    )
+    page = build(res, inc, actions)
+    grid = {r: page.grid.get(r, {}) for r in reps}
+    return {
+        "B": B,
+        "info": info,
+        "accepted": acc,
+        "pending": [p for p in A.pending(actions) if p.incident_id == iid],
+        "reports": reps,
+        "grid": grid,
+        "batches": page.batches,
+        "marks": page.marks,
+        "log": log,
+        "vals": ids(info["values_json"]) if info else [],
+        "drift": DRIFT_TEXT.get(info["drift_type"], "") if info else "",
+    }
+
+
+def confirm(res: pd.DataFrame, inc: pd.DataFrame, iid: str) -> dict:
+    """Nội dung form xác nhận: báo cáo sẽ về bình thường, câu cảnh báo với lô hiệu lực dự kiến."""
+    B = current_batch(res)
+    res_b = res[res.batch == B]
+    rows = inc[(inc.incident_id == iid) & (inc.batch == B)] if len(inc) else inc
+    r = rows.iloc[0].to_dict() if len(rows) else None
+    N = B + 1
+    if r is not None and r["drift_type"] == "new_value":
+        vals = ", ".join(f"'{v}'" for v in ids(r["values_json"]))
+        warn = f"Từ lô {N}, giá trị {vals} được coi là hợp lệ."
+    elif r is not None:
+        warn = (
+            f"Từ lô {N}, thay đổi ở {r['column_name']} "
+            f"({DRIFT_TEXT.get(r['drift_type'], r['drift_type'])}) được coi là hợp lệ."
+        )
+    else:
+        warn = f"Từ lô {N}, lỗi này được coi là hợp lệ."
+    warn += " Các báo cáo dưới đây sẽ hiện số chưa hoàn tác. Hãy kiểm tra SQL của chúng."
+    return {"B": B, "N": N, "info": r, "reports": _affected(res_b, iid), "warning": warn}
