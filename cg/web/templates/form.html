@@ -17,8 +17,9 @@
 <p><b>Từ lô {{ c.N }}, lỗi này được xử lý lại như trước khi xác nhận</b>{% if accepted %} (đang xác nhận từ lô {{ accepted.since }} bởi {{ accepted.actor }}: {{ accepted.reason }}){% endif %}. Quyết định của các lô đã qua không đổi.</p>
 </div>
 {% endif %}
-{% if errors.form %}<p class="err">{{ errors.form }}</p>{% endif %}
+{% if errors.form %}<p class="alarm">{{ errors.form }}</p>{% endif %}
 <form method="post">
+  {% if action == "accept" %}<input type="hidden" name="seen_batch" value="{{ c.B }}"><input type="hidden" name="seen_values" value="{{ c.seen_values }}">{% endif %}
   <div class="field">
     <label for="actor">Tên người {{ "xác nhận" if action == "accept" else "mở lại" }}</label>
     <input id="actor" name="actor" value="{{ actor }}" required>{% if errors.actor %}<span class="err">{{ errors.actor }}</span>{% endif %}

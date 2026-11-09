@@ -95,8 +95,13 @@ def make_app(source) -> FastAPI:
         }
         return TEMPLATES.TemplateResponse(request, "form.html", ctx, status_code=status)
 
-    def submit(request, iid, action, actor, reason):
+    def submit(request, iid, action, f):
+        actor, reason = f.get("actor", ""), f.get("reason", "")
         errors = {}
+        if action == "accept":
+            res, inc, _ = load()
+            if V.stale(V.confirm(res, inc, iid), f.get("seen_batch", ""), f.get("seen_values", "")):
+                return form_page(request, iid, action, {"form": V.STALE}, actor, reason, status=409)
         if not actor.strip():
             errors["actor"] = "Cần ghi tên người thao tác."
         if not reason.strip():
@@ -116,8 +121,7 @@ def make_app(source) -> FastAPI:
 
     @app.post("/su-co/{iid}/xac-nhan", response_class=HTMLResponse)
     async def accept(request: Request, iid: str):
-        actor, reason = await _form(request)
-        return submit(request, iid, "accept", actor, reason)
+        return submit(request, iid, "accept", await _form(request))
 
     @app.get("/su-co/{iid}/mo-lai", response_class=HTMLResponse)
     def reopen_form(request: Request, iid: str):
@@ -125,16 +129,15 @@ def make_app(source) -> FastAPI:
 
     @app.post("/su-co/{iid}/mo-lai", response_class=HTMLResponse)
     async def reopen(request: Request, iid: str):
-        actor, reason = await _form(request)
-        return submit(request, iid, "reopen", actor, reason)
+        return submit(request, iid, "reopen", await _form(request))
 
     return app
 
 
-async def _form(request: Request) -> tuple[str, str]:
+async def _form(request: Request) -> dict[str, str]:
     """Đọc form (application/x-www-form-urlencoded) bằng thư viện chuẩn, khỏi cần thêm python-multipart."""
     q = parse_qs((await request.body()).decode("utf-8"), keep_blank_values=True)
-    return q.get("actor", [""])[0], q.get("reason", [""])[0]
+    return {k: v[0] for k, v in q.items()}
 
 
 def run(source, host: str = "0.0.0.0", port: int = 8090, background: bool = False):

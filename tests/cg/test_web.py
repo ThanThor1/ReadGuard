@@ -24,6 +24,7 @@ from cg.web.app import run  # noqa: E402
 
 INC = "l_returnflag@2"
 SIG = Signature("lineitem", "l_returnflag", "new_value", ("X",))
+SEEN = {"seen_batch": "3", "seen_values": '["X"]'}  # đúng những gì form ở lô 3 gửi kèm
 
 
 def _res() -> pd.DataFrame:
@@ -63,7 +64,7 @@ def _res() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _inc() -> pd.DataFrame:
+def _inc(values=("X",)) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
@@ -75,7 +76,7 @@ def _inc() -> pd.DataFrame:
                 "certainty": "exact",
                 "start_batch": 2,
                 "status": "open",
-                "values_json": '["X"]',
+                "values_json": json.dumps(list(values)),
                 "n_suspect_cur": 22,
                 "residual_event": 0,
                 "n_suspect_batch": 11,
@@ -89,12 +90,13 @@ def _inc() -> pd.DataFrame:
 class Source:
     def __init__(self, store) -> None:
         self.store = store
+        self.values = ("X",)  # giá trị lạ đang mang cờ ở lô hiện tại (test đổi được giữa chừng)
 
     def results(self):
         return _res()
 
     def incidents(self):
-        return _inc()
+        return _inc(self.values)
 
 
 @pytest.fixture
@@ -103,12 +105,13 @@ def web(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = run(Source(store), "127.0.0.1", port, background=True)
+    source = Source(store)
+    server = run(source, "127.0.0.1", port, background=True)
     for _ in range(100):
         if server.started:
             break
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}", store, tmp_path / "a.duckdb"
+    yield f"http://127.0.0.1:{port}", store, source
     server.should_exit = True
 
 
@@ -150,7 +153,7 @@ def test_form_trong_bao_loi_khong_ghi(web):
     form = get(f"{url}/su-co/{INC}/xac-nhan")
     assert "Từ lô 4, giá trị &#39;X&#39; được coi là hợp lệ." in form
     assert "Hãy kiểm tra SQL của chúng." in form and "return_rate" in form
-    code, _, html = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="  ")
+    code, _, html = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="  ", **SEEN)
     assert code == 422 and "Cần ghi lý do." in html
     assert store.read() == []
 
@@ -158,7 +161,7 @@ def test_form_trong_bao_loi_khong_ghi(web):
 def test_web_giong_cli_va_bam_hai_lan_mot_ban_ghi(web, tmp_path):
     url, store, _ = web
     for _ in range(2):
-        code, final, _ = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="mã mới")
+        code, final, _ = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="mã mới", **SEEN)
         assert code == 200 and urllib.parse.unquote(final).endswith(f"/su-co/{INC}")
     (w,) = store.read()
     cli = tmp_path / "cli.duckdb"
@@ -187,3 +190,82 @@ def test_bo_dem_canh_bao_khi_tang_bat_thuong():
     assert V._alarm([10, 12, 11, 13], []) == ""
     assert "'Y'" in V._alarm([1, 1], ["Y"])
     assert V.pct(0.021) == "2,1%" and V.pct(0.5) == "50%" and V.pct(0.05) == "5%"
+
+
+def test_form_gui_kem_lo_va_gia_tri_da_thay(web):
+    url, _, _ = web
+    form = get(f"{url}/su-co/{INC}/xac-nhan")
+    assert 'name="seen_batch" value="3"' in form
+    assert 'name="seen_values" value="[&#34;X&#34;]"' in form
+
+
+def test_trang_cu_bi_tu_choi_khi_y_xuat_hien(web):
+    """Người vận hành mở form khi chỉ có 'X'; trước khi gửi, 'Y' xuất hiện. Gửi form → từ chối, không ghi gì."""
+    url, store, source = web
+    assert "&#39;X&#39;" in get(f"{url}/su-co/{INC}/xac-nhan")
+    source.values = ("X", "Y")
+    code, _, html = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="mã mới", **SEEN)
+    assert code == 409 and "Trang đã cũ, tải lại để xem thay đổi." in html
+    assert store.read() == []
+    # Form vừa hiện lại đã có 'Y' và lô, giá trị mới; gửi lại với chúng thì được.
+    assert "&#39;X&#39;, &#39;Y&#39;" in html
+    seen = {"seen_batch": "3", "seen_values": '["X", "Y"]'}
+    code, _, _ = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="cả hai", **seen)
+    assert code == 200 and len(store.read()) == 1
+
+
+def test_trang_cu_bi_tu_choi_khi_sang_lo_moi(web):
+    url, store, _ = web
+    code, _, html = post(
+        f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="x", seen_batch="2", seen_values='["X"]'
+    )
+    assert code == 409 and store.read() == []
+
+
+def _accepted_inc(match, other, drift="new_value") -> pd.DataFrame:
+    """gate_incidents sau khi xác nhận ở lô 3: sự cố bị bỏ qua, từng lô có `match` dòng 'X' và `other` dòng khác."""
+    return pd.DataFrame(
+        [
+            {
+                "batch": b,
+                "incident_id": INC,
+                "base_id": INC,
+                "column_name": "l_returnflag",
+                "drift_type": drift,
+                "certainty": "exact",
+                "start_batch": 2,
+                "status": "accepted",
+                "values_json": '["X"]',
+                "n_suspect_cur": 50,
+                "residual_event": 0,
+                "n_suspect_batch": m + o,
+                "n_match_batch": m if drift == "new_value" else None,
+                "accepted_by": json.dumps([INC]),
+            }
+            for b, m, o in zip(range(3, 3 + len(match)), match, other, strict=True)
+        ]
+    )
+
+
+def _card(inc, sig, tmp_path):
+    store = A.DuckActions(tmp_path / "c.duckdb")
+    A.request(store, INC, "accept", "Lan", "mã mới")
+    A.apply_pending(store, 3, lambda i: sig)
+    res = pd.concat([_res()] + [_res().assign(batch=b) for b in range(4, 3 + len(inc))])
+    (c,) = [c for c in V.build(res, inc, store.read()).closed_cards if c.status == "accepted"]
+    return c
+
+
+def test_bo_dem_tach_dong_da_xac_nhan_va_dong_khac(tmp_path):
+    # 'X' tăng mạnh (đã xác nhận): chỉ là thông tin, không cảnh báo.
+    c = _card(_accepted_inc([10, 12, 11, 200], [0, 0, 0, 0]), SIG, tmp_path)
+    assert (c.match_count, c.since_count, c.alarm) == (233, 0, "")
+    # Dòng nghi lỗi khác tăng vọt: cảnh báo.
+    c = _card(_accepted_inc([10, 12, 11, 12], [1, 0, 1, 40]), SIG, tmp_path / "b")
+    assert (c.match_count, c.since_count) == (45, 42) and "40 dòng nghi lỗi" in c.alarm
+
+
+def test_doi_don_vi_giu_mot_so(tmp_path):
+    sig = Signature("lineitem", "l_returnflag", "unit")
+    c = _card(_accepted_inc([0, 0, 0, 0], [10, 12, 11, 60], drift="unit"), sig, tmp_path)
+    assert c.match_count is None and c.since_count == 93 and c.alarm

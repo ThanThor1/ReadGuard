@@ -28,7 +28,13 @@
   {% elif c.status == "accepted" %}
   <div><b>Đã xác nhận không phải lỗi</b> từ lô {{ c.accepted.since }} · bởi {{ c.accepted.actor }}</div>
   <div class="meta">Lý do: {{ c.accepted.reason }}</div>
-  <div>Từ lô {{ c.accepted.since }} có thêm {{ c.since_count }} dòng nghi lỗi · {{ c.n_reports }} báo cáo đang hiện số chưa hoàn tác</div>
+  {% if c.match_count is not none %}
+  <div class="meta">Từ lô {{ c.accepted.since }}: {{ c.match_count }} dòng mang giá trị đã xác nhận {% for v in c.values %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %} (chỉ để thông tin)</div>
+  <div>Từ lô {{ c.accepted.since }}: <b>{{ c.since_count }}</b> dòng nghi lỗi khác</div>
+  {% else %}
+  <div>Từ lô {{ c.accepted.since }} có thêm {{ c.since_count }} dòng nghi lỗi</div>
+  {% endif %}
+  <div>{{ c.n_reports }} báo cáo đang hiện số chưa hoàn tác</div>
   {% if c.alarm %}<div class="alarm">⚠ {{ c.alarm }}</div>{% endif %}
   {% else %}
   <div>Đóng ở lô {{ c.closed_at }}: dữ liệu đã sạch (tự động)</div>

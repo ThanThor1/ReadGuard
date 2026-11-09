@@ -80,9 +80,11 @@ class Card:
     status: str  # open | accepted | resolved
     pending: list[A.Action] = field(default_factory=list)
     accepted: A.Accepted | None = None
-    since_count: int = 0  # accepted: số dòng nghi lỗi thêm từ lô hiệu lực
+    # accepted: dòng nghi lỗi từ lô hiệu lực (giá trị lạ: chỉ dòng khác chữ ký; vào luật cảnh báo)
+    since_count: int = 0
     alarm: str = ""  # accepted: cảnh báo nổi bật
     closed_at: int | None = None
+    match_count: int | None = None  # accepted, giá trị lạ: dòng khớp chữ ký (chỉ để thông tin)
 
 
 @dataclass
@@ -150,8 +152,18 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
             inc[inc.accepted_by.apply(lambda s, i=a.incident_id: i in ids(s))] if len(inc) else inc
         )
         rows = rows[rows.batch >= a.since] if len(rows) else rows
-        per = rows.groupby("batch").n_suspect_batch.sum() if len(rows) else pd.Series(dtype=int)
-        per = per.reindex(range(a.since, B + 1), fill_value=0) if B >= a.since else per
+        # Từng lô kể từ N: tổng số sự kiện nghi lỗi ở cột, và số mang giá trị khớp chữ ký đã xác nhận (giá trị lạ).
+        # Luật cảnh báo chỉ xét phần còn lại; đổi đơn vị, ô trống tăng không tách được nên xét cả tổng.
+        span = range(a.since, B + 1) if B >= a.since else range(0)
+        tot = rows.groupby("batch").n_suspect_batch.sum() if len(rows) else pd.Series(dtype=int)
+        tot = tot.reindex(span, fill_value=0)
+        split = a.signature.drift_type == "new_value" and "n_match_batch" in rows
+        match = (
+            rows.groupby("batch").n_match_batch.sum().reindex(span, fill_value=0)
+            if split and len(rows)
+            else tot * 0
+        )
+        other = tot - match if split else tot
         base = a.incident_id.split("#")[0]
         der = inc_b[(inc_b.base_id == base) & (inc_b.status == "open")] if len(inc_b) else inc_b
         new_vals = [v for d in der.itertuples() for v in ids(d.values_json)]
@@ -167,8 +179,9 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
             "accepted",
             [p for p in pend if p.incident_id == a.incident_id],
             a,
-            int(per.sum()),
-            _alarm([int(x) for x in per.tolist()], new_vals),
+            int(other.sum()),
+            _alarm([int(x) for x in other.tolist()], new_vals),
+            match_count=int(match.sum()) if split else None,
         )
         closed.append(c)
     # Đóng theo dữ liệu (resolved): có ở lô trước, không còn ở lô hiện tại, không phải do xác nhận.
@@ -286,4 +299,26 @@ def confirm(res: pd.DataFrame, inc: pd.DataFrame, iid: str) -> dict:
     else:
         warn = f"Từ lô {N}, lỗi này được coi là hợp lệ."
     warn += " Các báo cáo dưới đây sẽ hiện số chưa hoàn tác. Hãy kiểm tra SQL của chúng."
-    return {"B": B, "N": N, "info": r, "reports": _affected(res_b, iid), "warning": warn}
+    vals = ids(r["values_json"]) if r is not None else []
+    return {
+        "B": B,
+        "N": N,
+        "info": r,
+        "values": vals,
+        "seen_values": json.dumps(sorted(vals), ensure_ascii=False),
+        "reports": _affected(res_b, iid),
+        "warning": warn,
+    }
+
+
+STALE = "Trang đã cũ, tải lại để xem thay đổi."
+
+
+def stale(c: dict, seen_batch: str, seen_values: str) -> bool:
+    """Form xác nhận gửi kèm lô và tập giá trị lạ người vận hành đã thấy; khác hiện tại thì trang đã cũ (ví dụ 'Y'
+    vừa xuất hiện, hoặc dịch vụ đã xử lý thêm lô): không ghi, bắt tải lại để không xác nhận thứ chưa nhìn thấy."""
+    try:
+        values = sorted(json.loads(seen_values))
+    except (ValueError, TypeError):
+        return True
+    return seen_batch.strip() != str(c["B"]) or values != sorted(c["values"])

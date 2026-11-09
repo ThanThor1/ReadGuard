@@ -101,6 +101,9 @@ GATE_INC_SCHEMA = pa.schema(
         ("n_suspect_cur", pa.int64()),
         ("residual_event", pa.int64()),
         ("n_suspect_batch", pa.int64()),  # số sự kiện nghi lỗi của riêng lô này ở cột đó
+        # Trong số đó, bao nhiêu mang giá trị khớp chữ ký đã xác nhận (chỉ kiểu new_value đã xác nhận; NULL nếu không
+        # áp dụng). Phần còn lại là nghi lỗi khác, vào luật cảnh báo của trang theo dõi.
+        ("n_match_batch", pa.int64()),
         (
             "accepted_by",
             pa.string(),
@@ -400,7 +403,9 @@ class TrinoGate:
         """
         ms: dict[str, float] = {}
         p = prefix()
-        self._sus_batch: list[str] = []
+        self._sus_batch: list[
+            tuple[str, str | None]
+        ] = []  # (cột, giá trị) của sự kiện nghi lỗi trong lô
         if self.ops is not None:
             # 0. Áp dụng thao tác đang chờ, hiệu lực từ lô b; chữ ký tính trên trạng thái cuối lô b − 1 (§19.2).
             self.ops.begin(b, incidents_at(self.cat, b - 1)[0] if b > 0 else [])
@@ -488,7 +493,7 @@ class TrinoGate:
         result_table(self.cat).append(pa.Table.from_pylist(rows, schema=RESULT_SCHEMA))
         if view is not None:
             rows_inc = gate_incident_rows(self.state.con, b, detected, view, self._sus_batch)
-            table(self.cat, "gate_incidents", GATE_INC_SCHEMA).append(
+            evolved_table(self.cat, "gate_incidents", GATE_INC_SCHEMA).append(
                 pa.Table.from_pylist(rows_inc, schema=GATE_INC_SCHEMA)
             )
         ms["write"] = (time.perf_counter() - t) * 1000
@@ -523,7 +528,7 @@ class TrinoGate:
                 con.unregister(f"_lot0_{t}")
         else:
             sus = scan(self.cat, "suspect_events", "_batch_id", b, SUS_COLS)
-            self._sus_batch = sus.column("column_name").to_pylist()
+            self._sus_batch = _suspect_values(sus, ev[S.MONITORED_TABLE])
             apply_batch(con, "dirty", b, ev, sus.drop_columns(["_batch_id"]))
         rows = duck_arrow(
             con, f"SELECT {S.col_list('lineitem')} FROM {S.REPLAY}", S.COLS["lineitem"]
@@ -552,7 +557,36 @@ class TrinoGate:
         return res[(rid, "full")]
 
 
-def gate_incident_rows(con, b: int, detected: list[Incident], view, sus_cols: list[str]):
+def _suspect_values(sus: pa.Table, events: pa.Table) -> list[tuple[str, str | None]]:
+    """(cột, giá trị dạng chữ) của từng sự kiện nghi lỗi trong lô, lấy giá trị từ chính sự kiện đó (theo `_lsn`)."""
+    if not sus.num_rows:
+        return []
+    cols = sorted(set(sus.column("column_name").to_pylist()))
+    by_lsn = {r["_lsn"]: r for r in events.select(["_lsn", *cols]).to_pylist()}
+    out = []
+    for lsn, col in zip(
+        sus.column("_lsn").to_pylist(), sus.column("column_name").to_pylist(), strict=True
+    ):
+        v = by_lsn.get(lsn, {}).get(col)
+        out.append((col, None if v is None else str(v)))
+    return out
+
+
+def _n_match(view, inc: Incident, status: str, sus_cols) -> int | None:
+    """Số sự kiện nghi lỗi của lô ở cột của sự cố mà giá trị khớp chữ ký đã xác nhận. Chỉ tính cho sự cố giá trị lạ
+    đang bị bỏ qua (accepted); đổi đơn vị, ô trống tăng giữ một con số (`n_suspect_batch`), trả NULL."""
+    if status != "accepted" or inc.drift_type != "new_value":
+        return None
+    ok = {
+        v
+        for aid in view.ignored.get(inc.incident_id, [])
+        if aid in view.accepted
+        for v in view.accepted[aid].signature.values
+    }
+    return sum(1 for c, v in sus_cols if c == inc.column and v in ok)
+
+
+def gate_incident_rows(con, b: int, detected: list[Incident], view, sus_cols):
     """Dòng `gate_incidents` của lô b: mỗi sự cố của bộ phát hiện (open, hoặc accepted nếu bị bỏ qua) và mỗi sự cố
     dẫn xuất. `sus_cols`: cột của từng sự kiện nghi lỗi trong lô (bộ đếm "từ lô N có thêm M dòng nghi lỗi")."""
     from cg.ops.signature import flagged_values
@@ -581,22 +615,28 @@ def gate_incident_rows(con, b: int, detected: list[Incident], view, sus_cols: li
                     "values_json": json.dumps(vals, ensure_ascii=False),
                     "n_suspect_cur": st.n_suspect_cur if st else None,
                     "residual_event": st.residual_event if st else None,
-                    "n_suspect_batch": sum(1 for c in sus_cols if c == i.column),
+                    "n_suspect_batch": sum(1 for c, _ in sus_cols if c == i.column),
+                    "n_match_batch": _n_match(view, i, status, sus_cols),
                     "accepted_by": json.dumps(view.ignored.get(i.incident_id, [])),
                 }
             )
     return out
 
 
-def result_table(cat):
-    """Bảng `report_results`; bảng tạo trước M12 thì thêm các cột mới (dòng cũ có giá trị NULL ở đó)."""
-    tbl = table(cat, "report_results", RESULT_SCHEMA)
+def evolved_table(cat, name: str, schema: pa.Schema):
+    """Bảng `name`; bảng tạo bằng phiên bản cũ thiếu cột thì thêm cột (dòng cũ có giá trị NULL ở đó)."""
+    tbl = table(cat, name, schema)
     have = set(tbl.schema().column_names)
-    if any(f.name not in have for f in RESULT_SCHEMA):
+    if any(f.name not in have for f in schema):
         with tbl.update_schema() as up:
-            up.union_by_name(RESULT_SCHEMA)
+            up.union_by_name(schema)
         tbl = cat.load_table(tbl.name())
     return tbl
+
+
+def result_table(cat):
+    """Bảng `report_results`; bảng tạo trước M12 được thêm các cột mới."""
+    return evolved_table(cat, "report_results", RESULT_SCHEMA)
 
 
 def _result_row(
