@@ -46,6 +46,15 @@ def ids(s) -> list[str]:
 
 def reason(r, any_incident: bool) -> str:
     """Lý do bằng lời thường, ghép từ các cột của `report_results` (không tính lại gì)."""
+    if r.get("reason") == "no_alternative_hypothesis":
+        why = "Không có cách hiểu thay thế" + (
+            " (hệ số ước = 1)" if "hệ số ước = 1" in (r.get("label") or "") else ""
+        )
+        if r["mode"] == "pin":
+            return f"{why} · giữ số lô {int(r['read_batch'])}"
+        if r["mode"] == "clean":
+            return f"{why} · hoàn tác {int(r['n_suspect'] or 0)} dòng"
+        return f"{why} · chủ báo cáo chọn chỉ cảnh báo"
     if r["mode"] == "full":
         if ids(r.get("accepted_incidents")):
             return "Cột lỗi đã được xác nhận hợp lệ"

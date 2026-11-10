@@ -11,8 +11,8 @@ Mỗi lô B, `TrinoGate.serve_batch`:
 3. chạy báo cáo: `full` cho mọi báo cáo; khung nhìn sạch và giả thuyết cho báo cáo đọc cột của sự cố đang mở;
 4. quyết định bằng `gate/decide.py::decide_core` (tau = `threshold` của báo cáo, chế độ clean dùng `revert_event`);
 5. ghi `report_results(report_id, batch, mode, read_batch, result_json, value, range_min, range_max, max_dev, label,
-   tau, incident_ids, n_suspect, residual, accepted_incidents)`: năm cột sau thêm từ M12 để trang theo dõi hiện lý do
-   mà không tính lại.
+   tau, incident_ids, n_suspect, residual, accepted_incidents, reason)`: sáu cột sau thêm từ M12 để trang theo dõi
+   hiện lý do mà không tính lại.
 
 Có nơi lưu thao tác (`actions`, SPEC §19): đầu lô áp dụng thao tác đang chờ, và lớp ghi đè `cg/ops/override.py` đặt
 giữa sự cố đọc từ Iceberg và `decide_core`. Không có thao tác thì quyết định giống hệt.
@@ -81,10 +81,10 @@ RESULT_SCHEMA = pa.schema(
         ("incident_ids", pa.string()),  # JSON: sự cố làm báo cáo bị ảnh hưởng (rỗng: chế độ full)
         ("n_suspect", pa.int64()),  # tổng số dòng nghi lỗi của các sự cố đó (NULL nếu không có)
         ("residual", pa.int64()),  # tổng phần dư của khung nhìn revert_event (NULL nếu không có)
-        (
-            "accepted_incidents",
-            pa.string(),
-        ),  # JSON: thao tác xác nhận làm cổng bỏ qua sự cố báo cáo đọc
+        # JSON: thao tác xác nhận làm cổng bỏ qua sự cố báo cáo đọc
+        ("accepted_incidents", pa.string()),
+        # Lý do đọc được bằng máy, ví dụ no_alternative_hypothesis; "" khi đi lối mặc định (chốt khóa luận)
+        ("reason", pa.string()),
     ]
 )
 # Sự cố mà cổng dùng ở mỗi lô sau lớp ghi đè (chỉ ghi khi có nơi lưu thao tác: dịch vụ M12), cho trang theo dõi.
@@ -690,4 +690,5 @@ def _result_row(
         "n_suspect": sum(int(s[1]) for s in hit) if hit else None,
         "residual": sum(int(s[2]) for s in hit) if hit else None,
         "accepted_incidents": ids_json(accepted),
+        "reason": d.reason,
     }

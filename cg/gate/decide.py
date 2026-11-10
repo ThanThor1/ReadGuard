@@ -42,6 +42,19 @@ class Decision:
     range_max: str | None  # JSON
     label: str
     incidents: list[str] = field(default_factory=list)  # sự cố làm báo cáo bị ảnh hưởng
+    # Lý do đọc được bằng máy khi khác lối mặc định; hiện có: "no_alternative_hypothesis" (SPEC §8.4, chốt khóa luận)
+    reason: str = ""
+
+
+NO_ALTERNATIVE = "no_alternative_hypothesis"
+
+
+def trivial(h: Hypothesis) -> bool:
+    """Giả thuyết tầm thường: cho đúng kết quả như giữ nguyên (`keep`, hoặc phép biến đổi đồng nhất `div:k` với k
+    làm tròn ra 1). Chạy báo cáo dưới nó không cho thêm thông tin gì."""
+    if h.kind == "keep":
+        return True
+    return h.kind == "transform" and h.name.startswith("div:") and h.name[4:] == "1"
 
 
 def _fmt(x) -> str:
@@ -107,6 +120,14 @@ def decide_core(
     env = dv.envelope_rows([full, *outs], rep.kind, rep.keys) if with_envelope else None
     rmin = dv.to_json(env[0]) if env else None
     rmax = dv.to_json(env[1]) if env else None
+    # Tập giả thuyết rỗng nghĩa: có sự cố mà mọi cách hiểu của nó (sau hypothesis_overrides) đều trùng giữ nguyên.
+    # "Không đổi qua các cách hiểu" khi đó là hiển nhiên, không phải bằng chứng: không được pass, xử lý như "không
+    # biết" (DECISIONS.md, chốt khóa luận). Xét trên tập của sản phẩm, trước `hyp_filter` của benchmark.
+    empty = [i for i in hit if all(trivial(h) for h in hyps(i, rep))]
+    if empty:
+        return _no_alternative(
+            rep, B, hit, empty, stats, max_dev, rmin, rmax, cols, ids, held_since, max_hold
+        )
     if dv.le(max_dev, tau):
         lo, hi = _range_text(env, rep) if env else ("—", "—")
         label = f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả nằm trong [{lo}, {hi}]"
@@ -128,6 +149,29 @@ def decide_core(
     rb = min(i.start_batch for i in hit) - 1
     label = f"Đang hiển thị số liệu đến lô {rb}"
     return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids)
+
+
+def _no_alternative(
+    rep, B, hit, empty, stats, max_dev, rmin, rmax, cols, ids, held_since, max_hold
+):
+    """Nhánh sau phép thử pass khi tập giả thuyết rỗng nghĩa: như khi phép thử thất bại (warn → clean → pin), cộng một
+    điều kiện: chỉ clean khi khung nhìn sạch thật sự loại được dòng nghi lỗi (bộ phát hiện có đánh dấu dòng), không thì
+    pin. Nhãn ghi rõ lý do."""
+    why = "Không có cách hiểu thay thế" + (
+        " (hệ số ước = 1)" if any(i.drift_type == "unit" for i in empty) else ""
+    )
+    expired = max_hold is not None and held_since is not None and B - held_since >= max_hold
+    if rep.owner_mode == "warn" or expired:
+        label = f"Cảnh báo: {cols} có giá trị nghi lỗi · {why}"
+        return Decision(rep.id, B, "warn", B, max_dev, None, None, label, ids, NO_ALTERNATIVE)
+    marked = all(_stat(stats, i)[1] > 0 for i in hit)
+    if marked and all(_clean_allowed(i, stats) for i in hit):
+        n = sum(_stat(stats, i)[1] for i in hit)
+        label = f"Đã hoàn tác {n} dòng nghi lỗi ở {cols} về giá trị trước đó · {why}"
+        return Decision(rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE)
+    rb = min(i.start_batch for i in hit) - 1
+    label = f"{why} · đang hiển thị số liệu đến lô {rb}"
+    return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids, NO_ALTERNATIVE)
 
 
 def _hypothesis_results(rep, hit, get, hyps, hyp_filter) -> list[list[dict]]:
