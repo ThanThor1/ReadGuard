@@ -2,5 +2,6 @@
 *
 !cg/
 !bench/reports/
+!bench/contractgate.yaml
 cg/**/__pycache__
 cg/cg.egg-info

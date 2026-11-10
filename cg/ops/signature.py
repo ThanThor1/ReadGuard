@@ -32,7 +32,7 @@ class Signature:
         )
 
     def text(self) -> str:
-        """Mô tả ngắn, ví dụ `lineitem.l_returnflag, giá trị lạ 'X'`."""
+        """Mô tả ngắn, ví dụ `sales.channel, giá trị lạ 'kiosk'`."""
         vals = ", ".join(f"'{v}'" for v in self.values)
         kind = DRIFT_TEXT.get(self.drift_type, self.drift_type)
         return f"{self.table}.{self.column}, {kind}" + (f" {vals}" if vals else "")
@@ -57,7 +57,7 @@ class Signature:
 
 def flagged_values(con, inc: Incident) -> list[str]:
     """Giá trị lạ đang có trong dữ liệu hiện tại ở cột của sự cố: giá trị của các dòng mang cờ nghi lỗi, ngoài tập
-    giá trị đã biết của sự cố. Đọc trạng thái của cổng (`dirty_cur_lineitem`), có ở cả hai đường DuckDB và Trino."""
+    giá trị đã biết của sự cố. Đọc trạng thái của cổng (`dirty_cur_<T>`), có ở cả hai đường DuckDB và Trino."""
     known = set(inc.params.get("known_values", []))
     rows = con.execute(
         f"SELECT DISTINCT CAST({inc.column} AS VARCHAR) FROM {S.cur_table('dirty', inc.table)} "

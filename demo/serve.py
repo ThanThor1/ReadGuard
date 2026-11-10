@@ -125,13 +125,13 @@ def _reports(cfg: Config, demo_config: Path | None) -> tuple[list[Report], set[s
     return reports, set(thr)
 
 
-def _truth_views(b: int) -> tuple[str, str]:
+def _truth_views(b: int) -> dict[str, str]:
     """Biến thể `truth`: trạng thái sạch ở lô b (bảng `truth_*` do `load-trino` ghi, tag `b<B>`)."""
     p = prefix()
-    return (
-        f"SELECT {S.col_list('lineitem')} FROM {p}truth_lineitem FOR VERSION AS OF 'b{b}'",
-        f"SELECT {S.col_list('orders')} FROM {p}truth_orders FOR VERSION AS OF 'b{b}'",
-    )
+    return {
+        t: f"SELECT {S.col_list(t)} FROM {p}truth_{t} FOR VERSION AS OF 'b{b}'"
+        for t in ("lineitem", "orders")
+    }
 
 
 class _CircuitBreaker:

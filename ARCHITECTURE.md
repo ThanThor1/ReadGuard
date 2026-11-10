@@ -84,7 +84,8 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | File | Trả lời câu hỏi |
 |---|---|
 | `cg/overview.py` | Một lô đi qua sản phẩm theo thứ tự nào? |
-| `cg/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột là gì? |
+| `cg/config.py` | File cấu hình `contractgate.yaml` khai báo gì? (bảng, khóa, cột giám sát, luật) |
+| `cg/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột lấy ở đâu? (từ cấu hình đang dùng) |
 | `cg/clock.py` | Mỗi pha của một lô tốn bao lâu? |
 | `cg/state/incremental.py` | Trạng thái lô 0 dựng thế nào? Áp một lô lên `cur`, `lastclean`, `replay` ra sao? |
 | `cg/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? |
@@ -98,6 +99,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/reports/registry.py` | Một báo cáo khai báo những gì? |
 | `cg/engines/duck.py` | Chạy SQL báo cáo trên một biến thể DuckDB |
 | `cg/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
+| `cg/engines/local_detect.py` | Bộ phát hiện chạy bên trong dịch vụ trên Trino (đầu vào chỉ là nhật ký CDC) |
 | `cg/ops/actions.py` | Thao tác của người vận hành lưu thế nào? Khi nào có hiệu lực? (`incident_actions`, file DuckDB) |
 | `cg/ops/iceberg.py` | `incident_actions` trên Iceberg, ghi đồng thời từ nhiều tiến trình |
 | `cg/ops/signature.py` | "Xác nhận không phải lỗi" xác nhận cái gì? (chữ ký lỗi) |

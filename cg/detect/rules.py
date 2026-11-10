@@ -1,10 +1,11 @@
 """Bộ phát hiện bằng luật thống kê (SPEC §7.3): bộ phát hiện của sản phẩm, không cần biết đáp án.
 
-Ý tưởng: lô 0 là mốc "bình thường". Mỗi lô sau, so sự kiện mới với mốc đó, theo ba luật, mỗi luật một cột giám sát:
+Ý tưởng: lô 0 là mốc "bình thường". Mỗi lô sau, so sự kiện mới với mốc đó. Mỗi cột giám sát khai báo một luật trong
+cấu hình (`contractgate.yaml`, `cg/config.py`):
 
-    l_returnflag     new_value   giá trị không có ở lô 0 (ví dụ 'X')                 → nghi lỗi từng sự kiện
-    l_extendedprice  unit        giá đơn vị gấp ≥ 5 lần giá đơn vị của part ở lô 0     → nghi lỗi từng sự kiện
-    l_discount       null_spike  tỉ lệ NULL của sự kiện chèn vượt lô 0 + 10%          → mọi sự kiện NULL nghi lỗi
+    new_value   giá trị không có ở lô 0 (ví dụ 'X')                                → nghi lỗi từng sự kiện
+    unit        <cột>/<per> gấp ≥ ratio lần giá đơn vị của nhóm <group> ở lô 0      → nghi lỗi từng sự kiện
+    null_spike  tỉ lệ NULL của sự kiện chèn vượt lô 0 + margin                    → mọi sự kiện NULL nghi lỗi
 
 Trong luồng: `ContractGate.ingest` gọi `observe` mỗi lô, trước khi áp lô. Đóng sự cố do lớp cha `BaseDetector`.
 """
@@ -17,10 +18,8 @@ import numpy as np
 import pandas as pd
 
 from cg import schema as S
-from cg.detect.base import UNIT_RATIO, BaseDetector, Incident, lot0_params
-
-BATCH_MEDIAN = 1.05  # trung vị tỉ số giá của lô vượt mức này 2 lô liền → lệch nhẹ kéo dài (luật mức lô của unit)
-NULL_MARGIN = 0.10  # tỉ lệ NULL vượt lô 0 bao nhiêu thì là null_spike
+from cg.config import Monitor
+from cg.detect.base import BaseDetector, Incident, baseline
 
 
 class RulesDetector(BaseDetector):
@@ -28,117 +27,120 @@ class RulesDetector(BaseDetector):
 
     def __init__(self) -> None:
         super().__init__()
-        self.lot0: dict | None = None
-        self.ppu: dict[int, float] = {}
-        self.retail: dict[int, float] = {}
-        self.null_rate0 = 0.0
-        self._high_median_run = 0  # số lô liên tiếp có trung vị r > 1.05
+        self.base: dict[str, dict] | None = None  # cột → tham số lô 0 (known_values, p05, p95)
+        self.ppu: dict[str, dict] = {}  # cột unit → {nhóm: giá đơn vị trung vị ở lô 0}
+        self.ref: dict[str, dict] = {}  # cột unit → {nhóm: giá tham chiếu} (nhóm không có ở lô 0)
+        self.null_rate0: dict[str, float] = {}  # cột null_spike → tỉ lệ NULL ở lô 0
+        self._high_median_run: dict[
+            str, int
+        ] = {}  # cột unit → số lô liên tiếp có trung vị r > batch_median
 
     def _init(self, con) -> None:
-        """Học mốc từ lô 0: tập giá trị l_returnflag, p05/p95 của l_discount, giá đơn vị trung vị theo part (giá
-        niêm yết `p_retailprice` cho part không có ở lô 0), tỉ lệ NULL của l_discount."""
-        self.lot0 = lot0_params(con)
-        log = S.log_table("dirty", "lineitem")
-        self.ppu = {
-            int(k): float(v)
-            for k, v in con.execute(
-                f"SELECT l_partkey, median(l_extendedprice / l_quantity) FROM {log} "
-                "WHERE _batch_id = 0 GROUP BY 1"
-            ).fetchall()
-        }
-        self.retail = {
-            int(k): float(v)
-            for k, v in con.execute("SELECT p_partkey, p_retailprice FROM main.part").fetchall()
-        }
-        self.null_rate0 = float(
-            con.execute(
-                f"SELECT AVG(CASE WHEN l_discount IS NULL THEN 1.0 ELSE 0 END) FROM {log} "
-                "WHERE _batch_id = 0"
-            ).fetchall()[0][0]
-        )
+        """Học mốc từ lô 0 cho từng cột giám sát."""
+        log = S.log_table("dirty", S.MONITORED_TABLE)
+        self.base = {m.column: baseline(con, m.column) for m in S.MONITORS}
+        for m in S.monitors("unit"):
+            col, per, group = m.column, m.p("per"), m.p("group")
+            self.ppu[col] = {
+                k: float(v)
+                for k, v in con.execute(
+                    f"SELECT {group}, median({col} / {per}) FROM {log} "
+                    "WHERE _batch_id = 0 GROUP BY 1"
+                ).fetchall()
+            }
+            ref = m.p("reference")
+            self.ref[col] = (
+                {
+                    k: float(v)
+                    for k, v in con.execute(
+                        f"SELECT {ref['key']}, {ref['column']} FROM main.{ref['table']}"
+                    ).fetchall()
+                }
+                if ref
+                else {}
+            )
+            self._high_median_run[col] = 0
+        for m in S.monitors("null_spike"):
+            self.null_rate0[m.column] = float(
+                con.execute(
+                    f"SELECT AVG(CASE WHEN {m.column} IS NULL THEN 1.0 ELSE 0 END) FROM {log} "
+                    "WHERE _batch_id = 0"
+                ).fetchall()[0][0]
+            )
 
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
-        """Xem sự kiện chèn/cập nhật của lô B theo ba luật; mở sự cố và đánh dấu sự kiện nghi lỗi.
+        """Xem sự kiện chèn/cập nhật của lô B theo luật của từng cột; mở sự cố và đánh dấu sự kiện nghi lỗi.
 
         Mục đích: bước đầu của `ContractGate.ingest`. Sự kiện bị đánh dấu sẽ có cờ `_sus_<cột>` khi áp lô, và được
         hoàn tác trong khung nhìn sạch. `_signal` ghi cột nào có tín hiệu ở lô này, để `after_apply` không đóng sự
         cố vẫn còn đang xảy ra.
 
-        Vào: sự kiện lineitem của lô (DataFrame). Ra: (sự cố đang mở, DataFrame sự kiện nghi lỗi).
+        Vào: sự kiện của bảng giám sát trong lô (DataFrame). Ra: (sự cố đang mở, DataFrame sự kiện nghi lỗi).
         """
-        if self.lot0 is None:
+        if self.base is None:
             self._init(con)
         self._signal = set()
         if B == 0 or events.empty:
             return self.open_incidents(), self._suspects([])
         ev = events[events["_op"].isin(["c", "u"])]
         marks: list[tuple[int, str]] = []
-
-        # new_value: giá trị không thuộc tập giá trị ở lô 0.
-        known = set(self.lot0["known_values"])
-        rf = ev["l_returnflag"]
-        bad = ev[rf.notna() & ~rf.isin(known)]
-        if len(bad):
-            self._open(
-                B,
-                "l_returnflag",
-                "new_value",
-                "exact",
-                {"known_values": list(self.lot0["known_values"])},
-            )
-            self._signal.add("l_returnflag")
-            marks += [(int(x), "l_returnflag") for x in bad["_lsn"]]
-
-        # unit: r = (giá / số lượng) / trung vị giá đơn vị của part ở lô 0.
-        px = ev[ev["l_extendedprice"].notna() & ev["l_quantity"].notna()]
-        if len(px):
-            ppu = np.array(
-                [
-                    self.ppu.get(int(k), self.retail.get(int(k), float("nan")))
-                    for k in px["l_partkey"]
-                ]
-            )
-            r = (
-                px["l_extendedprice"].astype(float).to_numpy()
-                / px["l_quantity"].astype(float).to_numpy()
-            ) / ppu
-            hit = r >= UNIT_RATIO
-            med = float(np.nanmedian(r))
-            self._high_median_run = self._high_median_run + 1 if med > BATCH_MEDIAN else 0
-            if hit.any():
-                k_est = 10 ** round(math.log10(float(np.median(r[hit]))))
-                self._open(
-                    B,
-                    "l_extendedprice",
-                    "unit",
-                    "high" if k_est >= 10 else "low",
-                    {"factor": float(k_est)},
-                )
-                self._signal.add("l_extendedprice")
-                marks += [(int(x), "l_extendedprice") for x in px["_lsn"][hit]]
-            elif self._high_median_run >= 2:
-                # Luật mức lô: lệch nhẹ kéo dài mà không có sự kiện nào r ≥ 5 → sự cố 'low', không đánh
-                # dấu dòng nào. Tín hiệu còn thì sự cố còn mở (DECISIONS.md).
-                k_est = 10 ** round(math.log10(med))
-                self._open(B, "l_extendedprice", "unit", "low", {"factor": float(k_est)})
-                self._signal.add("l_extendedprice")
-
-        # null_spike: tỉ lệ NULL của l_discount trong sự kiện chèn vượt lô 0 + 0.10.
-        ins = ev[ev["_op"] == "c"]
-        if len(ins):
-            rate = float(ins["l_discount"].isna().mean())
-            if rate > self.null_rate0 + NULL_MARGIN:
-                self._open(
-                    B,
-                    "l_discount",
-                    "null_spike",
-                    "approx",
-                    {"p05": self.lot0["p05"], "p95": self.lot0["p95"]},
-                )
-        if "l_discount" in self.open:
-            nul = ev[ev["l_discount"].isna()]
-            if len(nul):
-                self._signal.add("l_discount")
-                marks += [(int(x), "l_discount") for x in nul["_lsn"]]
+        for m in S.MONITORS:
+            rule = {"new_value": self._new_value, "unit": self._unit, "null_spike": self._null}
+            marks += rule[m.rule](B, m, ev)
         marks.sort()
         return self.open_incidents(), self._suspects(marks)
+
+    def _new_value(self, B: int, m: Monitor, ev: pd.DataFrame) -> list[tuple[int, str]]:
+        """Giá trị không thuộc tập giá trị ở lô 0."""
+        col = m.column
+        known = self.base[col]["known_values"]
+        v = ev[col]
+        bad = ev[v.notna() & ~v.isin(set(known))]
+        if not len(bad):
+            return []
+        self._open(B, col, "new_value", "exact", {"known_values": list(known)})
+        self._signal.add(col)
+        return [(int(x), col) for x in bad["_lsn"]]
+
+    def _unit(self, B: int, m: Monitor, ev: pd.DataFrame) -> list[tuple[int, str]]:
+        """r = (<cột> / <per>) / giá đơn vị của nhóm ở lô 0; r ≥ ratio là nghi lỗi."""
+        col, per, group = m.column, m.p("per"), m.p("group")
+        px = ev[ev[col].notna() & ev[per].notna()]
+        if not len(px):
+            return []
+        ppu, ref = self.ppu[col], self.ref[col]
+        base = np.array([ppu.get(k, ref.get(k, float("nan"))) for k in px[group]])
+        r = (px[col].astype(float).to_numpy() / px[per].astype(float).to_numpy()) / base
+        hit = r >= m.p("ratio")
+        med = float(np.nanmedian(r))
+        run = self._high_median_run[col] + 1 if med > m.p("batch_median") else 0
+        self._high_median_run[col] = run
+        if hit.any():
+            k_est = 10 ** round(math.log10(float(np.median(r[hit]))))
+            self._open(B, col, "unit", "high" if k_est >= 10 else "low", {"factor": float(k_est)})
+            self._signal.add(col)
+            return [(int(x), col) for x in px["_lsn"][hit]]
+        if run >= 2:
+            # Luật mức lô: lệch nhẹ kéo dài mà không có sự kiện nào r ≥ ratio → sự cố 'low', không đánh
+            # dấu dòng nào. Tín hiệu còn thì sự cố còn mở (DECISIONS.md).
+            k_est = 10 ** round(math.log10(med))
+            self._open(B, col, "unit", "low", {"factor": float(k_est)})
+            self._signal.add(col)
+        return []
+
+    def _null(self, B: int, m: Monitor, ev: pd.DataFrame) -> list[tuple[int, str]]:
+        """Tỉ lệ NULL của sự kiện chèn vượt lô 0 + margin; khi sự cố mở, mọi sự kiện NULL ở cột là nghi lỗi."""
+        col = m.column
+        ins = ev[ev["_op"] == "c"]
+        if len(ins):
+            rate = float(ins[col].isna().mean())
+            if rate > self.null_rate0[col] + m.p("margin"):
+                b = self.base[col]
+                self._open(B, col, "null_spike", "approx", {"p05": b["p05"], "p95": b["p95"]})
+        if col not in self.open:
+            return []
+        nul = ev[ev[col].isna()]
+        if not len(nul):
+            return []
+        self._signal.add(col)
+        return [(int(x), col) for x in nul["_lsn"]]

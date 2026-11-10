@@ -49,7 +49,7 @@ def served(tmp_path_factory):
     from demo.load import INPUT_TABLES, load_trino
 
     cat = T.iceberg_catalog()
-    for t in [*INPUT_TABLES, *T.OUTPUT_TABLES, I.TABLE]:
+    for t in [*INPUT_TABLES, *T.output_tables(), I.TABLE]:
         if cat.table_exists(f"{NS}.{t}"):
             cat.drop_table(f"{NS}.{t}")
     load_trino(RUN, until=LAST)

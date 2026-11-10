@@ -6,7 +6,8 @@
     incident reopen <mã> --by … --reason …   "Mở lại": hủy một lần xác nhận, hiệu lực từ lô kế tiếp
     incident list                            nhật ký thao tác
 
-Thao tác lưu ở bảng Iceberg `incident_actions` (biến môi trường như `engines/trino.py`); `--store <file.duckdb>`
+`serve` cần file cấu hình `contractgate.yaml` (`--config`, hoặc biến CG_CONFIG): bảng, cột giám sát, bộ phát hiện
+(SPEC §20). Thao tác lưu ở bảng Iceberg `incident_actions` (biến môi trường như `engines/trino.py`); `--store <file.duckdb>`
 dùng một file DuckDB thay vì Iceberg. Trang web gọi đúng các hàm mà lệnh ở đây gọi (`cg/ops/actions.py`).
 """
 
@@ -31,8 +32,18 @@ def open_store(path: str | None):
 
 
 def _serve(a) -> int:
+    from cg import config, schema
+    from cg.detect.rules import RulesDetector
     from cg.ops.service import serve
     from cg.reports.registry import load_reports
+
+    cfg = schema.use(config.load(a.config))
+    kind = a.detector or cfg.detector
+    print(
+        f"Cấu hình {a.config}: giám sát {cfg.monitored_table} ({', '.join(m.column for m in cfg.monitors)}); "
+        f"bộ phát hiện: {kind}",
+        flush=True,
+    )
 
     if a.web_port:
         # Trang theo dõi chạy trong một luồng của cùng tiến trình (SPEC §19.5).
@@ -49,6 +60,7 @@ def _serve(a) -> int:
         reset=a.reset,
         label_batches=a.label_batches,
         store=open_store(a.store) if a.store else None,
+        detector=RulesDetector() if kind == "rules" else None,
     )
     return 0
 
@@ -83,6 +95,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("serve", help="Dịch vụ: xử lý từng lô mới trên Trino + Iceberg")
     s.add_argument("--reports", required=True, help="mẫu đường dẫn file YAML báo cáo")
+    s.add_argument(
+        "--config",
+        default=os.environ.get("CG_CONFIG", "contractgate.yaml"),
+        help="file cấu hình: bảng, cột giám sát, bộ phát hiện (mặc định CG_CONFIG hoặc ./contractgate.yaml)",
+    )
+    s.add_argument(
+        "--detector",
+        choices=["rules", "external"],
+        help="ghi đè `detector` của cấu hình: rules (chạy trong dịch vụ) | external (đọc từ Iceberg)",
+    )
     default_state = Path(os.environ.get("CG_STATE_DIR", "cg_state")) / "serve_state.duckdb"
     s.add_argument("--state", default=str(default_state), help="file sổ sách cục bộ của cổng")
     s.add_argument("--until", type=int, help="dừng sau lô B")

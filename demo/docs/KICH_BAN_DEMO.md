@@ -83,14 +83,16 @@ circuit breaker từng nhánh, đáp án; thêm **dải xanh nhạt** là khoả
 ## Màn 3 (M12): trang theo dõi và "Xác nhận không phải lỗi"
 
 Dịch vụ ContractGate và trang theo dõi chạy chung một container (`contractgate` trong `demo/deploy/docker-compose.yml`),
-xử lý namespace riêng `cg_svc` (biến `CG_SVC_NS` trong `.env`), nên không đụng `cg`, `cg_unit` của màn 1, 2.
+xử lý namespace riêng `cg_svc` (biến `CG_SVC_NS` trong `.env`), nên không đụng `cg`, `cg_unit` của màn 1, 2. Như một hệ
+thống thật (SPEC §20.3): chỉ nạp nhật ký CDC và bảng tĩnh (`--logs-only`), dịch vụ tự chạy bộ phát hiện bằng luật với
+cấu hình `bench/contractgate.yaml` (không dùng oracle, không có đáp án).
 
 **Chuẩn bị** (container dựng cùng các container khác bằng `demo/deploy/khoi_dong.sh`):
 
 ```bash
 PY=.venv-cg/bin/python
-export CG_M7_NS=cg_svc
-$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12    # dịch vụ tự xử lý lô 0–12
+export CG_NAMESPACE=cg_svc
+$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12 --logs-only   # dịch vụ tự xử lý lô 0–12
 docker logs -f cg-m7-contractgate-1                                          # đợi dòng "lô 12; clean 6, full 10; …"
 ```
 
@@ -104,7 +106,7 @@ Mở <http://localhost:18090/> (cổng `CG_WEB_PORT`). Trang tự tải lại m�
 2. Giả sử công ty thật sự thêm mã trả hàng 'X'. Bấm **Xác nhận không phải lỗi** → form nêu lô hiệu lực (13), giá trị
    'X', 6 báo cáo sẽ về bình thường, nhắc kiểm tra SQL. Để trống lý do → báo lỗi cạnh ô, không ghi gì. Điền tên và lý
    do → thẻ sự cố hiện "Đang chờ áp dụng ở lô kế tiếp".
-3. Nạp tiếp: `$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --next` (hai lần). Ở lô 13, 14: 16 báo cáo
+3. Nạp tiếp: `$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --next --logs-only` (hai lần). Ở lô 13, 14: 16 báo cáo
    "Bình thường"; 6 báo cáo đọc `l_returnflag` có nhãn "Giá trị 'X' được xác nhận hợp lệ từ lô 13. Kiểm tra SQL báo cáo
    có cần xử lý giá trị này không." (giữ 5 lô). Thẻ sự cố chuyển sang "Đã đóng gần đây", ghi ai, lý do, bộ đếm "Từ lô 13
    có thêm M dòng nghi lỗi", nút **Mở lại**. Lô 10–12 trên lưới không đổi: thao tác không sửa ngược.
@@ -117,8 +119,8 @@ Lệnh tương đương không cần web: `$PY -m cg incident accept l_returnfla
 
 ```bash
 cd demo/deploy && docker compose rm -sf contractgate && docker volume rm cg-m7_cgstate && cd ../..
-CG_M7_NS=cg_svc $PY -c "from cg.ops.iceberg import drop; drop()"
-CG_M7_NS=cg_svc $PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12 --reset
+CG_NAMESPACE=cg_svc $PY -c "from cg.ops.iceberg import drop; drop()"
+CG_NAMESPACE=cg_svc $PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12 --reset --logs-only
 cd demo/deploy && docker compose up -d contractgate
 ```
 

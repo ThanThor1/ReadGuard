@@ -20,7 +20,7 @@ class Report:
     id: str
     dashboard: str  # dashboard chứa báo cáo (nhóm báo cáo đọc cùng một màn hình)
     kind: str  # scalar (một dòng) | grouped (nhiều nhóm) | topk (k khóa đứng đầu): quyết định cách đo độ lệch
-    sql: str  # SQL gốc của chủ báo cáo, đọc bảng không ghi schema (`FROM lineitem`)
+    sql: str  # SQL gốc của chủ báo cáo, đọc bảng không ghi schema (ví dụ `FROM sales`)
     keys: tuple[str, ...] = ()  # cột khóa nhóm (grouped, topk)
     threshold: float = (
         0.0  # tau: độ lệch giữa các cách hiểu chấp nhận được mà vẫn hiện số mới (chế độ pass)

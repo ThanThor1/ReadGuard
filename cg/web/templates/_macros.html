@@ -21,7 +21,7 @@
 
 {% macro card(c) -%}
 <div class="card {{ c.status }}">
-  <h3><a href="/su-co/{{ quote(c.incident_id) }}">lineitem.{{ c.column }}</a> · {{ c.drift }}</h3>
+  <h3><a href="/su-co/{{ quote(c.incident_id) }}">{% if c.table %}{{ c.table }}.{% endif %}{{ c.column }}</a> · {{ c.drift }}</h3>
   <div class="meta">Mã {{ c.incident_id }}{% if c.values %} · giá trị lạ {% for v in c.values %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</div>
   {% if c.status == "open" %}
   <div>Từ lô {{ c.start }}{% if c.n_suspect is not none %} · {{ c.n_suspect }} dòng nghi lỗi{% endif %} · {{ c.n_reports }} báo cáo bị ảnh hưởng</div>

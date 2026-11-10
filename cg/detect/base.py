@@ -27,11 +27,6 @@ import pyarrow as pa
 from cg import schema as S
 from cg.state.views import CLEAN_VARIANTS, VARIANT_SCHEMA
 
-# Luật của kiểu drift dùng để kiểm lại dữ liệu (§7.1 luật b, phần dư §8.4); cùng ngưỡng với RulesDetector §7.3.
-UNIT_RATIO = 5.0
-NULL_CLOSE_MARGIN = 0.01
-PPU_TABLE = "_cg_ppu_part"
-
 
 @dataclass
 class Incident:
@@ -42,8 +37,8 @@ class Incident:
     nhìn sạch có dùng được không.
     """
 
-    incident_id: str  # "<cột>@<lô mở>", ví dụ "l_returnflag@10"
-    table: str  # 'lineitem'
+    incident_id: str  # "<cột>@<lô mở>", ví dụ "channel@4"
+    table: str  # bảng giám sát (cấu hình `monitor.table`)
     column: str  # cột giám sát
     drift_type: str  # 'new_value' | 'unit' | 'null_spike'
     start_batch: int
@@ -59,7 +54,7 @@ class IncidentStats(NamedTuple):
     """
 
     widespread: bool  # hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố
-    n_suspect_cur: int  # số dòng của dirty_cur_lineitem có cờ _sus_<cột>
+    n_suspect_cur: int  # số dòng của bảng hiện tại (dirty_cur_<T>) có cờ _sus_<cột>
     residual: int  # số dòng của v_revert vẫn vi phạm luật của kiểu drift
     residual_drop: int  # như trên, trên v_drop
     residual_event: int  # như trên, trên v_revert_event
@@ -105,47 +100,75 @@ def empty_suspects() -> pd.DataFrame:
     )
 
 
-def lot0_params(con) -> dict:
-    """Tham số "dữ liệu bình thường" học từ lô 0 (§7.2): tập giá trị l_returnflag; p05, p95 của l_discount.
+def baseline(con, column: str) -> dict:
+    """Tham số "dữ liệu bình thường" của một cột giám sát, học từ lô 0 (§7.2), theo luật của cột:
+    new_value → `known_values` (tập giá trị ở lô 0); null_spike → `p05`, `p95`; unit → không có gì.
 
     Mục đích: lô 0 là mốc coi là sạch. `known_values` cho luật new_value (giá trị ngoài tập này là lạ) và cho giả
     thuyết `as:<v>`; p05, p95 là hai cách hiểu cho giá trị NULL của null_spike.
     """
-    log = S.log_table("dirty", "lineitem")
-    known = [
-        r[0]
-        for r in con.execute(
-            f"SELECT DISTINCT l_returnflag FROM {log} WHERE _batch_id = 0 ORDER BY 1"
+    rule = S.monitor(column).rule
+    log = S.log_table("dirty", S.MONITORED_TABLE)
+    if rule == "new_value":
+        rows = con.execute(
+            f"SELECT DISTINCT {column} FROM {log} WHERE _batch_id = 0 ORDER BY 1"
         ).fetchall()
-    ]
-    p05, p95 = con.execute(
-        f"SELECT quantile_disc(l_discount, 0.05), quantile_disc(l_discount, 0.95) FROM {log} "
-        "WHERE _batch_id = 0"
-    ).fetchall()[0]
-    return {"known_values": known, "p05": float(p05), "p95": float(p95)}
+        return {"known_values": [r[0] for r in rows]}
+    if rule == "null_spike":
+        p05, p95 = con.execute(
+            f"SELECT quantile_disc({column}, 0.05), quantile_disc({column}, 0.95) FROM {log} "
+            "WHERE _batch_id = 0"
+        ).fetchall()[0]
+        return {"p05": float(p05), "p95": float(p95)}
+    return {}
 
 
-def _ensure_ppu(con) -> None:
-    """Tạo (một lần) bảng giá đơn vị theo part ở lô 0 (§7.3): trung vị price/qty; part không có dữ liệu thì
-    p_retailprice. Luật unit so giá đơn vị của từng dòng với bảng này để phát hiện giá bị nhân k."""
-    con.execute(
-        f"CREATE TABLE IF NOT EXISTS {PPU_TABLE} AS SELECT p.p_partkey AS l_partkey, "
-        "CAST(coalesce(m.ppu, p.p_retailprice) AS DOUBLE) AS ppu FROM main.part p LEFT JOIN ("
-        "SELECT l_partkey, median(CAST(l_extendedprice AS DOUBLE) / CAST(l_quantity AS DOUBLE)) AS ppu "
-        f"FROM {S.log_table('dirty', 'lineitem')} WHERE _batch_id = 0 GROUP BY 1) m "
-        "ON m.l_partkey = p.p_partkey"
+def lot0_params(con) -> dict:
+    """Tham số lô 0 gộp của mọi cột giám sát (`known_values` của cột new_value đầu tiên, `p05`, `p95` của cột
+    null_spike đầu tiên): dạng mà bộ phát hiện một-cột của benchmark dùng."""
+    out: dict = {}
+    for rule in ("new_value", "null_spike"):
+        ms = S.monitors(rule)
+        if ms:
+            out.update(baseline(con, ms[0].column))
+    return out
+
+
+def ppu_table(column: str) -> str:
+    """Bảng giá đơn vị lô 0 của cột theo luật unit, ví dụ `_cg_ppu_price`."""
+    return f"_cg_ppu_{column}"
+
+
+def _ensure_ppu(con, column: str) -> None:
+    """Tạo (một lần) bảng giá đơn vị theo nhóm ở lô 0 (§7.3): trung vị <cột>/<per> theo <group>; nếu cấu hình có
+    `reference` (bảng tĩnh giá tham chiếu) thì nhóm không có dữ liệu ở lô 0 lấy giá tham chiếu. Luật unit so giá đơn
+    vị của từng dòng với bảng này để phát hiện giá bị nhân k."""
+    m = S.monitor(column)
+    per, group, ref = m.p("per"), m.p("group"), m.p("reference")
+    med = (
+        f"SELECT {group}, median(CAST({column} AS DOUBLE) / CAST({per} AS DOUBLE)) AS ppu "
+        f"FROM {S.log_table('dirty', S.MONITORED_TABLE)} WHERE _batch_id = 0 GROUP BY 1"
     )
+    if ref:
+        rt, rk, rc = ref["table"], ref["key"], ref["column"]
+        sql = (
+            f"SELECT p.{rk} AS {group}, CAST(coalesce(m.ppu, p.{rc}) AS DOUBLE) AS ppu "
+            f"FROM main.{rt} p LEFT JOIN ({med}) m ON m.{group} = p.{rk}"
+        )
+    else:
+        sql = med
+    con.execute(f"CREATE TABLE IF NOT EXISTS {ppu_table(column)} AS {sql}")
 
 
 def violations(con, relation: str, inc: Incident) -> int:
     """Số dòng của `relation` vi phạm luật của kiểu drift (§7.1 luật b; phần dư §8.4).
 
     Mục đích: một phép kiểm "dữ liệu này còn lỗi kiểu đó không" độc lập với bộ phát hiện. Dùng ở hai chỗ:
-    - đóng sự cố (`after_apply`, luật b): kiểm lại toàn bộ `dirty_cur_lineitem` sau khi nguồn báo đã sửa;
+    - đóng sự cố (`after_apply`, luật b): kiểm lại toàn bộ bảng hiện tại sau khi nguồn báo đã sửa;
     - phần dư (`residual`): kiểm một khung nhìn sạch, xem bộ phát hiện có bỏ sót dòng lỗi nào không.
 
-    Luật: new_value: giá trị ngoài `known_values`; unit: (price/qty)/ppu_part ≥ 5; null_spike: 1 nếu tỉ lệ NULL của
-    cột vượt tỉ lệ lô 0 + 0.01, ngược lại 0 (luật mức bảng, không theo dòng).
+    Luật: new_value: giá trị ngoài `known_values`; unit: (cột/per)/giá đơn vị lô 0 ≥ ratio; null_spike: 1 nếu tỉ lệ
+    NULL của cột vượt tỉ lệ lô 0 + close_margin, ngược lại 0 (luật mức bảng, không theo dòng).
     """
     col = inc.column
     if inc.drift_type == "new_value":
@@ -159,27 +182,29 @@ def violations(con, relation: str, inc: Incident) -> int:
                 known,
             ).fetchall()[0][0]
         )
+    m = S.monitor(col)
     if inc.drift_type == "unit":
-        _ensure_ppu(con)
+        _ensure_ppu(con, col)
+        per, group = m.p("per"), m.p("group")
         return int(
             con.execute(
-                f"SELECT COUNT(*) FROM {relation} t JOIN {PPU_TABLE} p USING (l_partkey) "
-                "WHERE t.l_quantity <> 0 AND p.ppu > 0 AND (CAST(t.l_extendedprice AS DOUBLE) / "
-                f"CAST(t.l_quantity AS DOUBLE)) / p.ppu >= {UNIT_RATIO}"
+                f"SELECT COUNT(*) FROM {relation} t JOIN {ppu_table(col)} p USING ({group}) "
+                f"WHERE t.{per} <> 0 AND p.ppu > 0 AND (CAST(t.{col} AS DOUBLE) / "
+                f"CAST(t.{per} AS DOUBLE)) / p.ppu >= {m.p('ratio')}"
             ).fetchall()[0][0]
         )
     if inc.drift_type == "null_spike":
-        log = S.log_table("dirty", "lineitem")
+        log = S.log_table("dirty", S.MONITORED_TABLE)
         rate0, rate = con.execute(
             f"SELECT (SELECT AVG(CASE WHEN {col} IS NULL THEN 1.0 ELSE 0 END) FROM {log} "
             f"WHERE _batch_id = 0), (SELECT AVG(CASE WHEN {col} IS NULL THEN 1.0 ELSE 0 END) "
             f"FROM {relation})"
         ).fetchall()[0]
-        return int(float(rate or 0.0) > float(rate0 or 0.0) + NULL_CLOSE_MARGIN)
+        return int(float(rate or 0.0) > float(rate0 or 0.0) + m.p("close_margin"))
     return 0
 
 
-def residual(con, inc: Incident, relation: str = "v_revert.lineitem") -> int:
+def residual(con, inc: Incident, relation: str) -> int:
     """Phần dư (§7.1, C5): số dòng của một khung nhìn sạch (`v_revert`, `v_drop` hoặc `v_revert_event`) vẫn vi
     phạm luật của kiểu drift. Mỗi chiến lược kiểm trên khung nhìn của chính nó (C13). null_spike không tính (luôn
     `approx` nên luôn `pin`)."""
@@ -216,16 +241,18 @@ def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
     out = {}
     if not incidents:
         return out
-    total = con.execute("SELECT COUNT(*) FROM dirty_cur_lineitem").fetchall()[0][0]
+    T = S.MONITORED_TABLE
+    cur = S.cur_table("dirty", T)
+    total = con.execute(f"SELECT COUNT(*) FROM {cur}").fetchall()[0][0]
     for inc in incidents:
-        n = con.execute(
-            f"SELECT COUNT(*) FROM dirty_cur_lineitem WHERE {S.sus_col(inc.column)}"
-        ).fetchall()[0][0]
+        n = con.execute(f"SELECT COUNT(*) FROM {cur} WHERE {S.sus_col(inc.column)}").fetchall()[0][
+            0
+        ]
         out[inc.incident_id] = IncidentStats(
             # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
             total > 0 and n / total > 0.5,
             int(n),
-            *(residual(con, inc, f"{VARIANT_SCHEMA[v]}.lineitem") for v in CLEAN_VARIANTS),
+            *(residual(con, inc, f"{VARIANT_SCHEMA[v]}.{T}") for v in CLEAN_VARIANTS),
         )
     return out
 
@@ -236,7 +263,7 @@ class BaseDetector:
     Lớp con chỉ cần viết `observe`: xem sự kiện, gọi `_open` khi thấy drift, thêm cột vào `_signal` khi lô có tín hiệu,
     và trả `_suspects(...)`. Việc đóng sự cố (`after_apply`) dùng chung.
 
-    Đóng sự cố (§7.1) xét SAU khi áp lô B lên `dirty_cur_lineitem` (`after_apply`), vì điều kiện "không còn dòng
+    Đóng sự cố (§7.1) xét SAU khi áp lô B lên bảng hiện tại `dirty_cur_<T>` (`after_apply`), vì điều kiện "không còn dòng
     nào có _sus_<col>" nói về trạng thái sau lô B.
     """
 
@@ -285,9 +312,10 @@ class BaseDetector:
             return False
         if col not in self._marked:
             return True
+        T = S.MONITORED_TABLE
         n = con.execute(
-            "SELECT COUNT(*) FROM (SELECT max(_lsn) AS m FROM dirty_lineitem_log WHERE _batch_id = ? "
-            "GROUP BY l_orderkey, l_linenumber) t JOIN suspect_events s "
+            f"SELECT COUNT(*) FROM (SELECT max(_lsn) AS m FROM {S.log_table('dirty', T)} "
+            f"WHERE _batch_id = ? GROUP BY {', '.join(S.KEYS[T])}) t JOIN suspect_events s "
             "ON s._lsn = t.m AND s.column_name = ?",
             [B, col],
         ).fetchall()[0][0]
@@ -298,21 +326,20 @@ class BaseDetector:
 
         Mục đích: sự cố phải đóng khi lỗi đã hết, nếu không báo cáo bị cách ly mãi. Một sự cố đóng khi lô B không có
         nghi lỗi mới ở cột đó, VÀ một trong hai:
-        (a) `dirty_cur_lineitem` không còn dòng nào mang cờ nghi lỗi ở cột đó;
+        (a) `dirty_cur_<T>` không còn dòng nào mang cờ nghi lỗi ở cột đó;
         (b) đã tới lô kiểm lại (`fix_batch`) và luật của kiểu drift không còn thấy dòng vi phạm trên toàn bộ dữ liệu.
         Luật (b) cần vì dòng bị đánh dấu nhầm không bao giờ được nguồn "sửa", nên (a) có thể không bao giờ xảy ra.
         Trong luồng: `ContractGate.ingest`, sau khi áp lô.
         """
+        cur = S.cur_table("dirty", S.MONITORED_TABLE)
         for col, inc in list(self.open.items()):
             if self._new_signal(B, con, col):
                 continue
-            n = con.execute(
-                f"SELECT COUNT(*) FROM dirty_cur_lineitem WHERE {S.sus_col(col)}"
-            ).fetchall()[0][0]
+            n = con.execute(f"SELECT COUNT(*) FROM {cur} WHERE {S.sus_col(col)}").fetchall()[0][0]
             # (a) không còn dòng nghi lỗi; (b) đã qua lô sửa và kiểm lại toàn bộ dữ liệu không còn vi phạm.
             ok = n == 0
             if not ok and self.fix_batch is not None and B >= self.fix_batch:
-                ok = violations(con, "dirty_cur_lineitem", inc) == 0
+                ok = violations(con, cur, inc) == 0
             if ok:
                 inc.end_batch = B
                 self.closed.append(inc)

@@ -7,7 +7,7 @@
 <h2>Sự cố {{ iid }}</h2>
 {% if d.info %}
 <table>
-<tr><th>Bảng.cột</th><td>lineitem.{{ d.info.column_name }}</td></tr>
+<tr><th>Bảng.cột</th><td>{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}</td></tr>
 <tr><th>Kiểu lỗi</th><td>{{ d.drift }} (chắc chắn: {{ d.info.certainty }})</td></tr>
 {% if d.vals %}<tr><th>Giá trị lạ</th><td>{% for v in d.vals %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
 <tr><th>Từ lô</th><td>{{ d.info.start_batch }}</td></tr>

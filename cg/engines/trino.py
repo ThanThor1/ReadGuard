@@ -1,12 +1,12 @@
 """ContractGate trên Trino + Iceberg (SPEC §14): cùng hai bước của `overview.ContractGate`, dữ liệu nằm trong Iceberg.
 
 Đầu vào, trong một namespace Iceberg, mỗi lô một snapshot gắn tag `b<B>` (do hệ thống nạp dữ liệu ghi):
-`dirty_lineitem_log`, `dirty_orders_log` (nhật ký CDC), `suspect_events` (thêm cột `_batch_id`), `incidents` (sự cố
+`dirty_<bảng>_log` (nhật ký CDC của từng bảng nguồn), `suspect_events` (thêm cột `_batch_id`), `incidents` (sự cố
 đang mở ở mỗi lô kèm lan rộng, phần dư: đầu ra của bộ phát hiện) và các bảng tĩnh.
 
 Mỗi lô B, `TrinoGate.serve_batch`:
 1. cập nhật tăng dần khung nhìn hoàn tác theo sự kiện (`state/incremental.py`) trong một file DuckDB cục bộ, rồi ghi
-   đè bảng Iceberg `revert_event_lineitem`, gắn tag `b<B>`. Không dùng SQL đệ quy;
+   đè bảng Iceberg `revert_event_<T>`, gắn tag `b<B>`. Không dùng SQL đệ quy;
 2. tạo view `v_full`, `v_revert_event`, `v_hyp_*` từ SQL tham chiếu (`state/reference.py`, dialect Trino) ở lô B;
 3. chạy báo cáo: `full` cho mọi báo cáo; khung nhìn sạch và giả thuyết cho báo cáo đọc cột của sự cố đang mở;
 4. quyết định bằng `gate/decide.py::decide_core` (tau = `threshold` của báo cáo, chế độ clean dùng `revert_event`);
@@ -18,7 +18,7 @@ Có nơi lưu thao tác (`actions`, SPEC §19): đầu lô áp dụng thao tác 
 giữa sự cố đọc từ Iceberg và `decide_core`. Không có thao tác thì quyết định giống hệt.
 
 Kết nối qua biến môi trường: CG_TRINO_HOST, CG_TRINO_PORT, CG_ICEBERG_REST, CG_S3_ENDPOINT, CG_S3_KEY, CG_S3_SECRET;
-CG_M7_NS là namespace (mặc định `cg`).
+CG_NAMESPACE là namespace (mặc định `cg`; tên cũ CG_M7_NS vẫn nhận).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ import sqlglot
 
 from cg import schema as S
 from cg.detect.base import Incident, IncidentStats
+from cg.engines.local_detect import LocalDetection
 from cg.gate import deviation as dv
 from cg.gate.decide import Decision, decide_core
 from cg.gate.hypotheses import default_hypotheses
@@ -92,6 +93,7 @@ GATE_INC_SCHEMA = pa.schema(
         ("batch", pa.int32()),
         ("incident_id", pa.string()),  # mã của bộ phát hiện, hoặc mã dẫn xuất `<mã>#<lô>`
         ("base_id", pa.string()),  # mã của bộ phát hiện
+        ("table_name", pa.string()),  # bảng giám sát
         ("column_name", pa.string()),
         ("drift_type", pa.string()),
         ("certainty", pa.string()),
@@ -110,14 +112,28 @@ GATE_INC_SCHEMA = pa.schema(
         ),  # JSON: mã sự cố của các lần xác nhận làm cổng bỏ qua sự cố này
     ]
 )
-OUTPUT_TABLES = ["revert_event_lineitem", "report_results", "gate_incidents"]
+
+
+def revert_event_table() -> str:
+    """Bảng Iceberg chứa dòng phát lại (khung nhìn hoàn tác theo sự kiện) của bảng giám sát, ví dụ
+    `revert_event_orders`."""
+    return f"revert_event_{S.MONITORED_TABLE}"
+
+
+def output_tables(local_detector: bool = False) -> list[str]:
+    """Bảng Iceberg mà cổng ghi (xóa khi chạy lại từ lô 0). Bộ phát hiện chạy trong cổng thì cổng ghi cả
+    `suspect_events`, `incidents`."""
+    own = ["suspect_events", "incidents"] if local_detector else []
+    return [revert_event_table(), "report_results", "gate_incidents", *own]
+
+
 WORKERS = int(os.environ.get("CG_TRINO_WORKERS", "4"))
 
 
 # ---- kết nối ----------------------------------------------------------------------------------------------------
 def ns() -> str:
-    """Namespace Iceberg đang dùng (biến môi trường CG_M7_NS, mặc định `cg`)."""
-    return os.environ.get("CG_M7_NS", "cg")
+    """Namespace Iceberg đang dùng: biến môi trường CG_NAMESPACE (tên cũ CG_M7_NS vẫn nhận), mặc định `cg`."""
+    return os.environ.get("CG_NAMESPACE") or os.environ.get("CG_M7_NS", "cg")
 
 
 def prefix() -> str:
@@ -202,9 +218,9 @@ def tags(tbl) -> list[int]:
 
 
 def loaded_batch(cat=None) -> int:
-    """Lô lớn nhất đã nạp (tag `b<B>` lớn nhất của `dirty_lineitem_log`), -1 nếu chưa nạp gì."""
+    """Lô lớn nhất đã nạp (tag `b<B>` lớn nhất của nhật ký bảng giám sát), -1 nếu chưa nạp gì."""
     cat = cat or iceberg_catalog()
-    ident = f"{ns()}.dirty_lineitem_log"
+    ident = f"{ns()}.{S.log_table('dirty', S.MONITORED_TABLE)}"
     return max(tags(cat.load_table(ident)), default=-1) if cat.table_exists(ident) else -1
 
 
@@ -255,26 +271,28 @@ def incidents_at(cat, b: int) -> tuple[list[Incident], dict[str, IncidentStats]]
 
 
 # ---- Trino ------------------------------------------------------------------------------------------------------
-def create_views(cur, b: int, variants: dict[str, tuple[str, str | None]], made: set[str]) -> None:
-    """Mỗi biến thể một schema: view `lineitem` (SQL cho trước), `orders` (cho trước, hoặc trạng thái hiện tại ở lô
-    b) và view của các bảng tĩnh."""
+def create_views(cur, b: int, variants: dict[str, dict[str, str]], made: set[str]) -> None:
+    """Mỗi biến thể một schema: một view cho mỗi bảng nguồn (SQL cho trước, hoặc trạng thái hiện tại ở lô b, tính
+    từ nhật ký) và view của các bảng tĩnh. Bảng giám sát tạo trước."""
     p = prefix()
-    for var, (li_sql, o_sql) in variants.items():
+    T = S.MONITORED_TABLE
+    order = [T] + [t for t in S.LOGGED_TABLES if t != T]
+    for var, sqls in variants.items():
         sch = vschema(var)
         if sch not in made:
             execute(cur, f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{sch}")
             for t in S.STATIC_TABLES:
                 execute(cur, f"CREATE OR REPLACE VIEW {CATALOG}.{sch}.{t} AS SELECT * FROM {p}{t}")
             made.add(sch)
-        o_sql = o_sql or R.current_sql("dirty", "orders", b, p, "trino")
-        execute(cur, f"CREATE OR REPLACE VIEW {CATALOG}.{sch}.lineitem AS {li_sql}")
-        execute(cur, f"CREATE OR REPLACE VIEW {CATALOG}.{sch}.orders AS {o_sql}")
+        for t in order:
+            sql = sqls.get(t) or R.current_sql("dirty", t, b, p, "trino")
+            execute(cur, f"CREATE OR REPLACE VIEW {CATALOG}.{sch}.{t} AS {sql}")
 
 
 def to_trino(sql: str) -> str:
     """SQL báo cáo (dialect DuckDB) → Trino, giữ nghĩa số của DuckDB. Ngoài transpile của sqlglot còn một luật:
     `AVG(x)` → `AVG(CAST(x AS DOUBLE))`, vì DuckDB luôn trả DOUBLE còn Trino trả DECIMAL cùng scale với x
-    (AVG(l_discount) ra 0.05 thay vì 0.0500817; AVG(CASE … THEN 1.0 …) ra 0.2). Xem DECISIONS.md, M7."""
+    (trên TPC-H: AVG(l_discount) ra 0.05 thay vì 0.0500817; AVG(CASE … THEN 1.0 …) ra 0.2). Xem DECISIONS.md, M7."""
     from sqlglot import exp
 
     tree = sqlglot.parse_one(sql, read="duckdb")
@@ -363,6 +381,7 @@ class TrinoGate:
         workers: int = WORKERS,
         actions=None,
         label_batches: int = LABEL_BATCHES,
+        detector=None,
     ) -> None:
         self.reports = reports
         self.schema = {t: dict(S.COLS[t]) for t in S.LOGGED_TABLES}
@@ -370,13 +389,15 @@ class TrinoGate:
         self.cat = iceberg_catalog()
         self.state = ServeState(state_path, reset)
         if reset:
-            for t in OUTPUT_TABLES:
+            for t in output_tables(detector is not None):
                 if self.cat.table_exists(f"{ns()}.{t}"):
                     self.cat.drop_table(f"{ns()}.{t}")
         self.conn = trino_conn()
         self.cur = self.conn.cursor()
         self.made: set[str] = set()
         self.pool = ThreadPoolExecutor(workers)
+        # Bộ phát hiện chạy trong cổng (SPEC §20.3); None = đọc sự cố, sự kiện nghi lỗi từ Iceberg (như M7).
+        self.local = LocalDetection(self.state.con, detector) if detector is not None else None
         # Thao tác của người vận hành (SPEC §19): None = không có (M7, đo chi phí)
         self.ops = (
             Overrides(actions, self.state.con, label_batches) if actions is not None else None
@@ -394,12 +415,13 @@ class TrinoGate:
         self,
         b: int,
         extra_clean: tuple[str, ...] = (),
-        extra_all: dict[str, tuple[str, str]] | None = None,
+        extra_all: dict[str, dict[str, str]] | None = None,
     ) -> BatchServed:
         """Năm bước của lô b (xem docstring module).
 
         Ngoài những gì cổng cần, có thể chạy thêm để so sánh: `extra_clean` là khung nhìn sạch khác (`revert`,
-        `drop`) cho báo cáo ứng viên; `extra_all[biến thể] = (SQL lineitem, SQL orders)` chạy cho mọi báo cáo.
+        `drop`) cho báo cáo ứng viên; `extra_all[biến thể] = {bảng: SQL}` chạy cho mọi báo cáo (bảng thiếu thì lấy
+        trạng thái hiện tại).
         """
         ms: dict[str, float] = {}
         p = prefix()
@@ -422,27 +444,24 @@ class TrinoGate:
         view = self.ops.view(b, incs, stats) if self.ops is not None else None
         if view is not None:
             incs, stats = view.incidents, view.stats
-        cols = S.col_list("lineitem")
-        variants: dict[str, tuple[str, str | None]] = {
-            "full": (R.current_sql("dirty", "lineitem", b, p, "trino"), None),
-            **(extra_all or {}),
-        }
+        T = S.MONITORED_TABLE
+        cols = S.col_list(T)
+        variants: dict[str, dict[str, str]] = {"full": {}, **(extra_all or {})}
         clean_vars = [v for v in CLEAN_VARIANTS if v in extra_clean or v == "revert_event"]
         cand: dict[str, list[str]] = {}
         if b > 0 and incs:
             if "revert" in clean_vars:
-                variants["revert"] = (R.revert_sql(b, p, "trino"), None)
+                variants["revert"] = {T: R.revert_sql(b, p, "trino")}
             if "drop" in clean_vars:
-                variants["drop"] = (R.drop_sql(b, p, "trino"), None)
-            variants["revert_event"] = (
-                f"SELECT {cols} FROM {p}revert_event_lineitem FOR VERSION AS OF 'b{b}'",
-                None,
-            )
+                variants["drop"] = {T: R.drop_sql(b, p, "trino")}
+            variants["revert_event"] = {
+                T: f"SELECT {cols} FROM {p}{revert_event_table()} FOR VERSION AS OF 'b{b}'"
+            }
             for inc in incs:
                 hs = default_hypotheses(inc)
                 for h in hs:
                     sql = R.hyp_sql(b, inc.column, h.kind, h.sql_expr, p, "trino")
-                    variants[hyp_variant(inc.column, h.name)] = (sql, None)
+                    variants[hyp_variant(inc.column, h.name)] = {T: sql}
                 for rep in self.reports:
                     if (inc.table, inc.column) in self.reads[rep.id]:
                         cand.setdefault(rep.id, []).extend(
@@ -513,14 +532,18 @@ class TrinoGate:
     # ---- chi tiết ---------------------------------------------------------------------------------------------
     def _update_revert_event(self, b: int) -> None:
         """Bước 1 của `serve_batch`: áp lô b lên trạng thái tăng dần trong file DuckDB cục bộ (lô 0 thì dựng bằng
-        `init_state`), rồi ghi đè bảng Iceberg `revert_event_lineitem` bằng dòng phát lại, gắn tag `b<B>`.
+        `init_state`), rồi ghi đè bảng Iceberg `revert_event_<T>` bằng dòng phát lại, gắn tag `b<B>`.
         Trino không tính được hoàn tác theo sự kiện bằng một câu SQL không đệ quy, nên bảng này được duy trì ở ngoài."""
         con = self.state.con
         ev = {
             t: scan(self.cat, S.log_table("dirty", t), "_batch_id", b, S.log_cols(t))
             for t in S.LOGGED_TABLES
         }
-        if b == 0:
+        if self.local is not None:
+            # Bộ phát hiện chạy trong cổng: nó nhận lô, áp lô, và ghi suspect_events, incidents lên Iceberg.
+            sus = self.local.ingest(self.cat, b, ev)
+            self._sus_batch = _suspect_values(sus, ev[S.MONITORED_TABLE])
+        elif b == 0:
             for t, a in ev.items():
                 con.register(f"_lot0_{t}", a)
             init_state(con, {t: f"_lot0_{t}" for t in ev})
@@ -531,9 +554,11 @@ class TrinoGate:
             self._sus_batch = _suspect_values(sus, ev[S.MONITORED_TABLE])
             apply_batch(con, "dirty", b, ev, sus.drop_columns(["_batch_id"]))
         rows = duck_arrow(
-            con, f"SELECT {S.col_list('lineitem')} FROM {S.REPLAY}", S.COLS["lineitem"]
+            con,
+            f"SELECT {S.col_list(S.MONITORED_TABLE)} FROM {S.REPLAY}",
+            S.COLS[S.MONITORED_TABLE],
         )
-        tbl = table(self.cat, "revert_event_lineitem", rows.schema)
+        tbl = table(self.cat, revert_event_table(), rows.schema)
         tbl.overwrite(rows)
         tag(self.cat.load_table(tbl.name()), b)
 
@@ -607,6 +632,7 @@ def gate_incident_rows(con, b: int, detected: list[Incident], view, sus_cols):
                     "batch": b,
                     "incident_id": i.incident_id,
                     "base_id": inc.incident_id,
+                    "table_name": i.table,
                     "column_name": i.column,
                     "drift_type": i.drift_type,
                     "certainty": i.certainty,

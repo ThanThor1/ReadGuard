@@ -12,8 +12,9 @@ ContractGate quyết định mỗi báo cáo SQL hiển thị gì:
 
 ContractGate không sửa dữ liệu nguồn; nó chỉ chọn mỗi báo cáo đọc phiên bản dữ liệu nào ("cách ly ở tầng đọc").
 
-Cách dùng (một bảng nguồn, một kết nối DuckDB):
+Cách dùng (một kết nối DuckDB; ví dụ đầy đủ trên dữ liệu không phải TPC-H: tests/cg/test_shop.py):
 
+    S.use(config.load("contractgate.yaml"))    # một lần: bảng, cột giám sát, luật (config.py, SPEC §20)
     init_state(con, ...)                       # một lần: trạng thái lô 0 (state/incremental.py)
     gate = ContractGate(con, RulesDetector())  # tạo cổng với một bộ phát hiện (detect/rules.py)
     for B in các lô:                           # nguồn CDC đã ghi lô B vào dirty_*_log
@@ -24,7 +25,7 @@ Bước 1, `ingest`: phát hiện → ghi nghi lỗi → áp lô → đóng sự
 Bước 2, `decide`: với mỗi báo cáo: lineage → giả thuyết → độ lệch → chọn chế độ.
 
 Lớp này chạy trên DuckDB trong tiến trình. `engines/trino.py::TrinoGate` làm đúng các bước đó với dữ liệu nằm trong
-Iceberg và báo cáo chạy trên Trino. Bản đồ đầy đủ: ARCHITECTURE.md.
+Iceberg và báo cáo chạy trên Trino; `python -m cg serve` chạy nó liên tục (ops/service.py). Bản đồ: ARCHITECTURE.md.
 """
 
 from __future__ import annotations
@@ -112,7 +113,7 @@ class ContractGate:
             self.ops.begin(B, self._last_incidents)
         with clock("detect"):
             # detect/rules.py::RulesDetector.observe: xem sự kiện của lô, đánh dấu sự kiện nghi lỗi, mở sự cố (§7)
-            _, suspects = self.detector.observe(B, _lineitem_events(events), self.con)
+            _, suspects = self.detector.observe(B, _monitored_events(events), self.con)
             # detect/base.py: ghi vào suspect_events (bảng mà mọi khung nhìn sạch dựa vào)
             sus = record_suspects(self.con, suspects)
         with clock("apply"):
@@ -202,10 +203,10 @@ class ContractGate:
         return get
 
 
-def _lineitem_events(events: dict[str, pa.Table] | None) -> pd.DataFrame:
-    """Sự kiện của bảng giám sát (lineitem) trong lô, dạng DataFrame mà `Detector.observe` nhận; lô 0 thì rỗng.
+def _monitored_events(events: dict[str, pa.Table] | None) -> pd.DataFrame:
+    """Sự kiện của bảng giám sát trong lô, dạng DataFrame mà `Detector.observe` nhận; lô 0 thì rỗng.
 
-    Bộ phát hiện chỉ xem bảng có cột giám sát; `orders` không có cột nào bị giám sát (SPEC §4.1).
+    Bộ phát hiện chỉ xem bảng có cột giám sát (cấu hình `monitor.table`, SPEC §20).
     """
     if events is None:
         return pd.DataFrame(columns=["_lsn", "_op"])

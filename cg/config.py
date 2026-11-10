@@ -1,0 +1,128 @@
+"""Cấu hình của một nơi triển khai ContractGate (SPEC §20): file `contractgate.yaml`.
+
+ContractGate không biết trước dữ liệu của bạn có bảng nào, cột nào. Mọi tên bảng, cột, khóa, luật giám sát đến từ file
+này; code của `cg/` không chứa tên nào của một bộ dữ liệu cụ thể. Ví dụ đầy đủ: `bench/contractgate.yaml` (TPC-H của
+benchmark); một bộ dữ liệu khác: `tests/cg/shop/contractgate.yaml`.
+
+```yaml
+tables:                      # bảng nguồn có nhật ký CDC, theo thứ tự đánh _lsn ở lô 0
+  <bảng>:
+    key: [<cột khóa>, ...]
+    columns: {<cột>: <kiểu SQL>, ...}     # đúng thứ tự cột của bảng
+static_tables: [<bảng>, ...]  # bảng tĩnh báo cáo có thể đọc (không có nhật ký), nằm sẵn trong schema main
+monitor:
+  table: <bảng>               # bảng có cột giám sát (một bảng)
+  columns:                    # thứ tự này là thứ tự cờ _sus_<cột>
+    <cột>: {rule: new_value}
+    <cột>: {rule: unit, per: <cột mẫu số>, group: <cột nhóm>,
+            reference: {table: <bảng tĩnh>, key: <cột>, column: <cột giá tham chiếu>}}   # reference: tùy chọn
+    <cột>: {rule: null_spike}
+detector: rules               # rules: bộ phát hiện bằng luật chạy trong ContractGate; external: đọc từ ngoài
+```
+
+Tham số tùy chọn của luật (mặc định trong ngoặc): unit `ratio` (5), `batch_median` (1.05); null_spike `margin`
+(0.10, mở sự cố), `close_margin` (0.01, đóng sự cố).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+RULES = ("new_value", "unit", "null_spike")
+DEFAULTS = {
+    "new_value": {},
+    "unit": {"ratio": 5.0, "batch_median": 1.05},
+    "null_spike": {"margin": 0.10, "close_margin": 0.01},
+}
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class Monitor:
+    """Một cột giám sát và luật phát hiện drift của nó."""
+
+    column: str
+    rule: str  # new_value | unit | null_spike
+    params: dict = field(default_factory=dict, hash=False, compare=False)
+
+    def p(self, name: str):
+        """Tham số của luật (lấy mặc định nếu file cấu hình không ghi)."""
+        return self.params.get(name, DEFAULTS[self.rule].get(name))
+
+
+@dataclass(frozen=True)
+class Config:
+    tables: dict[str, list[tuple[str, str]]]  # bảng nguồn → [(cột, kiểu)], theo thứ tự trong file
+    keys: dict[str, list[str]]
+    static_tables: list[str]
+    monitored_table: str
+    monitors: list[Monitor]
+    detector: str = "rules"  # rules | external
+    path: str | None = None
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _name(x, what: str) -> str:
+    if not isinstance(x, str) or not _NAME.match(x):
+        raise ConfigError(f"{what} không hợp lệ: {x!r} (chỉ chữ, số, dấu _)")
+    return x
+
+
+def from_dict(d: dict, path: str | None = None) -> Config:
+    """Nội dung YAML → `Config`, kiểm từng chỗ có thể sai và báo lỗi bằng lời."""
+    if not isinstance(d, dict) or "tables" not in d or "monitor" not in d:
+        raise ConfigError("Cấu hình phải có `tables` và `monitor`")
+    tables, keys = {}, {}
+    for t, spec in d["tables"].items():
+        _name(t, "Tên bảng")
+        cols = [(_name(c, f"Cột của {t}"), str(typ).upper()) for c, typ in spec["columns"].items()]
+        if not cols:
+            raise ConfigError(f"Bảng {t} không có cột nào")
+        key = list(spec.get("key") or [])
+        if not key or any(k not in dict(cols) for k in key):
+            raise ConfigError(f"Khóa của {t} phải là các cột của bảng: {key}")
+        tables[t], keys[t] = cols, key
+    static = [_name(t, "Bảng tĩnh") for t in d.get("static_tables") or []]
+    mon = d["monitor"]
+    mt = mon.get("table")
+    if mt not in tables:
+        raise ConfigError(f"monitor.table phải là một bảng trong `tables`: {mt!r}")
+    names = dict(tables[mt])
+    monitors = []
+    for c, spec in (mon.get("columns") or {}).items():
+        spec = dict(spec or {})
+        rule = spec.pop("rule", None)
+        if c not in names:
+            raise ConfigError(f"Cột giám sát {c} không có trong bảng {mt}")
+        if rule not in RULES:
+            raise ConfigError(f"{c}: rule phải là một trong {RULES}, không phải {rule!r}")
+        if rule == "unit":
+            for k in ("per", "group"):
+                if spec.get(k) not in names:
+                    raise ConfigError(f"{c}: luật unit cần `{k}` là một cột của {mt}")
+            ref = spec.get("reference")
+            if ref is not None and (
+                ref.get("table") not in static or not ref.get("key") or not ref.get("column")
+            ):
+                raise ConfigError(f"{c}: `reference` cần table (bảng tĩnh), key, column")
+        monitors.append(Monitor(c, rule, spec))
+    if not monitors:
+        raise ConfigError("Chưa có cột giám sát nào (monitor.columns)")
+    detector = d.get("detector", "rules")
+    if detector not in ("rules", "external"):
+        raise ConfigError(f"detector phải là rules hoặc external, không phải {detector!r}")
+    return Config(tables, keys, static, mt, monitors, detector, path)
+
+
+def load(path: str | Path) -> Config:
+    """Đọc file `contractgate.yaml`."""
+    p = Path(path)
+    with open(p, encoding="utf-8") as f:
+        return from_dict(yaml.safe_load(f), str(p))

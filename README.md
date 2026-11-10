@@ -21,7 +21,30 @@ uv pip install --python .venv-cg/bin/python -e "./cg[trino]" -e ./bench -e ./dem
 .venv-cg/bin/ruff check cg bench demo tests && .venv-cg/bin/ruff format cg bench demo tests
 ```
 
-Chỉ dùng sản phẩm: `uv pip install -e ./cg` (thêm `[trino]` để chạy trên Trino + Iceberg).
+Chỉ dùng sản phẩm: `uv pip install -e ./cg` (thêm `[trino]` để chạy trên Trino + Iceberg, `[web]` cho trang theo dõi).
+
+## Dùng ContractGate cho dữ liệu của bạn (SPEC §20)
+
+`cg/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
+
+1. **`contractgate.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và luật của từng cột giám sát
+   (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules` hoặc `external`). Mẫu đầy đủ: `cg/config.py`; ví dụ
+   [`bench/contractgate.yaml`](bench/contractgate.yaml) (TPC-H) và
+   [`tests/cg/shop/contractgate.yaml`](tests/cg/shop/contractgate.yaml) (cửa hàng).
+2. **Báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, …), SQL đọc bảng không ghi schema.
+3. **Nhật ký CDC trên Iceberg**: mỗi bảng nguồn một bảng `dirty_<bảng>_log` (cột của bảng + `_batch_id`, `_lsn`,
+   `_op`), mỗi lô gắn tag `b<B>` sau khi ghi xong; bảng tĩnh ghi một lần. Đủ chi tiết ở SPEC §20.3.
+
+Rồi chạy dịch vụ (kèm trang theo dõi):
+
+```bash
+export CG_NAMESPACE=<namespace Iceberg>   # và CG_TRINO_HOST, CG_ICEBERG_REST, CG_S3_ENDPOINT, … (cg/engines/trino.py)
+python -m cg serve --config contractgate.yaml --reports 'reports/*.yaml' --web-port 8090
+```
+
+Hoặc dùng image `demo/deploy/contractgate/Dockerfile`, mount đè `/app/contractgate.yaml` và `/app/reports/`.
+Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/cg/test_shop.py`](tests/cg/test_shop.py)
+(`cg.schema.use(cg.config.load(...))`, `init_state`, `ContractGate(con, RulesDetector())`, `ingest`, `decide`).
 
 ## Benchmark (`bench/`)
 
@@ -87,8 +110,8 @@ Chạy ngoài container (cần extra web: `uv pip install --python .venv-cg/bin/
 
 ```bash
 PY=.venv-cg/bin/python
-export CG_M7_NS=cg_svc                               # namespace Iceberg đã nạp bằng demo load-trino
-$PY -m cg serve --reports 'bench/reports/*.yaml' --web-port 8090   # dịch vụ + trang; --once / --until B để dừng
+export CG_NAMESPACE=cg_svc                               # namespace Iceberg đã nạp bằng demo load-trino
+$PY -m cg serve --config bench/contractgate.yaml --reports 'bench/reports/*.yaml' --web-port 8090   # --once / --until B
 $PY -m cg incident accept l_returnflag@10 --by Lan --reason "mã trả hàng mới"   # hiệu lực từ lô kế tiếp
 $PY -m cg incident reopen l_returnflag@10 --by Lan --reason "xác nhận nhầm"
 $PY -m cg incident list                                           # nhật ký thao tác (bảng incident_actions)

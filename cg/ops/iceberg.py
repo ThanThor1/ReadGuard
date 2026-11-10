@@ -18,7 +18,7 @@ NO_RETRY = {"commit.retry.num-retries": "0"}
 
 
 class IcebergActions:
-    """`<namespace>.incident_actions` (namespace: biến môi trường CG_M7_NS, như mọi bảng của `TrinoGate`)."""
+    """`<namespace>.incident_actions` (namespace: biến môi trường CG_NAMESPACE, như mọi bảng của `TrinoGate`)."""
 
     def __init__(self, cat=None) -> None:
         from cg.engines.trino import iceberg_catalog, ns

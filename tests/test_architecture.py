@@ -5,6 +5,7 @@ demo → bench → cg. Sản phẩm không biết benchmark và demo tồn tại
 """
 
 import ast
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,4 +100,36 @@ def test_thu_vien_web_chi_o_cg_web():
         if not str(p.relative_to(ROOT)).startswith("cg/web/")
         and {m.split(".")[0] for m in _imports(p)} & web
     ]
+    assert not bad, bad
+
+
+TPCH_NAMES = re.compile(r"\b(lineitem|orders|partsupp|supplier|l_[a-z]+|o_[a-z]+|p_[a-z]+)\b")
+
+
+def _docstrings(tree) -> set[int]:
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                out.add(id(body[0].value))
+    return out
+
+
+def test_san_pham_khong_chua_ten_tpch():
+    """SPEC §20: `cg/` là sản phẩm dùng cho mọi bộ dữ liệu; tên bảng, cột chỉ đến từ file cấu hình. Chuỗi trong code
+    (trừ docstring, nơi được lấy TPC-H làm ví dụ) không được chứa tên bảng hay cột của TPC-H."""
+    bad = []
+    for p in _modules("cg"):
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        doc = _docstrings(tree)
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in doc
+            ):
+                m = TPCH_NAMES.search(node.value)
+                if m:
+                    bad.append(f"{p.relative_to(ROOT)}:{node.lineno}: {m.group(0)}")
     assert not bad, bad

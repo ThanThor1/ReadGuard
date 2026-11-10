@@ -27,7 +27,7 @@ TEMPLATES.env.globals.update(MODES=V.MODES, BOXES=V.BOXES, quote=quote, ids=V.id
 
 
 class IcebergSource:
-    """Ba bảng trên Iceberg, namespace hiện tại (CG_M7_NS)."""
+    """Ba bảng trên Iceberg, namespace hiện tại (CG_NAMESPACE)."""
 
     def __init__(self) -> None:
         from cg.engines.trino import iceberg_catalog, ns

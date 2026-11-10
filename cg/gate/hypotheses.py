@@ -1,7 +1,7 @@
 """Giả thuyết (SPEC §8.2): các cách hiểu thay cho giá trị nghi lỗi của một sự cố.
 
 Mục đích: cổng không biết giá trị lỗi "đúng ra" là gì, nhưng biết một danh sách nhỏ các khả năng. Ví dụ 'X' trong
-l_returnflag có thể là 'A', 'N' hay 'R' (hoặc dòng đó không nên tính); giá nhân k thì đúng ra là giá chia k (hoặc giá
+cờ trả hàng (TPC-H, ví dụ của benchmark) có thể là 'A', 'N' hay 'R' (hoặc dòng đó không nên tính); giá nhân k thì đúng ra là giá chia k (hoặc giá
 thật sự tăng). Chạy báo cáo dưới từng khả năng (mỗi khả năng một view, `state/views.py`) rồi so (`deviation.py`):
 nếu mọi khả năng cho cùng kết quả thì báo cáo không phụ thuộc vào giá trị lỗi, cổng để chế độ pass.
 

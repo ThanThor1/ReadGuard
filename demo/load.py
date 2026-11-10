@@ -119,9 +119,17 @@ def stage_con(st: Path):
 
 
 def load_trino(
-    run: Path, until: int | None = None, next_: bool = False, reset: bool = False
+    run: Path,
+    until: int | None = None,
+    next_: bool = False,
+    reset: bool = False,
+    logs_only: bool = False,
 ) -> int:
-    """Nạp các lô (đã stage) vào Iceberg tới lô `until` (mặc định lô cuối), hoặc thêm đúng một lô (`next_`)."""
+    """Nạp các lô (đã stage) vào Iceberg tới lô `until` (mặc định lô cuối), hoặc thêm đúng một lô (`next_`).
+
+    `logs_only`: chỉ nạp nhật ký CDC và bảng tĩnh, như một hệ thống thật (SPEC §20.3): không nạp đầu ra của bộ phát
+    hiện của benchmark (`suspect_events`, `incidents`) và đáp án (`truth_*`). Dùng khi dịch vụ ContractGate chạy bộ
+    phát hiện của chính nó."""
     from pyiceberg.exceptions import NamespaceAlreadyExistsError
 
     st = m7_dir(run) / "stage"
@@ -143,13 +151,13 @@ def load_trino(
     con = stage_con(st)
     for b in range(done + 1, target + 1):
         t0 = time.perf_counter()
-        _load_batch(cat, con, b)
+        _load_batch(cat, con, b, logs_only)
         print(f"load-trino: lô {b}/{n} ({time.perf_counter() - t0:.1f}s)", flush=True)
     con.close()
     return target
 
 
-def _load_batch(cat, con, b: int) -> None:
+def _load_batch(cat, con, b: int, logs_only: bool = False) -> None:
     if b == 0:
         for t in S.STATIC_TABLES:
             tbl = con.execute(f"SELECT * FROM {t}").to_arrow_table()
@@ -168,7 +176,7 @@ def _load_batch(cat, con, b: int) -> None:
         if a.num_rows:
             tbl.append(a)
         tables.append(tbl)
-    for name, cols in (("suspect_events", SUS_COLS), ("incidents", INC_COLS)):
+    for name, cols in () if logs_only else (("suspect_events", SUS_COLS), ("incidents", INC_COLS)):
         key = "_batch_id" if name == "suspect_events" else "batch"
         a = duck_arrow(
             con, f"SELECT {', '.join(c for c, _ in cols)} FROM {name} WHERE {key} = {b}", cols
@@ -178,7 +186,7 @@ def _load_batch(cat, con, b: int) -> None:
             tbl.append(a)
         tables.append(tbl)
     # Trạng thái sạch ở lô b (đáp án; ContractGate không đọc): ghi đè cả bảng, mỗi lô một snapshot.
-    for t in S.LOGGED_TABLES:
+    for t in () if logs_only else S.LOGGED_TABLES:
         a = duck_arrow(con, R.current_sql("clean", t, b), S.COLS[t])
         tbl = table(cat, f"truth_{t}", a.schema)
         tbl.overwrite(a)

@@ -35,7 +35,7 @@ def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: s
     """
     if op == "d":
         return None, None
-    cols = S.names("lineitem")
+    cols = S.names(S.MONITORED_TABLE)
     if op == "c" or prev is None:
         D = set(cols)
     else:
@@ -69,29 +69,30 @@ def current_sql(
 
 
 def _events(batch: int, prefix: str) -> str:
-    """Phần WITH dùng chung cho mọi khung nhìn của lô B, gồm các CTE:
+    """Phần WITH dùng chung cho mọi khung nhìn của bảng giám sát ở lô B, gồm các CTE:
 
     `s` (cờ nghi lỗi theo _lsn) → `ev` (sự kiện bẩn ≤ B kèm cờ nghi lỗi từng cột) → `last_del` (lần xóa cuối của
     mỗi khóa) → `ev2` (chỉ sự kiện từ lần xóa cuối trở đi) → `latest` (sự kiện mới nhất còn sống của mỗi khóa).
     """
+    T = S.MONITORED_TABLE
     flags = ", ".join(f"bool_or(column_name = '{c}') AS {S.sus_col(c)}" for c in S.MONITORED)
     sus = ", ".join(f"coalesce(s.{S.sus_col(c)}, false) AS {S.sus_col(c)}" for c in S.MONITORED)
     sus_names = ", ".join(S.sus_col(c) for c in S.MONITORED)
-    keys = S.KEYS["lineitem"]
+    keys = S.KEYS[T]
     on = " AND ".join(f"ev.{k} = d.{k}" for k in keys)
     return (
         f"s AS (SELECT _lsn, {flags} FROM {prefix}suspect_events "
-        f"WHERE table_name = 'lineitem' GROUP BY _lsn), "
-        f"ev AS (SELECT {S.col_list('lineitem', 'l')}, l._batch_id, l._lsn, l._op, {sus} "
-        f"FROM {prefix}dirty_lineitem_log l LEFT JOIN s ON s._lsn = l._lsn "
+        f"WHERE table_name = '{T}' GROUP BY _lsn), "
+        f"ev AS (SELECT {S.col_list(T, 'l')}, l._batch_id, l._lsn, l._op, {sus} "
+        f"FROM {prefix}{S.log_table('dirty', T)} l LEFT JOIN s ON s._lsn = l._lsn "
         f"WHERE l._batch_id <= {int(batch)}), "
-        f"last_del AS (SELECT {_keys('lineitem')}, MAX(_lsn) AS del_lsn FROM ev "
-        f"WHERE _op = 'd' GROUP BY {_keys('lineitem')}), "
-        f"ev2 AS (SELECT {S.col_list('lineitem', 'ev')}, ev._lsn, ev._op, "
+        f"last_del AS (SELECT {_keys(T)}, MAX(_lsn) AS del_lsn FROM ev "
+        f"WHERE _op = 'd' GROUP BY {_keys(T)}), "
+        f"ev2 AS (SELECT {S.col_list(T, 'ev')}, ev._lsn, ev._op, "
         f"{', '.join('ev.' + S.sus_col(c) for c in S.MONITORED)} FROM ev "
         f"LEFT JOIN last_del d ON {on} WHERE d.del_lsn IS NULL OR ev._lsn >= d.del_lsn), "
-        f"latest AS (SELECT {S.col_list('lineitem')}, {sus_names} FROM ("
-        f"SELECT ev2.*, row_number() OVER (PARTITION BY {_keys('lineitem')} "
+        f"latest AS (SELECT {S.col_list(T)}, {sus_names} FROM ("
+        f"SELECT ev2.*, row_number() OVER (PARTITION BY {_keys(T)} "
         f"ORDER BY _lsn DESC) AS _rn FROM ev2) x WHERE _rn = 1 AND _op <> 'd')"
     )
 
@@ -100,18 +101,19 @@ def revert_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
     """SQL của V_revert(B), hoàn tác theo cột (§6): như `views.revert_select` nhưng tính từ nhật ký. Mỗi cột giám
     sát có một CTE `lc<i>` = giá trị ở sự kiện mới nhất mà cột đó không nghi lỗi (thay cho bảng `lastclean`)."""
     am = _ARGMAX[dialect]
-    keys = S.KEYS["lineitem"]
+    T = S.MONITORED_TABLE
+    keys = S.KEYS[T]
     lcs, joins, sel, where = [], [], [], []
     for i, c in enumerate(S.MONITORED):
         a = f"lc{i}"
         lcs.append(
-            f"{a} AS (SELECT {_keys('lineitem')}, {am}({c}, _lsn) AS v FROM ev2 "
-            f"WHERE _op <> 'd' AND NOT {S.sus_col(c)} GROUP BY {_keys('lineitem')})"
+            f"{a} AS (SELECT {_keys(T)}, {am}({c}, _lsn) AS v FROM ev2 "
+            f"WHERE _op <> 'd' AND NOT {S.sus_col(c)} GROUP BY {_keys(T)})"
         )
         on = " AND ".join(f"la.{k} = {a}.{k}" for k in keys)
         joins.append(f"LEFT JOIN {a} ON {on}")
         where.append(f"NOT (la.{S.sus_col(c)} AND {a}.{keys[0]} IS NULL)")
-    for c in S.names("lineitem"):
+    for c in S.names(T):
         if c in S.MONITORED:
             a = f"lc{S.MONITORED.index(c)}"
             sel.append(f"CASE WHEN la.{S.sus_col(c)} THEN {a}.v ELSE la.{c} END AS {c}")
@@ -127,7 +129,8 @@ def drop_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
     """SQL của V_drop(B): V_current(dirty, B) bỏ mọi khóa có sự kiện mới nhất nghi lỗi ở bất kỳ cột nào."""
     where = " AND ".join(f"NOT {S.sus_col(c)}" for c in S.MONITORED)
     return (
-        f"WITH {_events(batch, prefix)} SELECT {S.col_list('lineitem')} FROM latest WHERE {where}"
+        f"WITH {_events(batch, prefix)} SELECT {S.col_list(S.MONITORED_TABLE)} FROM latest "
+        f"WHERE {where}"
     )
 
 
@@ -141,16 +144,16 @@ def hyp_sql(
 ) -> str:
     """SQL của V_hyp(h, B): như `views.hyp_select` nhưng tính từ nhật ký; dòng có sự kiện mới nhất nghi lỗi ở
     `column` được thay theo giả thuyết."""
+    T = S.MONITORED_TABLE
     sus = S.sus_col(column)
     base = f"WITH {_events(batch, prefix)} "
     if kind == "drop":
-        return base + f"SELECT {S.col_list('lineitem')} FROM latest WHERE NOT {sus}"
+        return base + f"SELECT {S.col_list(T)} FROM latest WHERE NOT {sus}"
     if kind == "keep" or sql_expr is None:
-        return base + f"SELECT {S.col_list('lineitem')} FROM latest"
-    typ = S.types("lineitem")[column]
+        return base + f"SELECT {S.col_list(T)} FROM latest"
+    typ = S.types(T)[column]
     expr = f"CAST(({sql_expr.replace('{col}', column)}) AS {typ})"
     sel = [
-        f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c
-        for c in S.names("lineitem")
+        f"CASE WHEN {sus} THEN {expr} ELSE {c} END AS {c}" if c == column else c for c in S.names(T)
     ]
     return base + f"SELECT {', '.join(sel)} FROM latest"

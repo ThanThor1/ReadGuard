@@ -52,7 +52,7 @@ class GateView:
 
 class Overrides:
     """Thao tác của người vận hành, nhìn từ một cổng. `store`: nơi lưu `incident_actions` (`DuckActions`,
-    `IcebergActions`); `con`: kết nối DuckDB chứa trạng thái của cổng (`dirty_cur_lineitem`)."""
+    `IcebergActions`); `con`: kết nối DuckDB chứa trạng thái của cổng (`dirty_cur_<T>`)."""
 
     def __init__(self, store, con, label_batches: int = LABEL_BATCHES) -> None:
         self.store = store

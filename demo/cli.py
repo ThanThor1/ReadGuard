@@ -18,7 +18,7 @@ def _decide(a) -> int:
 def _load_trino(a) -> int:
     from demo.load import load_trino
 
-    load_trino(Path(a.run), a.until, a.next, a.reset)
+    load_trino(Path(a.run), a.until, a.next, a.reset, a.logs_only)
     return 0
 
 
@@ -73,6 +73,11 @@ def build_parser() -> argparse.ArgumentParser:
     g1.add_argument("--until", type=int, help="nạp tới lô B (mặc định: lô cuối)")
     g1.add_argument("--next", action="store_true", help="nạp thêm đúng một lô")
     lt.add_argument("--reset", action="store_true", help="sinh lại và nạp lại từ đầu")
+    lt.add_argument(
+        "--logs-only",
+        action="store_true",
+        help="chỉ nạp nhật ký CDC và bảng tĩnh (dịch vụ ContractGate tự chạy bộ phát hiện)",
+    )
     lt.set_defaults(fn=_load_trino)
 
     st = sub.add_parser(

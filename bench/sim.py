@@ -41,6 +41,7 @@ TRUTH_VIEW = "v_truth"
 # Mã nguồn quyết định nội dung luồng và kết quả truth/full: đổi mã thì khóa cache đổi theo, không dùng nhầm cache cũ.
 _KEY_SOURCES = [
     (BENCH_DIR.parent, "cg/schema.py"),
+    (BENCH_DIR, "contractgate.yaml"),
     (BENCH_DIR.parent, "cg/state/views.py"),
     (BENCH_DIR, "config.py"),
     (BENCH_DIR, "gen/*.py"),
@@ -198,8 +199,10 @@ class Simulation:
         create_variant(
             self.con,
             TRUTH_VIEW,
-            f"SELECT {S.col_list('lineitem')} FROM main.clean_cur_lineitem",
-            f"SELECT {S.col_list('orders')} FROM main.clean_cur_orders",
+            {
+                "lineitem": f"SELECT {S.col_list('lineitem')} FROM main.clean_cur_lineitem",
+                "orders": f"SELECT {S.col_list('orders')} FROM main.clean_cur_orders",
+            },
         )
         self.init_seconds = time.perf_counter() - t
 

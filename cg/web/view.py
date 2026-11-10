@@ -85,6 +85,7 @@ class Card:
     alarm: str = ""  # accepted: cảnh báo nổi bật
     closed_at: int | None = None
     match_count: int | None = None  # accepted, giá trị lạ: dòng khớp chữ ký (chỉ để thông tin)
+    table: str = ""  # bảng của cột (để hiện `<bảng>.<cột>`)
 
 
 @dataclass
@@ -98,6 +99,12 @@ class Page:
     grid: dict[str, dict[int, dict]]
     marks: dict[int, list[str]]
     pending: list[A.Action]
+
+
+def _table(r) -> str:
+    """Bảng của một dòng gate_incidents (dòng ghi trước M13 không có cột này)."""
+    t = getattr(r, "table_name", None) if not isinstance(r, dict) else r.get("table_name")
+    return t if isinstance(t, str) else ""
 
 
 def current_batch(res: pd.DataFrame) -> int:
@@ -143,6 +150,7 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
                 len(_affected(res_b, r.incident_id)),
                 "open",
                 [p for p in pend if p.incident_id == r.incident_id],
+                table=_table(r),
             )
         )
 
@@ -182,6 +190,7 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
             int(other.sum()),
             _alarm([int(x) for x in other.tolist()], new_vals),
             match_count=int(match.sum()) if split else None,
+            table=a.signature.table,
         )
         closed.append(c)
     # Đóng theo dữ liệu (resolved): có ở lô trước, không còn ở lô hiện tại, không phải do xác nhận.
@@ -203,6 +212,7 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
                         0,
                         "resolved",
                         closed_at=int(last) + 1,
+                        table=_table(r),
                     )
                 )
 
@@ -278,6 +288,7 @@ def incident_detail(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action
         "log": log,
         "vals": ids(info["values_json"]) if info else [],
         "drift": DRIFT_TEXT.get(info["drift_type"], "") if info else "",
+        "table": _table(info) if info else "",
     }
 
 

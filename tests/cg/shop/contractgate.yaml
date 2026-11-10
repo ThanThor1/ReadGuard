@@ -1,0 +1,26 @@
+# Cấu hình ContractGate cho một bộ dữ liệu không phải TPC-H (test M13, SPEC §20): cửa hàng bán lẻ.
+tables:
+  customers:
+    key: [customer_id]
+    columns:
+      customer_id: BIGINT
+      region: VARCHAR
+  sales:
+    key: [store_id, sale_no]          # khóa hai cột, khác kiểu nhau
+    columns:
+      store_id: VARCHAR
+      sale_no: INTEGER
+      customer_id: BIGINT
+      product: VARCHAR
+      qty: INTEGER
+      amount: DECIMAL(12,2)
+      channel: VARCHAR
+      coupon: DOUBLE
+static_tables: [products]
+monitor:
+  table: sales
+  columns:
+    channel: {rule: new_value}
+    amount: {rule: unit, per: qty, group: product, reference: {table: products, key: code, column: list_price}}
+    coupon: {rule: null_spike, margin: 0.2}
+detector: rules

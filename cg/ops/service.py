@@ -27,10 +27,13 @@ def serve(
     label_batches: int = LABEL_BATCHES,
     store=None,
     log: Callable[[str], None] | None = None,
+    detector=None,
 ) -> int:
     """Xử lý các lô đã nạp; `once` thì dừng khi hết lô đang chờ, `until` thì dừng sau lô đó. Trả lô cuối đã xử lý.
 
-    `store`: nơi lưu thao tác (mặc định bảng Iceberg `incident_actions` của namespace hiện tại)."""
+    `store`: nơi lưu thao tác (mặc định bảng Iceberg `incident_actions` của namespace hiện tại). `detector`: bộ phát
+    hiện chạy trong dịch vụ (ví dụ `RulesDetector()`); None thì đọc sự cố, sự kiện nghi lỗi từ Iceberg (SPEC §20.3).
+    Cấu hình (`cg.schema.use`) phải nạp trước."""
     from cg.engines.trino import TrinoGate
     from cg.ops.iceberg import IcebergActions
 
@@ -39,7 +42,14 @@ def serve(
     # Chưa có sổ sách cục bộ thì đầu ra cũ (report_results, gate_incidents) không còn khớp gì: bắt đầu lại từ lô 0
     # như --reset, để không ghi chồng hai lần cùng một lô. Nhật ký thao tác thì giữ.
     reset = reset or not Path(state_path).exists()
-    gate = TrinoGate(reports, Path(state_path), reset, actions=store, label_batches=label_batches)
+    gate = TrinoGate(
+        reports,
+        Path(state_path),
+        reset,
+        actions=store,
+        label_batches=label_batches,
+        detector=detector,
+    )
     try:
         while True:
             for b in gate.pending(until):
