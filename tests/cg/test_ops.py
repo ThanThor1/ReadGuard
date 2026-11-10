@@ -259,3 +259,51 @@ def test_lenh_cli_idempotent(tmp_path, capsys):
         main(["incident", "reopen", "l_discount@1", "--by", "a", "--reason", "b", "--store", p])
         == 2
     )
+
+
+# ---- giá trị mới đến giữa lúc web kiểm và lúc dịch vụ áp dụng ----------------------------------------------------
+def test_gia_tri_moi_den_sau_khi_bam_khong_duoc_xac_nhan(store):
+    """Lô 12: trang hiện 'X', người vận hành bấm (web đã kiểm: khớp). Trước khi dịch vụ áp dụng ở đầu lô 13, lô kế
+    tiếp đã đưa 'Y' vào dữ liệu. Dịch vụ chỉ xác nhận 'X'; 'Y' vẫn là lỗi (sự cố dẫn xuất)."""
+    con = state_con(["X"])
+    A.request(store, INC.incident_id, "accept", "Lan", "mã mới", at(0), seen_values=["X"])
+    (req,) = store.read()
+    assert req.seen_values_json == '["X"]'
+    con.execute(
+        "INSERT INTO dirty_cur_lineitem (l_orderkey, l_linenumber, l_returnflag, "
+        "_sus_l_returnflag) VALUES (99, 1, 'Y', true)"
+    )
+    ov = Overrides(store, con)
+    ov.begin(13, [INC])  # chữ ký tính trên trạng thái hiện có cả 'X' lẫn 'Y'
+    assert ov.accepted[INC.incident_id].signature.values == ("X",)
+    v = ov.view(13, [INC], STATS)
+    assert [i.incident_id for i in v.incidents] == ["l_returnflag@10#13"]
+    assert v.derived == {"l_returnflag@10#13": ["Y"]}
+
+
+def test_khong_ghi_gia_tri_thi_lay_theo_trang_thai(store):
+    """Yêu cầu không kèm giá trị (cách cũ): chữ ký lấy mọi giá trị lạ đang mang cờ lúc áp dụng."""
+    con = state_con(["X", "Y"])
+    A.request(store, INC.incident_id, "accept", "Lan", "mã mới", at(0))
+    ov = Overrides(store, con)
+    ov.begin(13, [INC])
+    assert ov.accepted[INC.incident_id].signature.values == ("X", "Y")
+
+
+def test_bang_thao_tac_cu_duoc_them_cot(tmp_path):
+    """Bảng `incident_actions` tạo trước khi có `seen_values_json`: đọc được, ghi tiếp được."""
+    import duckdb as _duckdb
+
+    path = tmp_path / "cu.duckdb"
+    con = _duckdb.connect(str(path))
+    old = ", ".join(f"{c} {t}" for c, t in A.ACTION_COLS if c != "seen_values_json")
+    con.execute(f"CREATE TABLE incident_actions ({old})")
+    con.execute(
+        "INSERT INTO incident_actions VALUES ('a1', 'l_discount@3', 'accept', 'Lan', 'cũ', "
+        "'2026-11-01T00:00:00.000000+00:00', NULL, NULL, NULL)"
+    )
+    con.close()
+    st = A.DuckActions(path)
+    assert [r.seen_values_json for r in st.read()] == [None]
+    A.request(st, INC.incident_id, "accept", "Lan", "mới", at(0), seen_values=["X"])
+    assert sorted(r.seen_values_json or "" for r in st.read()) == ["", '["X"]']

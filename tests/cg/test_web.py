@@ -271,3 +271,24 @@ def test_doi_don_vi_giu_mot_so(tmp_path):
     sig = Signature("lineitem", "l_returnflag", "unit")
     c = _card(_accepted_inc([0, 0, 0, 0], [10, 12, 11, 60], drift="unit"), sig, tmp_path)
     assert c.match_count is None and c.since_count == 93 and c.alarm
+
+
+def test_web_ghi_gia_tri_da_thay_va_bao_gia_tri_moi(web):
+    """Form gửi kèm 'X' → dòng yêu cầu ghi đúng 'X'. Dịch vụ áp dụng khi dữ liệu đã có thêm 'Y' → chỉ xác nhận 'X';
+    trang hiện "Có giá trị mới sau khi bạn xác nhận"."""
+    url, store, source = web
+    code, _, _ = post(f"{url}/su-co/{INC}/xac-nhan", actor="Lan", reason="mã mới", **SEEN)
+    assert code == 200 and store.read()[0].seen_values_json == '["X"]'
+    sig_xy = Signature("lineitem", "l_returnflag", "new_value", ("X", "Y"))
+    A.apply_pending(store, 4, lambda i: sig_xy)  # trạng thái lúc áp dụng đã có 'Y'
+    assert A.accepted_at(store.read(), 4)[INC].signature.values == ("X",)
+    res = pd.concat([_res(), _res()[_res().batch == 3].assign(batch=4)])
+    base = _inc(("X", "Y"))
+    base = base[base.batch == 3].assign(batch=4, status="accepted", accepted_by=json.dumps([INC]))
+    derived = base.assign(
+        incident_id=f"{INC}#4", status="open", values_json='["Y"]', accepted_by="[]"
+    )
+    source.results = lambda: res
+    source.incidents = lambda: pd.concat([_inc(), base, derived])
+    html = get(url + "/")
+    assert "Có giá trị mới sau khi bạn xác nhận: &#39;Y&#39;" in html

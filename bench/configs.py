@@ -107,6 +107,14 @@ def variants() -> list[Config]:
         for r in (0.9, 0.7, 0.5):
             mk("recall", r, lambda c, r=r: setattr(c.detector, "event_recall", r))
         mk("detector", "rules", lambda c: setattr(c.detector, "kind", "rules"))
+        if short == "unit":
+            # Chốt khóa luận (DECISIONS.md, 2026-11-10): giá nhân 2 với bộ phát hiện bằng luật của sản phẩm, để đo trường
+            # hợp RulesDetector khó thấy (ngưỡng r ≥ 5); so cổng với circuit breaker từng nhánh.
+            c = copy.deepcopy(base)
+            c.drift.params["factor"] = 2
+            c.detector.kind = "rules"
+            c.id = "unit__factor_2__detector_rules"
+            out.append(_finish(c))
         if short == "new_value":
 
             def to_null(c):

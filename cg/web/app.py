@@ -11,6 +11,7 @@ Trang chỉ đọc `report_results`, `gate_incidents`, `incident_actions` (`cg/w
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
@@ -108,7 +109,8 @@ def make_app(source) -> FastAPI:
             errors["reason"] = "Cần ghi lý do."
         if not errors:
             try:
-                A.request(source.store, iid, action, actor, reason)
+                seen = json.loads(f.get("seen_values") or "[]") if action == "accept" else None
+                A.request(source.store, iid, action, actor, reason, seen_values=seen)
             except ValueError as e:
                 errors["form"] = str(e)
         if errors:

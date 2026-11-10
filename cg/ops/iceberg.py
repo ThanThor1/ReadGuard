@@ -6,6 +6,7 @@ Iceberg kiểm snapshot hiện tại, tiến trình ghi sau bị từ chối (`C
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 
 from cg.ops.actions import ACTION_COLS, ACTION_SCHEMA, Action, Conflict, from_records, to_arrow
@@ -31,7 +32,9 @@ class IcebergActions:
         if not self.cat.table_exists(self.ident):
             return []
         a = self.cat.load_table(self.ident).scan().to_arrow()
-        return from_records(a.select([c for c, _ in ACTION_COLS]).to_pylist())
+        return from_records(
+            a.select([c for c, _ in ACTION_COLS if c in a.column_names]).to_pylist()
+        )
 
     def _table(self):
         from pyiceberg.exceptions import ServerError, TableAlreadyExistsError
@@ -44,6 +47,10 @@ class IcebergActions:
             except ServerError as e:  # catalog lỗi khi nhiều tiến trình cùng tạo: thử lại
                 raise Conflict(str(e)) from e
         tbl = self.cat.load_table(self.ident)
+        if any(c not in tbl.schema().column_names for c, _ in ACTION_COLS):
+            with tbl.update_schema() as up:  # bảng tạo bằng phiên bản cũ: thêm cột mới
+                up.union_by_name(ACTION_SCHEMA)
+            tbl = self.cat.load_table(self.ident)
         if any(tbl.properties.get(k) != v for k, v in NO_RETRY.items()):
             with tbl.transaction() as tx:
                 tx.set_properties(NO_RETRY)
@@ -79,3 +86,28 @@ def drop(cat=None) -> None:
     cat = cat or iceberg_catalog()
     if cat.table_exists(f"{ns()}.{TABLE}"):
         cat.drop_table(f"{ns()}.{TABLE}")
+
+
+def shown_values(incident_id: str, cat=None) -> list[str] | None:
+    """Giá trị lạ của sự cố ở lô mới nhất mà cổng đã ghi (`gate_incidents`), tức đúng những gì trang theo dõi đang
+    hiện. Lệnh CLI dùng để ghi kèm khi xác nhận. None nếu không thấy sự cố hoặc chưa có bảng."""
+    from pyiceberg.expressions import EqualTo
+
+    from cg.engines.trino import iceberg_catalog, ns
+
+    cat = cat or iceberg_catalog()
+    ident = f"{ns()}.gate_incidents"
+    if not cat.table_exists(ident):
+        return None
+    rows = cat.load_table(ident).scan(row_filter=EqualTo("incident_id", incident_id)).to_arrow()
+    if not rows.num_rows:
+        return None
+    last = max(rows.column("batch").to_pylist())
+    vals = [
+        v
+        for b, v in zip(
+            rows.column("batch").to_pylist(), rows.column("values_json").to_pylist(), strict=True
+        )
+        if b == last
+    ]
+    return json.loads(vals[0]) if vals and vals[0] else []

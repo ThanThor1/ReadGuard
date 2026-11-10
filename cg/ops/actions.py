@@ -17,6 +17,7 @@ Nơi lưu (cùng cột, cùng hàm đọc/ghi ở file này):
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
@@ -40,6 +41,9 @@ ACTION_COLS: list[tuple[str, str]] = [
     ("effective_batch", "INTEGER"),  # rỗng ở dòng yêu cầu; lô hiệu lực ở dòng áp dụng
     ("outcome", "VARCHAR"),  # dòng áp dụng: applied | noop | unknown_incident
     ("signature_json", "VARCHAR"),  # dòng áp dụng: chữ ký lỗi được xác nhận (hoặc được mở lại)
+    # Dòng yêu cầu xác nhận: JSON các giá trị lạ người thao tác đã thấy khi bấm (kiểu giá trị lạ). Dịch vụ xác nhận
+    # đúng tập này; giá trị xuất hiện sau đó vẫn là lỗi. NULL: không ghi (lệnh CLI không chỉ ra giá trị).
+    ("seen_values_json", "VARCHAR"),
 ]
 ACTION_SCHEMA = S.arrow_schema(ACTION_COLS)
 MAX_TRIES = 5  # số lần thử khi nhiều tiến trình cùng ghi (xung đột commit)
@@ -58,6 +62,7 @@ class Action:
     effective_batch: int | None = None
     outcome: str | None = None
     signature_json: str | None = None
+    seen_values_json: str | None = None
 
     @property
     def signature(self) -> Signature | None:
@@ -119,9 +124,18 @@ def accepted_at(rows: list[Action], B: int) -> dict[str, Accepted]:
 
 # ---- ghi: yêu cầu (lệnh, web) và áp dụng (dịch vụ) -----------------------------------------------------------------
 def request(
-    store, incident_id: str, action: str, actor: str, reason: str, now: datetime | None = None
+    store,
+    incident_id: str,
+    action: str,
+    actor: str,
+    reason: str,
+    now: datetime | None = None,
+    seen_values: list[str] | None = None,
 ) -> tuple[Action, bool]:
     """Ghi một yêu cầu thao tác; trả (dòng yêu cầu, có ghi mới không). Lệnh CLI và trang web cùng gọi hàm này.
+
+    `seen_values` (xác nhận sự cố giá trị lạ): các giá trị lạ người thao tác đang thấy. Dịch vụ chỉ xác nhận đúng
+    các giá trị này, kể cả khi giá trị khác xuất hiện trước lúc áp dụng (SPEC §19.4).
 
     Idempotent: nếu thao tác gần nhất của sự cố (đang chờ hoặc đã áp dụng) đã là `action` thì không ghi gì, trả lại
     dòng đó. Bấm "Xác nhận" hai lần chỉ có một bản ghi. Mở lại một sự cố chưa từng được xác nhận là lỗi.
@@ -152,8 +166,19 @@ def request(
         if not mine and action == "reopen":
             raise ValueError(f"Sự cố {incident_id} chưa được xác nhận, không có gì để mở lại")
         key = f"{incident_id}|{action}|{actor}|{reason}|{at}"
+        seen = (
+            json.dumps(sorted(set(seen_values)), ensure_ascii=False)
+            if seen_values is not None and action == "accept"
+            else None
+        )
         a = Action(
-            hashlib.sha1(key.encode()).hexdigest()[:16], incident_id, action, actor, reason, at
+            hashlib.sha1(key.encode()).hexdigest()[:16],
+            incident_id,
+            action,
+            actor,
+            reason,
+            at,
+            seen_values_json=seen,
         )
         out["r"] = (a, True)
         return [a]
@@ -183,7 +208,7 @@ def apply_pending(store, B: int, resolve: Callable[[str], Signature | None]) -> 
                 if p.incident_id in state:
                     outcome, sig = "noop", state[p.incident_id].signature
                 else:
-                    sig = resolve(p.incident_id)
+                    sig = _only_seen(resolve(p.incident_id), p)
                     outcome = "applied" if sig is not None else "unknown_incident"
                     if sig is not None:
                         state[p.incident_id] = Accepted(p.incident_id, sig, B, p.actor, p.reason)
@@ -206,6 +231,13 @@ def apply_pending(store, B: int, resolve: Callable[[str], Signature | None]) -> 
     return out
 
 
+def _only_seen(sig: Signature | None, p: Action) -> Signature | None:
+    """Chữ ký giá trị lạ chỉ gồm đúng các giá trị người thao tác đã thấy (nếu yêu cầu có ghi)."""
+    if sig is None or sig.drift_type != "new_value" or p.seen_values_json is None:
+        return sig
+    return replace(sig, values=tuple(json.loads(p.seen_values_json)))
+
+
 def with_retry(fn: Callable[[], object], tries: int = MAX_TRIES, wait: float = 0.05):
     """Chạy `fn`; gặp `Conflict` thì chờ (tăng dần) rồi chạy lại, tối đa `tries` lần, quá thì ném lỗi."""
     for i in range(tries):
@@ -223,7 +255,8 @@ def to_arrow(rows: list[Action]) -> pa.Table:
 
 
 def from_records(recs: list[dict]) -> list[Action]:
-    return [Action(**{c: r[c] for c, _ in ACTION_COLS}) for r in recs]
+    """Dòng đọc từ bảng → `Action`; bảng tạo trước khi có một cột thì cột đó là NULL."""
+    return [Action(**{c: r.get(c) for c, _ in ACTION_COLS}) for r in recs]
 
 
 def describe(a: Action) -> str:
@@ -280,6 +313,8 @@ class DuckActions:
             try:
                 body = ", ".join(f"{c} {t}" for c, t in ACTION_COLS)
                 con.execute(f"CREATE TABLE IF NOT EXISTS incident_actions ({body})")
+                for c, t in ACTION_COLS:  # bảng tạo bằng phiên bản cũ: thêm cột mới vào cuối
+                    con.execute(f"ALTER TABLE incident_actions ADD COLUMN IF NOT EXISTS {c} {t}")
                 cur = con.execute("SELECT * FROM incident_actions")
                 names = [d[0] for d in cur.description]
                 rows = from_records([dict(zip(names, r, strict=True)) for r in cur.fetchall()])

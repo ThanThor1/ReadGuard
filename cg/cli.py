@@ -81,7 +81,21 @@ def _incident(a) -> int:
             print(describe(r))
         return 0
     try:
-        act, created = request(store, a.incident_id, a.op, a.by, a.reason)
+        seen = None
+        if a.op == "accept":
+            # Ghi kèm đúng các giá trị lạ đang thấy, để dịch vụ không xác nhận giá trị xuất hiện sau (SPEC §19.4).
+            if a.values is not None:
+                seen = [v.strip() for v in a.values.split(",") if v.strip()]
+            elif not a.store:
+                from cg.ops.iceberg import shown_values
+
+                seen = shown_values(a.incident_id)
+            if seen is not None:
+                print(
+                    "Giá trị lạ được xác nhận: "
+                    + (", ".join(f"'{v}'" for v in seen) or "(không có)")
+                )
+        act, created = request(store, a.incident_id, a.op, a.by, a.reason, seen_values=seen)
     except ValueError as e:
         print(f"Lỗi: {e}")
         return 2
@@ -132,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
         x.add_argument("--by", required=True, help="tên người thao tác")
         x.add_argument("--reason", required=True, help="lý do (bắt buộc)")
         x.add_argument("--store", help="file DuckDB lưu thao tác (mặc định: Iceberg)")
+        if op == "accept":
+            x.add_argument(
+                "--values",
+                help="giá trị lạ được xác nhận, cách nhau dấu phẩy (mặc định: giá trị trang theo dõi đang hiện)",
+            )
         x.set_defaults(fn=_incident)
     ls = isub.add_parser("list", help="Nhật ký thao tác")
     ls.add_argument("--store")

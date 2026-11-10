@@ -116,7 +116,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/overview.py` | Benchmark chạy theo thứ tự nào? (một lô, một lần chạy, replay, cả thí nghiệm) |
 | `bench/cli.py`, `bench/__main__.py` | Lệnh `python -m bench …` nào gọi hàm nào? |
 | `bench/config.py` | Một cấu hình thí nghiệm gồm những gì? Lô sửa F tính thế nào? |
-| `bench/configs.py` | 37 cấu hình của thí nghiệm là gì? |
+| `bench/configs.py` | 38 cấu hình của thí nghiệm là gì? (37 cấu hình v2 + `unit__factor_2__detector_rules`) |
 | `bench/gen/initial.py` | Lô 0 nạp từ TPC-H thế nào? Cache lô 0 ở đâu? |
 | `bench/gen/ops.py` | Mỗi lô có những thao tác nghiệp vụ nào? |
 | `bench/gen/streams.py` | Một thao tác thành sự kiện CDC ở hai luồng ra sao? Đội nguồn sửa dữ liệu ở lô F thế nào? |

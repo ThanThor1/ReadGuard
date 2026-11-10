@@ -118,7 +118,10 @@ def _affected(res_b: pd.DataFrame, iid: str) -> list[str]:
 def _alarm(counts: list[int], derived_vals: list[str]) -> str:
     if derived_vals:
         vals = ", ".join(f"'{v}'" for v in derived_vals)
-        return f"Có giá trị lạ mới {vals} chưa được xác nhận: đang được xử lý như lỗi mới."
+        return (
+            f"Có giá trị mới sau khi bạn xác nhận: {vals}. Giá trị này chưa được xác nhận, đang được xử lý "
+            "như lỗi mới."
+        )
     if len(counts) >= 3:
         last, before = counts[-1], statistics.median(counts[:-1])
         if last >= SPIKE_MIN and last > SPIKE * max(before, 1):

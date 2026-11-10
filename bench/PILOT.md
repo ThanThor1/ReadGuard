@@ -752,3 +752,39 @@ trên các báo cáo bị ảnh hưởng, cổng vẫn thắng (0.0062 so với 
   dòng). Số trùng bảng ở mục "M7: hoàn thiện", trừ hai ô lệch 1 ms vì log ghi ms đã làm tròn: tổng lô có sự cố của
   base_new_value 11 191 (bảng trên ghi 11 192), `decide_core` lô có sự cố của base_unit 10 (bảng trên ghi 9). Từ nay
   `serve-trino --production` chạy trọn từ lô 0 tự ghi file này, các lần chạy demo không ghi đè.
+
+## Cấu hình bổ sung khi chốt khóa luận: `unit__factor_2__detector_rules` (2026-11-10)
+
+Yêu cầu: lỗi đổi đơn vị hệ số 2, bộ phát hiện bằng luật của sản phẩm (`RulesDetector`), so cổng (`gate_revert_event`)
+với circuit breaker từng nhánh (`cb_branch`), 20 seed, SF 0.1, tham số replay mặc định. Lệnh:
+`python -m bench run-all --configs <thư mục chỉ có cấu hình này> --jobs 4 --seeds 20` (139 giây, không lần chạy nào
+lỗi; `runs/run_factor2_rules.log`). Cửa sổ đánh giá như mọi cấu hình khác.
+
+| Chỉ số (cửa sổ đánh giá, TB ± KTC 95%) | `nothing` | `cb_branch` | `gate_revert_event` |
+|---|---|---|---|
+| Báo cáo bị ảnh hưởng thật (`n_affected`) | 56,6 ± 1,7 | 56,6 ± 1,7 | 56,6 ± 1,7 |
+| Lượt giữ số (`n_held`) | 0 | 24 ± 0 | 0 |
+| `hold_recall` | — | 0,400 ± 0,004 | 0 |
+| Sai số TB, báo cáo scalar (`err_mean_scalar`) | 0,00202 ± 0,00006 | **0,00177 ± 0,00004** | 0,00202 ± 0,00006 |
+| Sai số TB, mọi báo cáo (`err_mean`) | 0,0140 ± 0,0036 | **0,0118 ± 0,0027** | 0,0140 ± 0,0036 |
+| Hiện số sai không nhãn (`wrong_unlabeled`) | 56,6 ± 1,7 | 33,95 ± 0,95 | 33,95 ± 0,95 |
+| Thả số sai (`wrong_releases`) | 56,6 | **33,95** | 56,6 ± 1,7 |
+| Độ cũ TB (`staleness_mean`) | 0 | 0,234 | 0 |
+| Khoảng [min, max] chứa đáp án (`range_coverage`) | — | — | **0** |
+
+**Kết luận: cả hai đều thua phần lớn, và cổng thua circuit breaker từng nhánh ở cấu hình này.** Cổng cho sai số bằng
+đúng "không làm gì"; `cb_branch` sai ít hơn khoảng 13% nhờ giữ số cũ ở 24 lượt, đổi lại có độ cũ 0,23 lô. Số lượt hiện
+số sai mà không nhãn bằng nhau (33,95): cả hai chỉ phản ứng từ lô 11.
+
+Nguyên nhân (đã kiểm ở seed 0, 20/20 seed như nhau):
+1. Giá nhân 2 không làm r = giá đơn vị / giá đơn vị lô 0 vượt ngưỡng 5, nên `RulesDetector` không đánh dấu dòng nào
+   (`n_suspect_cur` = 0, `mark_recall` = 0).
+2. Luật mức lô (trung vị r > 1,05 hai lô liền) mở sự cố `l_extendedprice@11` mức `low`, chậm một lô so với lô bắt đầu 10;
+   cổng chỉ phản ứng ở lô 11–14; từ lô 15 mọi báo cáo về `full` dù giá sai còn nằm trong dữ liệu tới lô sửa.
+3. Hệ số ước bằng lũy thừa 10 gần nhất: 10^round(log10 1,3) = 1. Giả thuyết `div:1` và `keep` cho cùng kết quả, độ lệch
+   0 ≤ tau, nên cổng chọn `pass` cho 6 báo cáo đọc giá ở lô 11–14: hiện số sai kèm khoảng [min, max] hẹp không chứa đáp
+   án (`range_coverage` = 0). Nhãn này gây hiểu nhầm hơn là không có nhãn.
+
+Đây là giới hạn của bộ phát hiện bằng luật (ngưỡng 5 và cách ước hệ số theo lũy thừa 10), không phải của luật quyết định:
+với oracle cùng hệ số 2 (`unit__factor_2`), cổng có sai số 0,00193 so với 0,00194 của `cb_branch` và không có số sai
+không nhãn. Theo phạm vi đã chốt, không sửa bộ phát hiện; ghi ở mục giới hạn của khóa luận.

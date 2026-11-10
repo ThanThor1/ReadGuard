@@ -53,7 +53,7 @@ Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ �
 
 ```bash
 PY=.venv-cg/bin/python
-$PY -m bench gen-configs                                     # 37 cấu hình vào bench/configs/
+$PY -m bench gen-configs                                     # 38 cấu hình vào bench/configs/
 $PY -m bench run --config configs/base_new_value.yaml --seed 0 [--sf 0.01]   # 1 cấu hình × 1 seed → bench/runs/
 $PY -m bench run-all --jobs 4 --seeds 5                      # N seed đầu của mọi cấu hình, rồi replay + metrics
 $PY -m bench seeds-needed                                    # KTC 95% hiện tại và số seed n* cần thêm
