@@ -69,7 +69,7 @@ def test_hyp_pin_thay_clean_bang_pin(run):
 
 
 def test_tau_001_co_pass(tmp_path):
-    """new_value, tau = 0.01: phép thử giả thuyết có tác dụng (có pass), nên hai cột ablation khác nhau. (Với unit
+    """new_value, tau = 0.01: phép thử độ nhạy có tác dụng (có pass), nên hai cột ablation khác nhau. (Với unit
     × 1000 không báo cáo nào pass ở tau = 0.01, nên không kiểm ở đó.)"""
     _, tr = _run(base_new_value(), tmp_path)
     assert (_s(tr, "hyp_pin")["mode"] == "pass").any()

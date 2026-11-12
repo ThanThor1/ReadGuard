@@ -53,6 +53,20 @@ def _run_all(a) -> int:
     return 0
 
 
+def _run_holdout(a) -> int:
+    from bench.configs import HOLDOUT_CONFIGS, HOLDOUT_SEEDS
+    from bench.overview import run_all
+
+    run_all(
+        Path(a.configs),
+        Path(a.runs),
+        a.jobs,
+        only=HOLDOUT_CONFIGS,
+        seed_list=HOLDOUT_SEEDS,
+    )
+    return 0
+
+
 def _seeds_needed(a) -> int:
     from bench.metrics import print_seeds_needed
 
@@ -129,6 +143,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--seeds", type=int, help="chỉ chạy N seed đầu; lần chạy đã có đủ file được bỏ qua"
     )
     ra.set_defaults(fn=_run_all)
+
+    ho = sub.add_parser(
+        "run-holdout",
+        help="M14 (§21.2): chạy tập seed giữ lại 20–39 của các cấu hình đánh giá gate_policy",
+    )
+    ho.add_argument("--configs", default=CONFIGS)
+    ho.add_argument("--runs", default=str(BENCH_DIR / "runs_holdout"))
+    ho.add_argument("--jobs", type=int, default=4)
+    ho.set_defaults(fn=_run_holdout)
 
     sn = sub.add_parser("seeds-needed", help="KTC 95%% hiện tại và số seed n* cần (§12, C12d)")
     sn.add_argument("--runs", default=RUNS)

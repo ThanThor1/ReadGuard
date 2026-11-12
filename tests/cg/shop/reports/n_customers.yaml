@@ -1,0 +1,7 @@
+id: n_customers
+dashboard: shop
+kind: scalar
+keys: []
+description: Số khách hàng đã đăng ký.
+sql: |
+  SELECT COUNT(*) AS v FROM customers

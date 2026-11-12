@@ -15,6 +15,19 @@ def _decide(a) -> int:
     return 0
 
 
+def _vi_du(a) -> int:
+    from demo.vi_du import markdown
+
+    text = markdown()
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"Đã ghi {a.out}")
+    else:
+        print(text, end="")
+    return 0
+
+
 def _load_trino(a) -> int:
     from demo.load import load_trino
 
@@ -62,6 +75,13 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--batch", type=int, default=12)
     d.add_argument("--sf", type=float, default=0.01)
     d.set_defaults(fn=_decide)
+
+    v = sub.add_parser(
+        "vi-du",
+        help="Bảng số liệu ví dụ cửa hàng cho slide, sinh từ sản phẩm (M14, SPEC §21.7)",
+    )
+    v.add_argument("--out", help="ghi ra file Markdown thay vì in ra màn hình")
+    v.set_defaults(fn=_vi_du)
 
     lt = sub.add_parser(
         "load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot"

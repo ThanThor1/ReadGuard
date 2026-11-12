@@ -31,7 +31,11 @@ Chỉ dùng sản phẩm: `uv pip install -e ./cg` (thêm `[trino]` để chạy
    (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules` hoặc `external`). Mẫu đầy đủ: `cg/config.py`; ví dụ
    [`bench/contractgate.yaml`](bench/contractgate.yaml) (TPC-H) và
    [`tests/cg/shop/contractgate.yaml`](tests/cg/shop/contractgate.yaml) (cửa hàng).
-2. **Báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, …), SQL đọc bảng không ghi schema.
+2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,
+   `clean_variant`, `max_range_rel`, …; bảng trường ở SPEC §21.1), SQL đọc bảng không ghi schema. Kiểm trước khi triển
+   khai: `python -m cg contract check --config contractgate.yaml --reports 'reports/*.yaml'` (lỗi in tiếng Việt, mã
+   thoát 1 khi có lỗi). Khối tùy chọn `clean_policy` trong `contractgate.yaml` chọn khung nhìn sạch theo kiểu lỗi
+   (ví dụ `new_value: drop`, SPEC §21.2).
 3. **Nhật ký CDC trên Iceberg**: mỗi bảng nguồn một bảng `dirty_<bảng>_log` (cột của bảng + `_batch_id`, `_lsn`,
    `_op`), mỗi lô gắn tag `b<B>` sau khi ghi xong; bảng tĩnh ghi một lần. Đủ chi tiết ở SPEC §20.3.
 
@@ -53,11 +57,12 @@ Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ �
 
 ```bash
 PY=.venv-cg/bin/python
-$PY -m bench gen-configs                                     # 38 cấu hình vào bench/configs/
+$PY -m bench gen-configs                                     # 40 cấu hình vào bench/configs/ (2 của M14: nghĩa hỗn hợp)
 $PY -m bench run --config configs/base_new_value.yaml --seed 0 [--sf 0.01]   # 1 cấu hình × 1 seed → bench/runs/
 $PY -m bench run-all --jobs 4 --seeds 5                      # N seed đầu của mọi cấu hình, rồi replay + metrics
 $PY -m bench seeds-needed                                    # KTC 95% hiện tại và số seed n* cần thêm
-$PY -m bench replay --config-id base_new_value               # dựng lại 10 chiến lược → metrics.csv (--force: replay lại)
+$PY -m bench run-holdout --jobs 4                            # M14: tập seed giữ lại 20–39 → bench/runs_holdout/
+$PY -m bench replay --config-id base_new_value               # dựng lại 12 chiến lược → metrics.csv (--force: replay lại)
 $PY -m bench metrics --config-id base_new_value              # trung bình + KTC 95% → metrics_summary.csv
 $PY -m bench plot                                            # bench/runs/figures/*.png, *.pdf
 $PY -m bench report                                          # bench/BAO_CAO_BENCHMARK.md (mẫu cố định)
@@ -68,10 +73,14 @@ Kết quả: [`bench/BAO_CAO_BENCHMARK.md`](bench/BAO_CAO_BENCHMARK.md) (v2), nh
 [`bench/PILOT.md`](bench/PILOT.md); kết quả v1 ở [`bench/BAO_CAO_BENCHMARK_v1.md`](bench/BAO_CAO_BENCHMARK_v1.md) và
 `bench/runs_v1/`. Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed, SPEC §12.1).
 `bench/cache/` giữ lô 0 của `dbgen` và log hai luồng để dùng lại giữa các cấu hình chỉ khác bộ phát hiện (SPEC
-§10.4); xóa được bất cứ lúc nào. Lần đo v2 hiện tại: 37 cấu hình × 20 seed (SF 0.1). Báo cáo mở đầu bằng mục "Kết
-quả chính" (KTC 95% theo cặp seed); mục 2d đối đầu từng cặp hoàn tác theo sự kiện với loại dòng và với hoàn tác theo
-cột; mục 2e là ablation 2×2; mục 4b và `bench/runs/figures/pareto_tau.png` là đường Pareto theo tau. Giới hạn: mỗi sự
-cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17).
+§10.4); xóa được bất cứ lúc nào. Lần đo hiện tại: 40 cấu hình × 20 seed (SF 0.1), cộng 6 cấu hình × seed 20–39 của tập
+giữ lại (M14). Báo cáo mở đầu bằng mục "Kết quả chính" (KTC 95% theo cặp seed); mục 2d đối đầu từng cặp hoàn tác theo
+sự kiện với loại dòng và với hoàn tác theo cột; mục 2e là ablation 2×2 (phép thử độ nhạy × khung nhìn sạch); mục 4b
+và `bench/runs/figures/pareto_tau.png` là đường Pareto theo tau. M14 (SPEC §21) thêm: mục 12 `gate_policy` (khung
+nhìn sạch theo kiểu lỗi) trên tập seed giữ lại, mục 13 khoảng độ nhạy và thí nghiệm nghĩa hỗn hợp, mục 14 đối chứng
+Write-Audit-Publish `wap_table`, mục 15 chỉ số kết hợp độ cũ và sai số, mục 16 chỗ cổng thua. Giới hạn: mỗi sự cố
+được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17); khoảng [min, max] là khoảng độ nhạy, chỉ bao trọn
+đáp án khi nghĩa của dòng lỗi hỗn hợp ở báo cáo được phân loại "bảo đảm" (§21.4).
 
 ## Demo (`demo/`)
 
@@ -79,7 +88,13 @@ Xem sản phẩm quyết định gì ở một lô, không cần Docker:
 
 ```bash
 .venv-cg/bin/python -m demo decide --batch 12                 # 16 báo cáo ở lô 12 của base_new_value (SF 0.01)
+.venv-cg/bin/python -m demo vi-du [--out vi_du.md]            # bảng số liệu ví dụ cửa hàng cho slide (M14)
 ```
+
+`demo vi-du` dựng cửa hàng 3.000 đơn, cho dữ liệu đi qua sản phẩm thật (`ContractGate` + `RulesDetector`) và in bảng
+Markdown cho hai ví dụ (60 đơn trả hàng ghi `PENDING_REFUND`; 2% đơn sửa giá bị ghi theo đồng thay vì nghìn đồng) ×
+năm báo cáo: đáp án, chỉ cảnh báo, `cb_branch`, `gate_revert_event`, `gate_policy`, chế độ và nhãn. Mọi số trên slide
+lấy từ bảng này; ảnh chụp `tests/demo/snapshots/vi_du.md` giữ bảng không đổi (test `tests/demo/test_vi_du.py`).
 
 Trên hạ tầng thật (SPEC §14): cần Docker, khoảng 6 GB RAM trống, và các lần chạy DuckDB
 `bench/runs/base_unit/seed=0`, `bench/runs/base_new_value/seed=0` (`bench run` rồi `bench replay`), vì bước nạp sinh

@@ -42,6 +42,7 @@ from cg.gate import deviation as dv
 from cg.gate.decide import Decision, decide_core
 from cg.gate.hypotheses import default_hypotheses
 from cg.gate.lineage import columns_read
+from cg.gate.policy import clean_view
 from cg.ops.override import LABEL_BATCHES, GateView, Overrides, accepted_ids, ids_json
 from cg.reports.registry import Report
 from cg.state import reference as R
@@ -448,6 +449,17 @@ class TrinoGate:
         cols = S.col_list(T)
         variants: dict[str, dict[str, str]] = {"full": {}, **(extra_all or {})}
         clean_vars = [v for v in CLEAN_VARIANTS if v in extra_clean or v == "revert_event"]
+        # Khung nhìn sạch của từng báo cáo theo hợp đồng báo cáo và clean_policy (§21.2); không có chính sách thì
+        # mọi báo cáo dùng revert_event như trước M14.
+        policy = S.config().clean_policy
+        views = {
+            rep.id: clean_view(
+                rep, [i for i in incs if (i.table, i.column) in self.reads[rep.id]], policy
+            )
+            for rep in self.reports
+        }
+        if b > 0 and incs and "drop" not in clean_vars and "drop" in views.values():
+            clean_vars.append("drop")
         cand: dict[str, list[str]] = {}
         if b > 0 and incs:
             if "revert" in clean_vars:
@@ -496,8 +508,9 @@ class TrinoGate:
                 None,
                 rep.threshold,
                 self.schema,
-                stats=st_event,
+                stats={k: v.for_view(views[rep.id]) for k, v in stats.items()},
                 max_hold=None,
+                clean_view=views[rep.id],
             )
             if view is not None:
                 d = self.ops.annotate(view, d, self.reads[rep.id])
@@ -576,7 +589,7 @@ class TrinoGate:
         """Kết quả mà báo cáo hiển thị theo quyết định: clean → khung nhìn sạch; pin → kết quả `full` đã lưu ở lô
         `read_batch`; còn lại → `full` của lô này."""
         if d.mode == "clean":
-            return res[(rid, "revert_event")]
+            return res[(rid, d.clean_variant or "revert_event")]
         if d.mode == "pin":
             return json.loads(self.state.full_at(rid, d.read_batch))
         return res[(rid, "full")]

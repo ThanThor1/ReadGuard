@@ -37,7 +37,24 @@ class DriftSpec:
 
     @property
     def true_value(self) -> str:
-        return str(self.params.get("true_value", "R"))
+        """Nghĩa thật của giá trị mới (new_value). Nghĩa hỗn hợp (M14, §21.4): khóa có trọng số lớn nhất."""
+        tv = self.params.get("true_value", "R")
+        if isinstance(tv, dict):
+            return max(self.true_values.items(), key=lambda kv: (kv[1], kv[0]))[0]
+        return str(tv)
+
+    @property
+    def true_values(self) -> dict[str, float]:
+        """Mọi nghĩa thật của giá trị mới kèm trọng số (§21.4): `params.true_value` là một giá trị (trọng số 1) hoặc
+        ánh xạ {giá trị: trọng số}, ví dụ {R: 0.7, A: 0.3}: mỗi dòng lỗi mang một nghĩa thật."""
+        tv = self.params.get("true_value", "R")
+        if isinstance(tv, dict):
+            return {str(k): float(v) for k, v in tv.items()}
+        return {str(tv): 1.0}
+
+    @property
+    def mixed_meaning(self) -> bool:
+        return isinstance(self.params.get("true_value"), dict)
 
     @property
     def factor(self) -> float:

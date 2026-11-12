@@ -37,13 +37,19 @@ def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list
     """Danh sách giả thuyết của một sự cố, theo kiểu drift và tham số của nó (bảng ở đầu file), đúng thứ tự.
 
     `true_value`, `true_factor` chỉ benchmark truyền, để đánh dấu cách hiểu đúng (`is_truth`) khi thí nghiệm "bỏ
-    cách hiểu đúng"; sản phẩm không biết đáp án nên để None.
+    cách hiểu đúng"; sản phẩm không biết đáp án nên để None. `true_value` có thể là một danh sách (nghĩa hỗn hợp:
+    mọi giá trị trong danh sách đều là cách hiểu đúng của một phần dòng lỗi).
     """
     if inc.drift_type == "new_value":
+        truths = (
+            set()
+            if true_value is None
+            else {str(x) for x in true_value}
+            if isinstance(true_value, (list, tuple, set, frozenset))
+            else {str(true_value)}
+        )
         out = [
-            Hypothesis(
-                f"as:{v}", "replace", f"'{v}'", true_value is not None and str(v) == str(true_value)
-            )
+            Hypothesis(f"as:{v}", "replace", f"'{v}'", str(v) in truths)
             for v in inc.params.get("known_values", [])
         ]
         return out + [Hypothesis("drop", "drop", None, False)]

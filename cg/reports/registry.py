@@ -1,7 +1,9 @@
-"""Báo cáo: định dạng khai báo và cách nạp từ file YAML (SPEC §9).
+"""Báo cáo: định dạng khai báo và cách nạp từ file YAML (SPEC §9, §21.1).
 
-Mục đích: đây là phần chủ báo cáo khai báo với cổng. Ngoài SQL, mỗi báo cáo cho biết kết quả có dạng gì (để đo độ
-lệch đúng cách) và họ muốn cổng xử lý ra sao (ngưỡng, chỉ cảnh báo, thu hẹp giả thuyết).
+Mục đích: file YAML của một báo cáo là **hợp đồng báo cáo**: hợp đồng phía người dùng dữ liệu, bổ sung cho data
+contract phía người sinh dữ liệu. Ngoài SQL, chủ báo cáo khai báo kết quả có dạng gì (để đo độ lệch đúng cách), họ
+muốn cổng xử lý ra sao (ngưỡng, chỉ cảnh báo, thu hẹp giả thuyết, khung nhìn sạch, độ rộng khoảng chấp nhận được) và ai
+chịu trách nhiệm. Kiểm một bộ hợp đồng: `python -m cg contract check` (`reports/contract.py`).
 """
 
 from __future__ import annotations
@@ -30,13 +32,29 @@ class Report:
     )
     # Thu hẹp giả thuyết: {"<bảng>.<cột>": [tên giả thuyết giữ lại]}
     hypothesis_overrides: dict = field(default_factory=dict, hash=False, compare=False)
+    # M14 (§21.1), mọi trường tùy chọn; thiếu thì giữ đúng hành vi cũ.
+    owner: str = field(default="", compare=False)  # người chịu trách nhiệm báo cáo
+    description: str = field(default="", compare=False)  # báo cáo trả lời câu hỏi gì
+    # Khung nhìn sạch ở chế độ clean: default (theo `clean_policy` của cấu hình, §21.2) | revert_event | drop
+    clean_variant: str = field(default="default", compare=False)
+    # Khoảng [min, max] rộng hơn mức này (tương đối so với `full`) thì không pass; None = không giới hạn
+    max_range_rel: float | None = field(default=None, compare=False)
+
+
+CLEAN_CHOICES = ("default", "revert_event", "drop")
+OWNER_MODES = ("auto", "warn")
+KINDS = ("scalar", "grouped", "topk")
 
 
 def from_dict(d: dict) -> Report:
-    """Nội dung một file YAML → `Report` (kiểm `kind` hợp lệ, điền giá trị mặc định)."""
+    """Nội dung một file YAML → `Report` (kiểm `kind` và các trường M14 hợp lệ, điền giá trị mặc định)."""
     kind = d["kind"]
-    if kind not in ("scalar", "grouped", "topk"):
+    if kind not in KINDS:
         raise ValueError(f"{d['id']}: kind không hợp lệ: {kind}")
+    clean = d.get("clean_variant", "default")
+    if clean not in CLEAN_CHOICES:
+        raise ValueError(f"{d['id']}: clean_variant phải là một trong {CLEAN_CHOICES}: {clean!r}")
+    mrr = d.get("max_range_rel")
     return Report(
         id=d["id"],
         dashboard=d["dashboard"],
@@ -46,6 +64,10 @@ def from_dict(d: dict) -> Report:
         threshold=float(d.get("threshold", 0.0)),
         owner_mode=d.get("owner_mode", "auto"),
         hypothesis_overrides=dict(d.get("hypothesis_overrides") or {}),
+        owner=str(d.get("owner") or ""),
+        description=str(d.get("description") or ""),
+        clean_variant=clean,
+        max_range_rel=None if mrr is None else float(mrr),
     )
 
 

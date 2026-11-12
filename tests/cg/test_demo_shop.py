@@ -100,7 +100,14 @@ def test_thu_hep_gia_thuyet_tha_cancelled(con):
 
 
 def test_nhan_tieng_viet(con):
+    """Kỳ vọng đổi có chủ đích ở M14 (§21.3, DECISIONS.md): khoảng gọi là "khoảng độ nhạy", nhãn clean nói rõ cách
+    làm sạch và kèm khoảng, số viết kiểu Việt Nam."""
     d, _ = _decide(con, "net_revenue", 0.05)
-    assert d.label.startswith("Dữ liệu có giá trị nghi lỗi ở status; kết quả nằm trong [")
+    assert (
+        d.label == "Dữ liệu có giá trị nghi lỗi ở status; khoảng độ nhạy [846.000.000; 864.000.000]"
+    )
     d, _ = _decide(con, "cancelled", 0.0)
-    assert d.label == "Đã hoàn tác 60 dòng nghi lỗi ở status về giá trị trước đó"
+    assert d.label == (
+        "Số theo dữ liệu trước sự cố: đã hoàn tác 60 dòng nghi lỗi ở status. "
+        "Nếu tính theo các cách hiểu khác: [120; 180]."
+    )

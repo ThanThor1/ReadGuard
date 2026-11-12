@@ -10,7 +10,7 @@ Bốn tầng, tương ứng các hàm dưới đây:
     run_all          mọi cấu hình × seed  → chạy, rồi replay, rồi gộp chỉ số          (`python -m bench run-all`)
     run_one          một cấu hình × seed  → lặp `simulate_batch` qua mọi lô, ghi log   (`python -m bench run`)
     simulate_batch   một lô               → sinh dữ liệu, rồi sản phẩm nhận lô
-    replay_seed      log của một seed     → dựng lại 10 chiến lược, tính chỉ số        (`python -m bench replay`)
+    replay_seed      log của một seed     → dựng lại 12 chiến lược, tính chỉ số        (`python -m bench replay`)
 
 Sau đó `python -m bench plot`, `python -m bench report` (bench/plots.py, bench/report.py) đọc chỉ số đã gộp.
 """
@@ -85,10 +85,13 @@ def run_one(cfg: Config, seed: int, runs: Path = RUNS, quiet: bool = True, cache
 
 
 # ---- 3. Replay: dựng lại chiến lược từ log -----------------------------------------------------------------------
-def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.DataFrame]:
+def replay_seed(
+    log: RunLog, combos=None, trace=True, coverage: list | None = None
+) -> tuple[list[dict], pd.DataFrame]:
     """Mọi tổ hợp tham số × chiến lược cho một seed → dòng metrics (+ vết từng lô) (SPEC §11).
 
     `trace = True` ghi vết ở tham số mặc định; truyền một tổ hợp (tuple) để ghi vết của tổ hợp đó; False để bỏ.
+    `coverage` (danh sách): thêm vào đó từng cặp có khoảng [min, max] ở tổ hợp của vết (M14, §21.4).
     """
     trace_combo = DEFAULT_COMBO if trace is True else (trace or None)
     # bench/replay.py: ghi nhớ quyết định của cổng giữa các tổ hợp tham số
@@ -105,6 +108,8 @@ def replay_seed(log: RunLog, combos=None, trace=True) -> tuple[list[dict], pd.Da
             rows += rp.metrics(shown, strategy, combo)
             if trace_combo is not None and combo == trace_combo:
                 traces += rp.trace(shown, strategy)
+                if coverage is not None:
+                    coverage += rp.coverage(shown, strategy)
     # chỉ số không theo chiến lược: đánh dấu dòng, chi phí, dung lượng
     rows += run_metrics(log)
     return rows, pd.DataFrame(traces)
@@ -133,10 +138,14 @@ def replay_config(cfg_dir: Path, jobs: int = 1, force: bool = False) -> Path:
 
 def _replay_one(seed_dir: str) -> str:
     d = Path(seed_dir)
-    rows, trace = replay_seed(RunLog(d))
+    cov: list[dict] = []
+    rows, trace = replay_seed(RunLog(d), coverage=cov)
     pd.DataFrame(rows).to_parquet(d / "metrics.parquet", index=False)
     if len(trace):
         trace.to_parquet(d / "trace.parquet", index=False)
+    # M14 (§21.4): đáp án có trong khoảng không, theo từng báo cáo; file mới, không đổi các file cũ.
+    cols = ["strategy", "report_id", "batch", "mode", "guaranteed", "covered", "width_rel"]
+    pd.DataFrame(cov, columns=cols).to_parquet(d / "coverage.parquet", index=False)
     return seed_dir
 
 
@@ -148,14 +157,22 @@ def run_all(
     sf: float | None = None,
     n_batches: int | None = None,
     n_seeds: int | None = None,
+    only: list[str] | None = None,
+    seed_list: list[int] | None = None,
 ) -> None:
-    """`python -m bench run-all` (SPEC §12): chạy mọi cấu hình × seed (bỏ qua lần chạy đã đủ file), rồi replay và gộp chỉ số."""
+    """`python -m bench run-all` (SPEC §12): chạy mọi cấu hình × seed (bỏ qua lần chạy đã đủ file), rồi replay và gộp chỉ số.
+
+    `only`: chỉ các cấu hình có id trong danh sách; `seed_list`: thay danh sách seed của cấu hình (tập seed giữ lại
+    của M14, §21.2: `python -m bench run-holdout`)."""
     tasks, ids = [], []
     # bench/configs/*.yaml: sinh bằng `python -m bench gen-configs` (bench/configs.py)
     for p in sorted(Path(configs).glob("*.yaml")):
         cfg = load_config(p)
+        if only is not None and cfg.id not in only:
+            continue
         ids.append(cfg.id)
-        seeds = cfg.seeds[:n_seeds] if n_seeds else cfg.seeds
+        seeds = list(seed_list) if seed_list is not None else cfg.seeds
+        seeds = seeds[:n_seeds] if n_seeds else seeds
         tasks += [(str(p), s, Path(runs), sf, n_batches) for s in seeds]
     tasks.sort(key=_task_order)
     os.environ.setdefault("CG_DUCKDB_THREADS", str(max(1, (os.cpu_count() or jobs) // jobs)))

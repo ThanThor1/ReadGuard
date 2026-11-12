@@ -42,6 +42,7 @@ from cg.engines.duck import run_report
 from cg.gate.decide import Decision, decide_core
 from cg.gate.hypotheses import default_hypotheses
 from cg.gate.lineage import columns_read_cached
+from cg.gate.policy import clean_view
 from cg.ops.override import GateView, Overrides
 from cg.reports.registry import Report
 from cg.state.incremental import apply_batch
@@ -139,8 +140,9 @@ class ContractGate:
         Mục đích: chỉ cách ly đúng những báo cáo thật sự bị ảnh hưởng, và cách ly nhẹ nhất có thể (pass trước clean,
         clean trước pin), thay vì chặn mọi thứ khi có sự cố.
 
-        Ngưỡng tau = `threshold` của từng báo cáo; chế độ clean dùng hoàn tác theo sự kiện (`revert_event`). Báo cáo
-        chỉ chạy trên những biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
+        Ngưỡng tau = `threshold` của từng báo cáo; chế độ clean dùng khung nhìn theo `clean_variant` của hợp đồng báo
+        cáo, không thì theo `clean_policy` của cấu hình (gate/policy.py, §21.2; mặc định hoàn tác theo sự kiện
+        `revert_event`). Báo cáo chỉ chạy trên những biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
 
         Vào: lô B, kết quả của `ingest`, danh sách báo cáo. Ra: report_id → `Decision` (chế độ, lô dữ liệu, nhãn).
         """
@@ -152,13 +154,25 @@ class ContractGate:
         for inc in incidents:
             # gate/hypotheses.py + state/views.py: mỗi cách hiểu giá trị nghi lỗi là một biến thể
             self.ensure_hyp_views(inc)
-        # Phần dư của khung nhìn mà chế độ clean dùng (revert_event), dạng (lan rộng, số dòng nghi lỗi, phần dư)
-        stats = {k: v.for_view("revert_event") for k, v in st_stats.items()}
+        policy = S.config().clean_policy
         out = {}
         for rep in reports:
+            # gate/policy.py: khung nhìn sạch của báo cáo (theo kiểu lỗi của các sự cố nó đọc)
+            read = columns_read_cached(rep.sql, schema)
+            view = clean_view(rep, [i for i in incidents if (i.table, i.column) in read], policy)
+            # Phần dư của khung nhìn đó, dạng (lan rộng, số dòng nghi lỗi, phần dư)
+            stats = {k: v.for_view(view) for k, v in st_stats.items()}
             # gate/decide.py: lineage → giả thuyết → độ lệch → full | pass | warn | clean | pin
             d = decide_core(
-                rep, B, incidents, self._runner(rep), None, rep.threshold, schema, stats=stats
+                rep,
+                B,
+                incidents,
+                self._runner(rep),
+                None,
+                rep.threshold,
+                schema,
+                stats=stats,
+                clean_view=view,
             )
             if st.view is not None:
                 # ops/override.py: nhãn "kiểm tra SQL" sau khi xác nhận

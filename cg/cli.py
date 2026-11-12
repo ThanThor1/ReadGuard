@@ -5,6 +5,7 @@
     incident accept <mã> --by … --reason …   "Xác nhận không phải lỗi": hiệu lực từ lô kế tiếp dịch vụ xử lý
     incident reopen <mã> --by … --reason …   "Mở lại": hủy một lần xác nhận, hiệu lực từ lô kế tiếp
     incident list                            nhật ký thao tác
+    contract check --config … --reports …    kiểm hợp đồng báo cáo (M14, SPEC §21.1); có lỗi thì mã thoát 1
 
 `serve` cần file cấu hình `contractgate.yaml` (`--config`, hoặc biến CG_CONFIG): bảng, cột giám sát, bộ phát hiện
 (SPEC §20). Thao tác lưu ở bảng Iceberg `incident_actions` (biến môi trường như `engines/trino.py`); `--store <file.duckdb>`
@@ -103,6 +104,18 @@ def _incident(a) -> int:
     return 0
 
 
+def _contract(a) -> int:
+    from cg import config
+    from cg.reports import contract
+
+    try:
+        cfg = config.load(a.config)
+    except (OSError, config.ConfigError) as e:
+        print(f"Lỗi cấu hình {a.config}: {e}")
+        return 1
+    return contract.main(cfg, a.reports)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m cg", description="ContractGate")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -155,6 +168,17 @@ def build_parser() -> argparse.ArgumentParser:
     ls = isub.add_parser("list", help="Nhật ký thao tác")
     ls.add_argument("--store")
     ls.set_defaults(fn=_incident)
+
+    ct = sub.add_parser("contract", help="Hợp đồng báo cáo (file YAML của báo cáo)")
+    csub = ct.add_subparsers(dest="op", required=True)
+    ck = csub.add_parser("check", help="Kiểm kiểu trường, SQL, cột lineage, tên giả thuyết, ngưỡng")
+    ck.add_argument(
+        "--config",
+        default=os.environ.get("CG_CONFIG", "contractgate.yaml"),
+        help="file cấu hình contractgate.yaml",
+    )
+    ck.add_argument("--reports", required=True, help="mẫu đường dẫn file YAML báo cáo")
+    ck.set_defaults(fn=_contract)
     return p
 
 

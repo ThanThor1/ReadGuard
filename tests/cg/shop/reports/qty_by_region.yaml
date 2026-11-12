@@ -1,0 +1,7 @@
+id: qty_by_region
+dashboard: shop
+kind: grouped
+keys: [region]
+description: Số lượng bán theo vùng của khách.
+sql: |
+  SELECT c.region, SUM(s.qty) AS q FROM sales s JOIN customers c USING (customer_id) GROUP BY c.region

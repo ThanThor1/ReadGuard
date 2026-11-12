@@ -95,8 +95,11 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
 | `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? |
 | `cg/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
-| `cg/gate/decide.py` | Báo cáo hiển thị gì ở lô B? (năm chế độ) |
-| `cg/reports/registry.py` | Một báo cáo khai báo những gì? |
+| `cg/gate/decide.py` | Báo cáo hiển thị gì ở lô B? (năm chế độ, nhãn) |
+| `cg/gate/policy.py` | Chế độ clean dùng khung nhìn sạch nào? (`clean_policy` theo kiểu lỗi, M14) |
+| `cg/gate/guarantee.py` | Khoảng [min, max] có bảo đảm bao trọn đáp án khi nghĩa của dòng lỗi hỗn hợp không? (M14) |
+| `cg/reports/registry.py` | Một báo cáo (hợp đồng báo cáo) khai báo những gì? |
+| `cg/reports/contract.py` | `python -m cg contract check`: bộ hợp đồng báo cáo có lỗi gì? (M14) |
 | `cg/engines/duck.py` | Chạy SQL báo cáo trên một biến thể DuckDB |
 | `cg/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
 | `cg/engines/local_detect.py` | Bộ phát hiện chạy bên trong dịch vụ trên Trino (đầu vào chỉ là nhật ký CDC) |
@@ -116,7 +119,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/overview.py` | Benchmark chạy theo thứ tự nào? (một lô, một lần chạy, replay, cả thí nghiệm) |
 | `bench/cli.py`, `bench/__main__.py` | Lệnh `python -m bench …` nào gọi hàm nào? |
 | `bench/config.py` | Một cấu hình thí nghiệm gồm những gì? Lô sửa F tính thế nào? |
-| `bench/configs.py` | 38 cấu hình của thí nghiệm là gì? (37 cấu hình v2 + `unit__factor_2__detector_rules`) |
+| `bench/configs.py` | 40 cấu hình của thí nghiệm là gì? (37 cấu hình v2 + `unit__factor_2__detector_rules` + 2 cấu hình nghĩa hỗn hợp của M14); tập seed giữ lại |
 | `bench/gen/initial.py` | Lô 0 nạp từ TPC-H thế nào? Cache lô 0 ở đâu? |
 | `bench/gen/ops.py` | Mỗi lô có những thao tác nghiệp vụ nào? |
 | `bench/gen/streams.py` | Một thao tác thành sự kiện CDC ở hai luồng ra sao? Đội nguồn sửa dữ liệu ở lô F thế nào? |
@@ -128,6 +131,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/metrics.py` | Gộp seed, KTC 95%, cần bao nhiêu seed? |
 | `bench/plots.py` | Biểu đồ §13 |
 | `bench/report.py` | Báo cáo benchmark Markdown (mẫu cố định) |
+| `bench/report_m14.py` | Các mục M14 của báo cáo: gate_policy trên tập giữ lại, nghĩa hỗn hợp, wap_table, err_now, chỗ cổng thua |
 
 **Demo (`demo/`)**
 
@@ -135,6 +139,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 |---|---|
 | `demo/cli.py`, `demo/__main__.py` | Lệnh `python -m demo …` nào gọi hàm nào? |
 | `demo/decide.py` | Sản phẩm quyết định gì ở một lô? (DuckDB, không cần Docker) |
+| `demo/vi_du.py` | Số liệu ví dụ cửa hàng trên slide (`python -m demo vi-du`, M14) |
 | `demo/load.py` | Dữ liệu giả lập vào Iceberg thế nào? |
 | `demo/serve.py` | Chạy cổng trên Trino kèm bảng cho dashboard và so với DuckDB |
 | `demo/check.py` | Mọi biến thể trên Trino có khớp DuckDB không? (T2) |
@@ -149,7 +154,9 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | Đổi luật chọn chế độ | `cg/gate/decide.py`, hàm `decide_core` |
 | Thêm bộ phát hiện | `cg/detect/`, theo interface `Detector` trong `cg/detect/base.py` |
 | Đổi bảng hay cột | `cg/schema.py` (mọi file khác lấy tên từ đây) |
-| Thêm chiến lược để so sánh | `bench/replay.py`, bảng `STRATEGY_RULES` |
+| Thêm chiến lược để so sánh | `bench/replay.py`, bảng `STRATEGY_RULES` (thêm ở cuối để dòng cũ không đổi) |
+| Đổi khung nhìn sạch theo kiểu lỗi | `clean_policy` trong `contractgate.yaml`; hợp đồng báo cáo `clean_variant`; `cg/gate/policy.py` |
+| Thêm trường cho hợp đồng báo cáo | `cg/reports/registry.py` (`Report`, `from_dict`), `cg/reports/contract.py` (`FIELDS`, kiểm kiểu) |
 | Thêm hoặc đổi chỉ số | `bench/replay.py`, hàm `_metrics` |
 | Đổi cách sinh dữ liệu | `bench/gen/ops.py`, hàm `generate_ops` |
 | Thêm kiểu drift | `bench/gen/inject.py`, `cg/detect/`, `cg/gate/hypotheses.py`, `cg/detect/base.py::violations` |
@@ -202,6 +209,9 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | báo cáo ứng viên | `candidates`; sự cố mà báo cáo đọc cột: `hit` |
 | độ lệch | `deviation`, `max_dev` |
 | ngưỡng | `tau` (replay), `threshold` (của báo cáo) |
+| hợp đồng báo cáo | file YAML của báo cáo, `Report` |
+| khoảng độ nhạy, bảo đảm bao trọn | `range_min`/`range_max`, `range_guaranteed` |
+| phép thử độ nhạy | nhánh `pass` của `decide_core` (giả thuyết, `hyp:`) |
 | chế độ | `mode`: `full`, `pass`, `clean`, `pin`, `warn`; `hold` là circuit breaker giữ lần trước |
 | lô dữ liệu đang hiện | `read_batch` |
 | chiến lược | `strategy` |

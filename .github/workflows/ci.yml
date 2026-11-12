@@ -7,6 +7,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.11 .venv-cg
-      - run: uv pip install --python .venv-cg/bin/python -e ".[dev]"
+      - run: uv pip install --python .venv-cg/bin/python -e "./cg[trino]" -e ./bench -e ./demo -r tests/requirements.txt
       - run: .venv-cg/bin/python -m cg --help
-      - run: .venv-cg/bin/python -m pytest -q
+      # Hợp đồng báo cáo (M14, SPEC §21.1): mã thoát khác 0 khi có lỗi
+      - run: .venv-cg/bin/python -m cg contract check --config bench/contractgate.yaml --reports 'bench/reports/*.yaml'
+      - run: .venv-cg/bin/python -m cg contract check --config tests/cg/shop/contractgate.yaml --reports 'tests/cg/shop/reports/*.yaml'
+      - run: .venv-cg/bin/ruff check cg bench demo tests
+      - run: .venv-cg/bin/python -m pytest tests -q

@@ -45,3 +45,15 @@ def _cached(sql: str, frozen: tuple) -> frozenset:
 def columns_read_cached(sql: str, schema: dict[str, dict[str, str]]) -> frozenset:
     """Như `columns_read` nhưng chỉ phân tích mỗi SQL một lần: `decide_core` gọi cho mọi báo cáo ở mọi lô."""
     return _cached(sql, _freeze(schema))
+
+
+def tables_read(sql: str, schema: dict[str, dict[str, str]]) -> set[str]:
+    """Tập bảng gốc mà truy vấn đọc (kể cả khi không đọc cột nào, ví dụ `COUNT(*)`). Benchmark dùng cho đối chứng
+    cách ly theo cả bảng `wap_table` (SPEC §21.5)."""
+    tree = qualify(sqlglot.parse_one(sql, dialect="duckdb"), schema=schema, dialect="duckdb")
+    return {
+        src.name.lower()
+        for scope in traverse_scope(tree)
+        for src in scope.sources.values()
+        if isinstance(src, exp.Table)
+    }

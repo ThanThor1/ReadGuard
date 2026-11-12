@@ -18,6 +18,9 @@ monitor:
             reference: {table: <bảng tĩnh>, key: <cột>, column: <cột giá tham chiếu>}}   # reference: tùy chọn
     <cột>: {rule: null_spike}
 detector: rules               # rules: bộ phát hiện bằng luật chạy trong ContractGate; external: đọc từ ngoài
+clean_policy:                 # tùy chọn (M14, SPEC §21.2): khung nhìn sạch của chế độ clean theo kiểu lỗi
+  new_value: drop             # revert_event | drop; kiểu không ghi (hoặc thiếu cả khối) = revert_event
+  unit: revert_event
 ```
 
 Tham số tùy chọn của luật (mặc định trong ngoặc): unit `ratio` (5), `batch_median` (1.05); null_spike `margin`
@@ -33,6 +36,7 @@ from pathlib import Path
 import yaml
 
 RULES = ("new_value", "unit", "null_spike")
+CLEAN_VIEWS = ("revert_event", "drop")  # giá trị của clean_policy (§21.2)
 DEFAULTS = {
     "new_value": {},
     "unit": {"ratio": 5.0, "batch_median": 1.05},
@@ -63,6 +67,8 @@ class Config:
     monitors: list[Monitor]
     detector: str = "rules"  # rules | external
     path: str | None = None
+    # Kiểu lỗi → khung nhìn sạch của chế độ clean (§21.2); rỗng = revert_event cho mọi kiểu (hành vi trước M14)
+    clean_policy: dict = field(default_factory=dict, hash=False, compare=False)
 
 
 class ConfigError(ValueError):
@@ -118,7 +124,17 @@ def from_dict(d: dict, path: str | None = None) -> Config:
     detector = d.get("detector", "rules")
     if detector not in ("rules", "external"):
         raise ConfigError(f"detector phải là rules hoặc external, không phải {detector!r}")
-    return Config(tables, keys, static, mt, monitors, detector, path)
+    policy = d.get("clean_policy") or {}
+    if not isinstance(policy, dict):
+        raise ConfigError("clean_policy phải là ánh xạ <kiểu lỗi>: <khung nhìn>")
+    for k, v in policy.items():
+        if k not in RULES:
+            raise ConfigError(f"clean_policy: kiểu lỗi phải là một trong {RULES}, không phải {k!r}")
+        if v not in CLEAN_VIEWS:
+            raise ConfigError(
+                f"clean_policy.{k}: phải là một trong {CLEAN_VIEWS}, không phải {v!r}"
+            )
+    return Config(tables, keys, static, mt, monitors, detector, path, dict(policy))
 
 
 def load(path: str | Path) -> Config:

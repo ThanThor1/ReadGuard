@@ -45,7 +45,10 @@ STRAT_VI = {
     "gate_revert": "Cổng + hoàn tác theo cột",
     "gate_revert_event": "Cổng + hoàn tác theo sự kiện (đề tài)",
     "lin_clean": "Ablation: lineage + hoàn tác theo sự kiện, không phép thử",
-    "hyp_pin": "Ablation: phép thử giả thuyết + pin, không làm sạch",
+    "hyp_pin": "Ablation: phép thử độ nhạy + pin, không làm sạch",
+    # M14 (SPEC §21): chỉ có ở bảng chính và các mục 12–16 (bench/report_m14.py)
+    "wap_table": "Write-Audit-Publish theo cả bảng (đối chứng, M14)",
+    "gate_policy": "Cổng + khung nhìn sạch theo kiểu lỗi (M14)",
 }
 DRIFTS = [
     ("base_new_value", "new_value (`l_returnflag` = 'X')"),
@@ -92,6 +95,13 @@ DECIMALS = {
     "run_seconds": 1,
     "err_mean_fixed": 4,
     "err_mean_scalar_fixed": 4,
+    # M14
+    "err_now_mean": 4,
+    "err_now_max": 4,
+    "bad_unlabeled_or_stale": 1,
+    "range_coverage_guaranteed": 3,
+    "range_coverage_not_guaranteed": 3,
+    "range_width_rel": 4,
 }
 
 
@@ -115,6 +125,9 @@ def fmt(mean: float, ci: float, metric: str, with_ci: bool = True) -> str:
 def _close(a: float, b: float) -> bool:
     """So sánh số theo SPEC §0.7."""
     return abs(a - b) <= 1e-9 * max(1.0, abs(b))
+
+
+SEED_CACHE = 3  # số cấu hình giữ metrics.csv theo seed trong bộ nhớ cùng lúc
 
 
 class Data:
@@ -155,8 +168,13 @@ class Data:
     def seed_vals(self, cid: str, metric: str, strategy: str, **over) -> pd.Series:
         """Giá trị theo seed (chỉ số `metric`, chiến lược `strategy`, tham số replay mặc định trừ `over`)."""
         if cid not in self._seeds:
+            # Giữ tối đa vài cấu hình gần nhất: metrics.csv mỗi cấu hình ~150 MB (M14), giữ cả 40 thì tràn RAM.
+            while len(self._seeds) >= SEED_CACHE:
+                self._seeds.pop(next(iter(self._seeds)))
             m = self.per_seed(cid)
             if m is not None:
+                for c in ("strategy", "metric"):
+                    m[c] = m[c].astype("category")
                 if "max_hold" not in m.columns:
                     m["max_hold"] = -1
                 for c in ("tau", "refresh_every", "batch_fp", "batch_fn", "max_hold"):
@@ -341,7 +359,7 @@ def _size(diffs: list[float], small: float) -> str:
     )
 
 
-def sec_key(d: Data, h: dict, ids: list[str]) -> str:
+def sec_key(d: Data, h: dict, ids: list[str], extra: list[str] | None = None) -> str:
     """Kết quả chính: mỗi câu một kết quả, số kèm KTC 95% của hiệu theo cặp seed (cùng seed = cùng luồng dữ liệu).
     Chiều so sánh chọn theo KTC: KTC chứa 0 thì ghi "ngang"."""
     drifts = [(cid, name.split(" ")[0]) for cid, name in DRIFTS]
@@ -490,7 +508,7 @@ def sec_key(d: Data, h: dict, ids: list[str]) -> str:
         "Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứng; hiệu, KTC 95%`, KTC tính theo cặp seed "
         f'({_n_target(d)} seed, cùng seed thì cùng luồng dữ liệu). "Ngang" nghĩa là KTC của hiệu chứa 0. Chữ '
         "nhận xét cố định theo mẫu; chiều so sánh và độ lớn tính từ số.\n\n"
-        + "\n".join(f"{i}. {x}" for i, x in enumerate(out, 1))
+        + "\n".join(f"{i}. {x}" for i, x in enumerate(out + (extra or []), 1))
     )
 
 
@@ -606,11 +624,11 @@ def sec_setup(d: Data) -> str:
             (
                 "lin_clean",
                 "ablation: báo cáo đọc cột của sự cố → `clean` (V_revert_event) nếu điều kiện clean của "
-                "§8.4 đạt (certainty, widespread, phần dư), ngược lại `pin`; không chạy phép thử giả thuyết",
+                "§8.4 đạt (certainty, widespread, phần dư), ngược lại `pin`; không chạy phép thử độ nhạy",
             ),
             (
                 "hyp_pin",
-                "ablation: như gate_revert_event (phép thử giả thuyết, `pass`) nhưng chế độ `clean` thay "
+                "ablation: như gate_revert_event (phép thử độ nhạy, `pass`) nhưng chế độ `clean` thay "
                 "bằng `pin`",
             ),
         ]
@@ -677,12 +695,16 @@ def sec_setup(d: Data) -> str:
 
 
 def sec_main(d: Data) -> str:
+    # M14: hai hàng (wap_table, gate_policy) và các cột mới thêm vào CUỐI bảng, nên mọi dòng cũ là tiền tố của dòng mới.
+    from bench.report_m14 import NEW_METRICS, NEW_METRICS_ALL, NEW_STRATS
+
     parts = ["## 2. Bảng chính: tham số mặc định, cửa sổ đánh giá"]
+    cols = MAIN_METRICS + NEW_METRICS
     for i, (cid, name) in enumerate(DRIFTS, 1):
-        rows = [[STRAT_VI[s]] + [d.cell(cid, m, s) for m in MAIN_METRICS] for s in STRATS]
+        rows = [[STRAT_VI[s]] + [d.cell(cid, m, s) for m in cols] for s in STRATS + NEW_STRATS]
         parts.append(
             f"### 2.{i} {name} · cấu hình `{cid}` · {d.seeds_done(cid)} seed\n\n"
-            + _table(["Chiến lược"] + MAIN_METRICS, rows)
+            + _table(["Chiến lược"] + cols, rows)
         )
     keys = [
         "err_mean",
@@ -694,10 +716,15 @@ def sec_main(d: Data) -> str:
         "stale_unlabeled",
     ]
     for i, (cid, name) in enumerate(DRIFTS, len(DRIFTS) + 1):
-        rows = [[STRAT_VI[s]] + [d.cell(cid, m + "_all", s) for m in keys] for s in STRATS]
+        rows = [
+            [STRAT_VI[s]]
+            + [d.cell(cid, m + "_all", s) for m in keys]
+            + [d.cell(cid, m, s) for m in NEW_METRICS_ALL]
+            for s in STRATS + NEW_STRATS
+        ]
         parts.append(
             f"### 2.{i} {name} · toàn bộ lô 1–{d.cfg(cid).n_batches}\n\n"
-            + _table(["Chiến lược"] + [k + "_all" for k in keys], rows)
+            + _table(["Chiến lược"] + [k + "_all" for k in keys] + NEW_METRICS_ALL, rows)
         )
     return "\n\n".join(parts)
 
@@ -973,9 +1000,9 @@ def _diff_cell(d: Data, cid: str, m: str, a: str, b: str, **over) -> str:
 
 
 def sec_ablation(d: Data) -> str:
-    """Ablation 2×2: {không, có} phép thử giả thuyết × {pin, khung nhìn sạch}."""
+    """Ablation 2×2: {không, có} phép thử độ nhạy × {pin, khung nhìn sạch}."""
     parts = [
-        "## 2e. Ablation 2×2: phép thử giả thuyết × khung nhìn sạch",
+        "## 2e. Ablation 2×2: phép thử độ nhạy × khung nhìn sạch",
         "Hai thành phần của gate_revert_event được bật/tắt riêng. **Phép thử giả thuyết** (§8.4): báo cáo mà "
         "mọi giả thuyết cho kết quả lệch `full` không quá tau thì `pass` (hiện số mới, có nhãn). **Khung nhìn "
         "sạch**: khi phải giữ và điều kiện clean đạt (certainty exact/high, không widespread, phần dư của "
@@ -1746,7 +1773,7 @@ def sec_limits(h: dict) -> str:
         "`wrong_releases` và `wrong_unlabeled` xét tại lô dữ liệu đang hiện (v2): số cũ nhưng đúng ở lô của nó "
         "khi làm mới thưa không bị tính là thả nhầm; lỗi do độ cũ nằm ở `stale_unlabeled`.",
         "Khi bộ phát hiện bỏ sót sự kiện (event_recall < 1), sự kiện lỗi không được đánh dấu nằm trong khung nhìn "
-        "sạch và trong mọi view giả thuyết như nhau, nên phép thử giả thuyết có thể `pass` một báo cáo đang sai: "
+        "sạch và trong mọi view giả thuyết như nhau, nên phép thử độ nhạy có thể `pass` một báo cáo đang sai: "
         "wrong_releases của gate_revert_event > 0 ở `unit__recall_0.5` (mục 6), trong khi circuit breaker không "
         "thả nhầm vì không dựa vào nhãn từng dòng.",
         "err_mean, err_max (và bản `_scalar`) là trung bình trên các báo cáo bị ảnh hưởng thật; khi không báo cáo "
@@ -1754,11 +1781,14 @@ def sec_limits(h: dict) -> str:
         "tập này rỗng và ô ghi `—` (NaN), không phải lỗi.",
         "Circuit breaker được dựng lại từ log theo đúng cơ chế (giữ kết quả lần làm mới trước), không chạy "
         "sản phẩm thương mại nào.",
-        "Phép thử thay giả thuyết chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) "
+        "Phép thử độ nhạy chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) "
         "đo trường hợp thiếu cách hiểu đúng.",
         "Mỗi sự cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17).",
         "Dữ liệu là TPC-H có chèn lỗi; tập 16 báo cáo do đặc tả chọn. Thời gian đo trên một máy, chạy song song.",
     ]
+    from bench.report_m14 import limits_items
+
+    items += limits_items()
     return "## 11. Giới hạn của kết quả\n\n" + "\n".join(f"- {s}" for s in items)
 
 
@@ -1773,10 +1803,13 @@ def write_report(runs: Path, out: Path) -> Path:
         "`SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: "
         "`BAO_CAO_BENCHMARK_v1.md`."
     )
+    from bench import report_m14 as m14
+
+    ho = m14.holdout_data(runs)
     h = headtohead(d, ids)
     body = [
         head,
-        sec_key(d, h, ids),
+        sec_key(d, h, ids, m14.key_items(d, ho)),
         sec_info(d, ids),
         sec_setup(d),
         sec_main(d),
@@ -1795,6 +1828,11 @@ def write_report(runs: Path, out: Path) -> Path:
         sec_invariants(d),
         sec_figures(runs, out),
         sec_limits(h),
+        m14.sec_holdout(d, ho),
+        m14.sec_mixed(d),
+        m14.sec_wap(d),
+        m14.sec_err_now(d),
+        m14.sec_losses(d, ho),
     ]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")
     return Path(out)

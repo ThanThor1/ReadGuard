@@ -7,6 +7,7 @@ chiếu `products.list_price`), `coupon` (ô trống tăng). Bộ phát hiện b
 Kịch bản: lô 1–3 bình thường; từ lô 4 một phần đơn mới ghi kênh 'kiosk'; ở lô 6 một nửa đơn mới ghi giá nhân 100.
 """
 
+import dataclasses
 from decimal import Decimal
 from pathlib import Path
 
@@ -131,10 +132,11 @@ class Shop:
         return self.write(B, {"customers": [], "sales": sales})
 
 
-@pytest.fixture(scope="module")
-def story(tmp_path_factory):
+def _story(cfg, store_dir, reports, accept=True):
+    """Chạy kịch bản cửa hàng lô 0–LAST với cấu hình `cfg`; trả (quyết định từng lô, nguồn, (sạch, đáp án) lô 6,
+    bảng trạng thái). Dùng chung cho test M13 và test chính sách khung nhìn sạch của M14."""
     old = schema._cfg
-    schema.use(config.load(CFG))
+    schema.use(cfg)
     con = duckdb.connect()
     con.execute("CREATE TABLE main.products (code VARCHAR, list_price DOUBLE)")
     con.executemany("INSERT INTO main.products VALUES (?, ?)", list(PRICES.items()))
@@ -144,23 +146,30 @@ def story(tmp_path_factory):
         con,
         {t: f"(SELECT * FROM dirty_{t}_log WHERE _batch_id = 0)" for t in schema.LOGGED_TABLES},
     )
-    store = A.DuckActions(tmp_path_factory.mktemp("shop") / "actions.duckdb")
+    store = A.DuckActions(store_dir / "actions.duckdb")
     gate = ContractGate(con, RulesDetector(), actions=store)
     out = {}
+    clean6 = expect6 = None
     for B in range(LAST + 1):
         ev = None if B == 0 else shop.batch(B)
         st = gate.ingest(B, ev)
-        out[B] = (st, gate.decide(B, st, REPORTS))
+        out[B] = (st, gate.decide(B, st, reports))
         if B == 6:
             # Khung nhìn sạch ở lô 6 và đáp án: tổng không có đơn bị nhân giá, không có đơn 'kiosk' (đang nghi lỗi).
             clean6 = run_report(con, "v_revert_event", REPORTS[0].sql)[0]["v"]
             skip = shop.inflated | shop.kiosk
             expect6 = sum(float(r["amount"]) for k, r in shop.rows.items() if k not in skip)
-            A.request(store, "channel@4", "accept", "Mai", "kiosk là kênh bán mới")
+            if accept:
+                A.request(store, "channel@4", "accept", "Mai", "kiosk là kênh bán mới")
     tables = {r[0] for r in con.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
-    yield out, shop, (clean6, expect6), tables
     con.close()
     schema._cfg = old
+    return out, shop, (clean6, expect6), tables
+
+
+@pytest.fixture(scope="module")
+def story(tmp_path_factory):
+    return _story(config.load(CFG), tmp_path_factory.mktemp("shop"), REPORTS)
 
 
 def modes(dec) -> dict[str, str]:
@@ -221,3 +230,67 @@ def test_xac_nhan_kiosk_tu_lo_ke_tiep(story):
         _, dec = out[B]
         assert dec["web_share"].mode == "full"
         assert "Giá trị 'kiosk' được xác nhận hợp lệ từ lô 7." in dec["web_share"].label
+
+
+# ---- M14 (SPEC §21.2): chọn khung nhìn sạch theo kiểu lỗi -----------------------------------------------------------
+WEB_AMOUNT = Report(
+    "web_amount", "shop", "scalar", "SELECT SUM(amount) AS v FROM sales WHERE channel = 'web'"
+)
+
+
+@pytest.fixture(scope="module")
+def story_policy(tmp_path_factory):
+    """Cùng kịch bản, cấu hình thêm `clean_policy: {new_value: drop}`; không xác nhận 'kiosk'."""
+    cfg = dataclasses.replace(config.load(CFG), clean_policy={"new_value": "drop"})
+    return _story(cfg, tmp_path_factory.mktemp("shop_policy"), [*REPORTS, WEB_AMOUNT], False)
+
+
+def test_khong_co_clean_policy_thi_hoan_tac_theo_su_kien(story):
+    """Không có khối clean_policy: chế độ clean dùng revert_event như trước M14."""
+    out, *_ = story
+    _, dec = out[6]
+    assert dec["total_amount"].mode == "clean"
+    assert dec["total_amount"].clean_variant == "revert_event"
+    assert dec["total_amount"].label.startswith("Số theo dữ liệu trước sự cố: đã hoàn tác ")
+
+
+def test_clean_policy_gia_tri_la_loai_dong(story_policy):
+    """new_value → drop: báo cáo chỉ đọc `channel` ở chế độ clean dùng v_drop; unit vẫn revert_event."""
+    out, *_ = story_policy
+    _, dec = out[4]
+    assert dec["web_share"].mode == "clean"
+    assert dec["web_share"].clean_variant == "drop"
+    assert dec["web_share"].label.startswith("Đã loại ")
+    _, dec6 = out[6]
+    assert (
+        dec6["total_amount"].mode == "clean"
+        and dec6["total_amount"].clean_variant == "revert_event"
+    )
+
+
+def test_clean_policy_bao_cao_doc_hai_kieu_loi_dung_mac_dinh(story_policy):
+    """Báo cáo đọc cả `channel` (new_value → drop) và `amount` (unit → revert_event): hai khung nhìn khác nhau nên
+    dùng mặc định revert_event (DECISIONS.md, M14)."""
+    out, *_ = story_policy
+    st, dec = out[6]
+    assert {i.drift_type for i in st.incidents} == {"new_value", "unit"}
+    d = dec["web_amount"]
+    assert sorted(d.incidents) == ["amount@6", "channel@4"]
+    assert d.mode != "clean" or d.clean_variant == "revert_event"
+    from cg.gate.policy import clean_view
+
+    assert clean_view(WEB_AMOUNT, st.incidents, {"new_value": "drop"}) == "revert_event"
+    only_nv = [i for i in st.incidents if i.drift_type == "new_value"]
+    assert clean_view(WEB_AMOUNT, only_nv, {"new_value": "drop"}) == "drop"
+    rep = dataclasses.replace(WEB_AMOUNT, clean_variant="drop")
+    assert clean_view(rep, st.incidents, {}) == "drop"  # hợp đồng báo cáo ưu tiên hơn chính sách
+
+
+def test_bao_cao_cua_hang_trong_yaml_trung_REPORTS():
+    """Hợp đồng báo cáo của cửa hàng (tests/cg/shop/reports/) trùng các báo cáo dùng trong test."""
+    from cg.reports.registry import load_reports
+
+    got = {
+        r.id: (r.kind, r.sql, r.keys) for r in load_reports(str(CFG.parent / "reports" / "*.yaml"))
+    }
+    assert got == {r.id: (r.kind, r.sql, r.keys) for r in REPORTS}

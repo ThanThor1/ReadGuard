@@ -1,0 +1,45 @@
+id: new_value__mixed_70_30
+sf: 0.1
+n_batches: 30
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
+- 11
+- 12
+- 13
+- 14
+- 15
+- 16
+- 17
+- 18
+- 19
+stream:
+  rf_frac: 0.001
+  update_frac: 0.3
+drift:
+  type: new_value
+  column: l_returnflag
+  start_batch: 10
+  duration: 5
+  rate: 1.0
+  params:
+    new_value: X
+    true_value:
+      R: 0.7
+      A: 0.3
+  fix_after: 5
+detector:
+  kind: oracle
+  event_precision: 1.0
+  event_recall: 1.0
+group_consistency: false
+reports: reports/*.yaml

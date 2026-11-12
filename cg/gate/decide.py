@@ -21,6 +21,7 @@ import pandas as pd
 
 from cg.detect.base import Incident
 from cg.gate import deviation as dv
+from cg.gate.guarantee import range_guaranteed
 from cg.gate.hypotheses import Hypothesis, report_hypotheses
 from cg.gate.lineage import columns_read_cached
 
@@ -42,11 +43,19 @@ class Decision:
     range_max: str | None  # JSON
     label: str
     incidents: list[str] = field(default_factory=list)  # sự cố làm báo cáo bị ảnh hưởng
-    # Lý do đọc được bằng máy khi khác lối mặc định; hiện có: "no_alternative_hypothesis" (SPEC §8.4, chốt khóa luận)
+    # Lý do đọc được bằng máy khi khác lối mặc định: "no_alternative_hypothesis" (SPEC §8.4, chốt khóa luận),
+    # "range_wider_than_contract" (khoảng rộng hơn `max_range_rel` của hợp đồng báo cáo, §21.1)
     reason: str = ""
+    # M14: khung nhìn sạch của chế độ clean (`revert_event` | `drop` | `revert`); "" ở chế độ khác (§21.2)
+    clean_variant: str = ""
+    # M14: khoảng độ nhạy có bảo đảm bao trọn đáp án khi nghĩa của dòng lỗi hỗn hợp không (§21.4); None khi full
+    range_guaranteed: bool | None = None
 
 
 NO_ALTERNATIVE = "no_alternative_hypothesis"
+RANGE_TOO_WIDE = "range_wider_than_contract"
+# Hậu tố của nhãn pass khi khoảng không bảo đảm bao trọn (§21.3, §21.4).
+NOT_GUARANTEED = " (giả định mọi dòng lỗi cùng một nghĩa)"
 
 
 def trivial(h: Hypothesis) -> bool:
@@ -58,18 +67,49 @@ def trivial(h: Hypothesis) -> bool:
 
 
 def _fmt(x) -> str:
-    """Số gọn cho nhãn (6 chữ số có nghĩa, có dấu phân cách)."""
-    return f"{x:,.6g}" if isinstance(x, (int, float)) else str(x)
+    """Số cho nhãn theo cách viết Việt Nam (§21.3): phân cách nghìn bằng dấu chấm, thập phân bằng dấu phẩy; số nguyên
+    in đủ, số lẻ 6 chữ số có nghĩa (từ một triệu trở lên: 2 chữ số thập phân). Ví dụ 864.000.000; 0,04; 0,0408163."""
+    if not isinstance(x, (int, float)) or isinstance(x, bool):
+        return str(x)
+    if float(x).is_integer() and abs(x) < 1e15:
+        s = f"{int(round(x)):,}"
+    elif abs(x) >= 1e6:
+        s = f"{x:,.2f}"
+    else:
+        s = f"{x:,.6g}"
+    return s.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
-def _range_text(env, rep) -> tuple[str, str]:
-    """Khoảng [min, max] dạng chữ cho nhãn pass: báo cáo một số thì in số; nhiều ô thì nói "theo từng ô"."""
+def _range_text(env, rep) -> str | None:
+    """Khoảng [min; max] dạng chữ cho nhãn: báo cáo một số thì in số; nhiều ô thì nói "theo từng ô"; không có khoảng
+    (topk) thì None."""
+    if not env:
+        return None
     lo, hi = env
     if rep.kind == "scalar" and lo and hi:
         nums = [c for c, v in lo[0].items() if isinstance(v, (int, float))]
         if len(nums) == 1:
-            return _fmt(lo[0][nums[0]]), _fmt(hi[0][nums[0]])
-    return "min theo từng ô", "max theo từng ô"
+            return f"[{_fmt(lo[0][nums[0]])}; {_fmt(hi[0][nums[0]])}]"
+    return "[min theo từng ô; max theo từng ô]"
+
+
+def clean_label(view: str, n: int, cols: str, rng: str | None) -> str:
+    """Nhãn chế độ clean (§21.3): nói rõ cách làm sạch, kèm khoảng theo các cách hiểu khi có."""
+    if view == "drop":
+        text = f"Đã loại {n} dòng nghi lỗi ở {cols} khỏi phép tính."
+        return text + (f" Khoảng theo các cách hiểu: {rng}." if rng else "")
+    how = " (hoàn tác theo cột)" if view == "revert" else ""
+    text = f"Số theo dữ liệu trước sự cố{how}: đã hoàn tác {n} dòng nghi lỗi ở {cols}."
+    return text + (f" Nếu tính theo các cách hiểu khác: {rng}." if rng else "")
+
+
+def pass_label(cols: str, rng: str | None, guaranteed: bool) -> str:
+    """Nhãn chế độ pass (§21.3): khoảng là khoảng độ nhạy; không bảo đảm bao trọn thì thêm hậu tố."""
+    if rng is None:
+        return f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả không đổi qua các cách hiểu"
+    return f"Dữ liệu có giá trị nghi lỗi ở {cols}; khoảng độ nhạy {rng}" + (
+        "" if guaranteed else NOT_GUARANTEED
+    )
 
 
 def decide_core(
@@ -86,6 +126,7 @@ def decide_core(
     hyps: Callable[[Incident, object], list[Hypothesis]] | None = None,
     with_envelope: bool = True,
     max_hold: int | None = N_MAX_HOLD,
+    clean_view: str = "revert_event",
 ) -> Decision:
     """Luật §8.4: báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
 
@@ -98,7 +139,9 @@ def decide_core(
     - `stats[incident_id]` = (widespread, n_suspect_cur, residual) của khung nhìn sạch sẽ dùng; thiếu residual thì
       coi là 0;
     - `held_since`, `max_hold`: hạn giữ (benchmark áp hạn giữ ở replay, nên thường là None);
-    - `hyp_filter`, `hyps`, `dev`, `with_envelope`: chỗ cắm cho benchmark (bỏ giả thuyết đúng, ghi nhớ độ lệch).
+    - `hyp_filter`, `hyps`, `dev`, `with_envelope`: chỗ cắm cho benchmark (bỏ giả thuyết đúng, ghi nhớ độ lệch);
+    - `clean_view`: khung nhìn sạch mà chế độ clean sẽ hiện (`gate/policy.py`, §21.2); `stats` phải là phần dư của
+      đúng khung nhìn đó. Chỉ đổi nhãn và `Decision.clean_variant`.
     Ra: `Decision`.
     """
     stats = stats or {}
@@ -112,6 +155,7 @@ def decide_core(
         return Decision(rep.id, B, "full", B, None, None, None, "")
     ids = [i.incident_id for i in hit]
     cols = ", ".join(sorted({i.column for i in hit}))
+    guaranteed = range_guaranteed(rep.sql, schema, [(i.table, i.column, i.drift_type) for i in hit])
 
     # 2. pass: mọi cách hiểu (giả thuyết) cho kết quả lệch `full` không quá tau.
     full = get("full")
@@ -124,35 +168,75 @@ def decide_core(
     # "Không đổi qua các cách hiểu" khi đó là hiển nhiên, không phải bằng chứng: không được pass, xử lý như "không
     # biết" (DECISIONS.md, chốt khóa luận). Xét trên tập của sản phẩm, trước `hyp_filter` của benchmark.
     empty = [i for i in hit if all(trivial(h) for h in hyps(i, rep))]
+    rng = _range_text(env, rep)
     if empty:
-        return _no_alternative(
-            rep, B, hit, empty, stats, max_dev, rmin, rmax, cols, ids, held_since, max_hold
+        d = _no_alternative(
+            rep,
+            B,
+            hit,
+            empty,
+            stats,
+            max_dev,
+            rmin,
+            rmax,
+            cols,
+            ids,
+            held_since,
+            max_hold,
+            rng,
+            clean_view,
         )
-    if dv.le(max_dev, tau):
-        lo, hi = _range_text(env, rep) if env else ("—", "—")
-        label = f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả nằm trong [{lo}, {hi}]"
-        return Decision(rep.id, B, "pass", B, max_dev, rmin, rmax, label, ids)
+        d.range_guaranteed = guaranteed
+        return d
+    # Hợp đồng báo cáo (§21.1): khoảng rộng hơn `max_range_rel` thì chủ báo cáo không muốn hiện số kèm khoảng.
+    mrr = getattr(rep, "max_range_rel", None)
+    too_wide = False
+    if mrr is not None and env is not None:
+        w = dv.width_rel(env, full, rep.keys)
+        too_wide = w is not None and not dv.le(w, mrr)
+    reason = RANGE_TOO_WIDE if too_wide else ""
+    if dv.le(max_dev, tau) and not too_wide:
+        label = pass_label(cols, rng, guaranteed)
+        return Decision(
+            rep.id, B, "pass", B, max_dev, rmin, rmax, label, ids, range_guaranteed=guaranteed
+        )
 
     # 3. warn: chủ báo cáo chọn chỉ cảnh báo, hoặc đã giữ quá hạn.
     expired = max_hold is not None and held_since is not None and B - held_since >= max_hold
     if rep.owner_mode == "warn" or expired:
         label = f"Cảnh báo: {cols} có giá trị nghi lỗi"
-        return Decision(rep.id, B, "warn", B, max_dev, None, None, label, ids)
+        return Decision(
+            rep.id,
+            B,
+            "warn",
+            B,
+            max_dev,
+            None,
+            None,
+            label,
+            ids,
+            reason,
+            range_guaranteed=guaranteed,
+        )
 
     # 4. clean: biết chắc dòng nào lỗi (v2, C5: khung nhìn sạch không còn dòng vi phạm, phần dư = 0).
     if all(_clean_allowed(i, stats) for i in hit):
         n = sum(_stat(stats, i)[1] for i in hit)
-        label = f"Đã hoàn tác {n} dòng nghi lỗi ở {cols} về giá trị trước đó"
-        return Decision(rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids)
+        label = clean_label(clean_view, n, cols, rng)
+        return Decision(
+            rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, reason, clean_view, guaranteed
+        )
 
     # 5. pin: còn lại thì hiện kết quả ở lô sạch cuối cùng, trước sự cố sớm nhất.
     rb = min(i.start_batch for i in hit) - 1
     label = f"Đang hiển thị số liệu đến lô {rb}"
-    return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids)
+    return Decision(
+        rep.id, B, "pin", rb, max_dev, None, None, label, ids, reason, range_guaranteed=guaranteed
+    )
 
 
 def _no_alternative(
-    rep, B, hit, empty, stats, max_dev, rmin, rmax, cols, ids, held_since, max_hold
+    rep, B, hit, empty, stats, max_dev, rmin, rmax, cols, ids, held_since, max_hold, rng, view
 ):
     """Nhánh sau phép thử pass khi tập giả thuyết rỗng nghĩa: như khi phép thử thất bại (warn → clean → pin), cộng một
     điều kiện: chỉ clean khi khung nhìn sạch thật sự loại được dòng nghi lỗi (bộ phát hiện có đánh dấu dòng), không thì
@@ -167,8 +251,10 @@ def _no_alternative(
     marked = all(_stat(stats, i)[1] > 0 for i in hit)
     if marked and all(_clean_allowed(i, stats) for i in hit):
         n = sum(_stat(stats, i)[1] for i in hit)
-        label = f"Đã hoàn tác {n} dòng nghi lỗi ở {cols} về giá trị trước đó · {why}"
-        return Decision(rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE)
+        label = f"{clean_label(view, n, cols, rng)} · {why}"
+        return Decision(
+            rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE, view
+        )
     rb = min(i.start_batch for i in hit) - 1
     label = f"{why} · đang hiển thị số liệu đến lô {rb}"
     return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids, NO_ALTERNATIVE)

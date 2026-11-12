@@ -1,0 +1,8 @@
+id: web_share
+dashboard: shop
+kind: scalar
+keys: []
+owner: Phòng marketing
+description: Tỉ lệ đơn bán qua kênh web.
+sql: |
+  SELECT AVG(CASE WHEN channel = 'web' THEN 1.0 ELSE 0 END) AS v FROM sales

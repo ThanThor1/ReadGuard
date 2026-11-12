@@ -132,14 +132,43 @@ def variants() -> list[Config]:
     return out
 
 
+# ---- M14 (SPEC §21) --------------------------------------------------------------------------------------------
+# Tập seed giữ lại để đánh giá `gate_policy` (quy tắc rút ra từ seed 0–19, §21.2), và các cấu hình chạy trên nó: ba
+# kiểu lỗi của bảng chính, cộng ba cấu hình dùng bộ phát hiện của sản phẩm (cùng luồng dữ liệu, cache dùng lại được).
+HOLDOUT_SEEDS = list(range(20, 40))
+HOLDOUT_CONFIGS = [
+    "base_new_value",
+    "base_unit",
+    "new_value__type_null_spike",
+    "new_value__detector_rules",
+    "unit__detector_rules",
+    "unit__factor_2__detector_rules",
+]
+# Nghĩa hỗn hợp (§21.4): mỗi dòng lỗi mang một nghĩa thật trong {R, A} theo trọng số.
+MIXED = {"70_30": {"R": 0.7, "A": 0.3}, "50_50": {"R": 0.5, "A": 0.5}}
+
+
+def m14_variants() -> list[Config]:
+    """Cấu hình thêm ở M14: thí nghiệm nghĩa hỗn hợp (§21.4). Không nằm trong `variants()`, để mọi bảng, mọi phép gộp
+    của báo cáo benchmark cũ giữ nguyên tập cấu hình."""
+    out = []
+    for name, tv in MIXED.items():
+        c = base_new_value()
+        c.id = f"new_value__mixed_{name}"
+        c.drift.params = {"new_value": "X", "true_value": dict(tv)}
+        out.append(_finish(c))
+    return out
+
+
 def gen_configs(out: Path) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
-    keep = {f"{c.id}.yaml" for c in variants()}
+    all_cfgs = variants() + m14_variants()
+    keep = {f"{c.id}.yaml" for c in all_cfgs}
     for old in out.glob("*.yaml"):  # cấu hình đã bỏ ở v2 (ví dụ new_value__update_frac_0)
         if old.name not in keep:
             old.unlink()
     paths = []
-    for c in variants():
+    for c in all_cfgs:
         p = out / f"{c.id}.yaml"
         dump_config(c, p)
         paths.append(p)

@@ -11,8 +11,12 @@ Không chạy lại hệ thống: mọi kết quả báo cáo cần thiết đã
 
 v2 (C2): hạn giữ `max_hold` áp SAU quyết định của từng chiến lược, như nhau cho mọi chiến lược có giữ.
 
-Ablation 2×2 (DECISIONS.md): `lin_clean` (bỏ phép thử giả thuyết, giữ khung nhìn sạch) và `hyp_pin` (giữ phép thử,
+Ablation 2×2 (DECISIONS.md): `lin_clean` (bỏ phép thử độ nhạy, giữ khung nhìn sạch) và `hyp_pin` (giữ phép thử,
 thay khung nhìn sạch bằng pin) tách hai thành phần của `gate_revert_event`; `pin_only` là ô không có thành phần nào.
+
+M14 (SPEC §21): `gate_policy` (khung nhìn sạch theo kiểu lỗi, `POLICY`), `wap_table` (Write-Audit-Publish: cách ly mọi
+báo cáo đọc bảng có sự cố), chỉ số `err_now_*`, `bad_unlabeled_or_stale`, `range_coverage_*guaranteed`,
+`range_width_rel`. Chiến lược và chỉ số mới được thêm vào SAU các chiến lược, chỉ số cũ, nên các dòng cũ không đổi.
 """
 
 from __future__ import annotations
@@ -33,7 +37,8 @@ from cg.detect.base import NO_STATS, Incident, IncidentStats
 from cg.gate import deviation as dv
 from cg.gate.decide import decide_core
 from cg.gate.hypotheses import report_hypotheses
-from cg.gate.lineage import columns_read
+from cg.gate.lineage import columns_read, tables_read
+from cg.gate.policy import clean_view
 from cg.reports.registry import Report
 
 # Chiến lược cổng → khung nhìn sạch của chế độ clean; phần dư cũng tính trên khung nhìn đó (C13).
@@ -42,6 +47,9 @@ GATE_CLEAN_VIEW = {
     "gate_revert": "revert",
     "gate_revert_event": "revert_event",
 }
+# M14 (§21.2): chính sách khung nhìn sạch theo kiểu lỗi của `gate_policy`, rút ra từ mục 2d (seed 0–19): giá trị lạ thì
+# loại dòng, đổi đơn vị và ô trống tăng thì hoàn tác theo sự kiện. Đánh giá trên tập seed giữ lại 20–39.
+POLICY = {"new_value": "drop", "unit": "revert_event", "null_spike": "revert_event"}
 TAUS = [0.0, 0.01, 0.05]  # quét đủ mọi tổ hợp với các tham số khác
 # Các mức tau thêm cho đường Pareto (DECISIONS.md): chỉ ở tổ hợp có mọi tham số khác ở mặc định.
 TAUS_PARETO = [0.0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1]
@@ -53,7 +61,7 @@ MAX_HOLD = [None, 3, 8]
 NO_LIMIT = -1  # cách ghi max_hold = None trong metrics.csv
 HELD_MODES = {"clean", "pin", "hold"}
 # Chiến lược áp nhóm báo cáo khi group_consistency (§8.4).
-GROUP_STRATS = {*GATE_CLEAN_VIEW, "lin_clean", "hyp_pin"}
+GROUP_STRATS = {*GATE_CLEAN_VIEW, "lin_clean", "hyp_pin", "gate_policy"}
 # Generator của sự cố giả / bỏ sót mức lô (batch_fp, batch_fn): Generator(seed + 104729).
 SEED_OFFSET_FPFN = 104729
 
@@ -77,6 +85,7 @@ class Shown:
     labeled: bool
     read_batch: int
     env: tuple | None = None  # khoảng [min, max] của chế độ pass/clean
+    guaranteed: bool | None = None  # M14: khoảng có bảo đảm bao trọn khi nghĩa hỗn hợp (§21.4)
 
 
 class RunLog:
@@ -126,6 +135,7 @@ class RunLog:
         self.storage = json.loads((seed_dir / "storage.json").read_text(encoding="utf-8"))
         self.schema = {t: dict(S.COLS[t]) for t in S.LOGGED_TABLES}
         self.reads = {r.id: columns_read(r.sql, self.schema) for r in self.reports}
+        self.tables = {r.id: tables_read(r.sql, self.schema) for r in self.reports}
         self._dev: dict[tuple[int, int, str], float] = {}
         self._kinds = {r.id: (r.kind, r.keys) for r in self.reports}
 
@@ -226,7 +236,7 @@ def _pin_only(rp: Replayer, m: Moment) -> Shown:
 
 
 def _lin_clean(rp: Replayer, m: Moment) -> Shown:
-    """Ablation: không phép thử giả thuyết; clean (revert_event) nếu điều kiện clean của §8.4 đạt, ngược lại pin."""
+    """Ablation: không phép thử độ nhạy; clean (revert_event) nếu điều kiện clean của §8.4 đạt, ngược lại pin."""
     if not m.hit:
         return m.full
     if _clean_ok(m.hit, m.seen.stats):
@@ -235,22 +245,34 @@ def _lin_clean(rp: Replayer, m: Moment) -> Shown:
     return rp.pin(m)
 
 
+def _wap_table(rp: Replayer, m: Moment) -> Shown:
+    """Write-Audit-Publish theo cả bảng (M14, §21.5): có sự cố mở trên một bảng thì mọi báo cáo đọc bảng đó (dù
+    không đọc cột lỗi) giữ lần trước, như khi nhánh audit chưa được fast-forward."""
+    bad = {i.table for i in m.seen.incidents}
+    return _hold_previous(m) if bad & rp.log.tables[m.rep.id] else m.full
+
+
 def _gate(strategy: str) -> Rule:
     """Chiến lược dùng cổng `decide_core`. `hyp_pin` dùng đúng quyết định của gate_revert_event, chỉ thay clean
-    bằng pin (ablation)."""
+    bằng pin (ablation). `gate_policy` chọn khung nhìn sạch theo kiểu lỗi của các sự cố báo cáo đọc (`POLICY`)."""
     decided_by = "gate_revert_event" if strategy == "hyp_pin" else strategy
 
     def rule(rp: Replayer, m: Moment) -> Shown:
-        mode, rb, env = rp.gate(m, decided_by)
+        view = (
+            clean_view(m.rep, m.hit, POLICY)
+            if strategy == "gate_policy"
+            else GATE_CLEAN_VIEW[decided_by]
+        )
+        mode, rb, env, g = rp.gate(m, decided_by, view)
         if mode == "clean" and strategy == "hyp_pin":
             return rp.pin(m)
         if mode == "full":
             return m.full
         if mode in ("pass", "warn"):
-            return Shown(m.full.rid, mode, True, m.b, env)
+            return Shown(m.full.rid, mode, True, m.b, env, g)
         if mode == "clean":
-            rid = rp.log.res[(m.rep.id, m.b, GATE_CLEAN_VIEW[strategy])]
-            return Shown(rid, "clean", True, m.b, env)
+            rid = rp.log.res[(m.rep.id, m.b, view)]
+            return Shown(rid, "clean", True, m.b, env, g)
         return Shown(rp.full[(m.rep.id, rb)], "pin", True, rb)
 
     return rule
@@ -267,6 +289,9 @@ STRATEGY_RULES: dict[str, Rule] = {
     "gate_revert_event": _gate("gate_revert_event"),  # chiến lược chính của đề tài (C13)
     "lin_clean": _lin_clean,
     "hyp_pin": _gate("hyp_pin"),
+    # M14 (§21.2, §21.5): thêm sau, để thứ tự dòng của các chiến lược cũ không đổi.
+    "wap_table": _wap_table,
+    "gate_policy": _gate("gate_policy"),
 }
 STRATEGIES = list(STRATEGY_RULES)
 
@@ -356,10 +381,13 @@ class Replayer:
         rb = min(i.start_batch for i in m.hit) - 1
         return Shown(self.full[(m.rep.id, rb)], "pin", True, rb)
 
-    def gate(self, m: Moment, strategy: str) -> tuple[str, int, tuple | None]:
-        """(chế độ, read_batch, khoảng) theo `decide_core`, với phần dư của khung nhìn sạch của chiến lược."""
+    def gate(
+        self, m: Moment, strategy: str, view: str | None = None
+    ) -> tuple[str, int, tuple | None, bool | None]:
+        """(chế độ, read_batch, khoảng, khoảng có bảo đảm) theo `decide_core`, với phần dư của khung nhìn sạch `view`
+        (mặc định: khung nhìn của chiến lược)."""
         log, rep, b = self.log, m.rep, m.b
-        view = GATE_CLEAN_VIEW[strategy]
+        view = view or GATE_CLEAN_VIEW[strategy]
         key = (rep.id, b, m.seen.kind, m.hyp_set, m.tau, view)
         d = self._gate_memo.get(key)
         if d is not None:
@@ -402,9 +430,10 @@ class Replayer:
             dev,
             hyps,
             max_hold=None,
+            clean_view=view,
         )
         env = (json.loads(dec.range_min), json.loads(dec.range_max)) if dec.range_min else None
-        d = (dec.mode, dec.read_batch, env)
+        d = (dec.mode, dec.read_batch, env, dec.range_guaranteed)
         self._gate_memo[key] = d
         return d
 
@@ -445,7 +474,29 @@ class Replayer:
             strategy,
             combo,
             self.aff0,
+            self.full,
         )
+
+    def coverage(self, per, strategy: str) -> list[dict]:
+        """Từng cặp (báo cáo, lô) ở chế độ pass/clean có khoảng: đáp án có nằm trong khoảng không, khoảng có bảo đảm
+        không, độ rộng tương đối (§21.4). Ghi vào coverage.parquet để báo cáo tách theo báo cáo."""
+        keys = {r.id: r.keys for r in self.log.reports}
+        out = []
+        for rid, b, s in per:
+            if s.mode not in ("pass", "clean") or s.env is None:
+                continue
+            out.append(
+                {
+                    "strategy": strategy,
+                    "report_id": rid,
+                    "batch": b,
+                    "mode": s.mode,
+                    "guaranteed": s.guaranteed,
+                    "covered": dv.covered(self.log.rows(self.truth[(rid, b)]), s.env, keys[rid]),
+                    "width_rel": dv.width_rel(s.env, self.log.rows(self.full[(rid, b)]), keys[rid]),
+                }
+            )
+        return out
 
     def trace(self, per, strategy: str) -> list[dict]:
         """Vết từng lô (trace.parquet): chế độ, nhãn, lô dữ liệu và sai số so với đáp án."""
@@ -493,7 +544,9 @@ def _group_pin(log: RunLog, reps, new: dict[str, Shown], full) -> None:
             new[o.id] = Shown(full[(o.id, s.read_batch)], "pin", True, s.read_batch)
 
 
-def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params, aff0=None) -> list[dict]:
+def _metrics(
+    log: RunLog, per, truth, aff, tau, window, strat, params, aff0=None, full=None
+) -> list[dict]:
     w0, w1 = window
     rows = []
     for scope, (lo, hi) in (("", (w0, w1)), ("_all", (1, log.n))):
@@ -571,9 +624,52 @@ def _metrics(log: RunLog, per, truth, aff, tau, window, strat, params, aff0=None
             "n_held": n_held,
             "n_affected": sum(a),
         }
+        # ---- M14 (§21.4, §21.6): thêm sau các chỉ số cũ ----
+        # err_now: so số đang hiện với đáp án ở LÔ HIỆN TẠI B, cùng tập báo cáo như err_mean (phạt cả số cũ).
+        errs_now = [
+            log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel if rid in affected_reports
+        ]
+        # Lệch đáp án hiện tại quá tau mà không có nhãn, hoặc đang hiện số cũ (độ cũ > 0).
+        bad_now = sum(
+            log.dev(s.rid, truth[(rid, b)], rid) > tau + dv.EPS
+            and (not s.labeled or b - s.read_batch > 0)
+            for rid, b, s in sel
+        )
+        cov_all = _cov(log, sel, truth)
+        cov_yes = [c for c, g in cov_all if c is not None and g is True]
+        cov_no = [c for c, g in cov_all if c is not None and g is False]
+        widths = [
+            w
+            for rid, b, s in sel
+            if s.mode in ("pass", "clean") and s.env is not None and full is not None
+            for w in [dv.width_rel(s.env, log.rows(full[(rid, b)]), log._kinds[rid][1])]
+            if w is not None
+        ]
+        vals.update(
+            {
+                "err_now_mean": float(np.mean(errs_now)) if errs_now else math.nan,
+                "err_now_max": float(np.max(errs_now)) if errs_now else math.nan,
+                "bad_unlabeled_or_stale": bad_now,
+                "range_coverage_guaranteed": float(np.mean(cov_yes)) if cov_yes else math.nan,
+                "range_coverage_not_guaranteed": float(np.mean(cov_no)) if cov_no else math.nan,
+                "range_width_rel": float(np.mean(widths)) if widths else math.nan,
+            }
+        )
         for m, v in vals.items():
             rows.append(_row(log.seed, strat, params, m + scope, v))
     return rows
+
+
+def _cov(log: RunLog, sel, truth) -> list[tuple[bool | None, bool | None]]:
+    """(đáp án nằm trong khoảng?, khoảng có bảo đảm?) cho từng cặp của `sel`; (None, None) nếu không có khoảng."""
+    out = []
+    for rid, b, s in sel:
+        if s.mode in ("pass", "clean") and s.env is not None:
+            c = dv.covered(log.rows(truth[(rid, b)]), s.env, log._kinds[rid][1])
+            out.append((c, s.guaranteed))
+        else:
+            out.append((None, None))
+    return out
 
 
 def _row(seed, strat, params, metric, value) -> dict:

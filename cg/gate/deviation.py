@@ -215,3 +215,30 @@ def covered(truth: list[dict], env: tuple[list[dict], list[dict]] | None, keys) 
             if v < a and not num_equal(v, a) or v > b and not num_equal(v, b):
                 return False
     return True
+
+
+def width_rel(
+    env: tuple[list[dict], list[dict]] | None, ref: list[dict] | None, keys
+) -> float | None:
+    """Độ rộng tương đối của khoảng [min, max] (SPEC §21.1, §21.4): lớn nhất theo ô số của (max − min) / |giá trị ở
+    `ref`| (kết quả `full`); ô không có trong `ref` chia cho max(|min|, |max|). Không có khoảng (topk) thì None.
+
+    Dùng cho `max_range_rel` của hợp đồng báo cáo (cổng) và chỉ số `range_width_rel` (benchmark)."""
+    if env is None:
+        return None
+    keys = tuple(keys or ())
+    base = {tuple(r.get(x) for x in keys): r for r in (ref or [])}
+    out = 0.0
+    for lo, hi in zip(env[0], env[1], strict=True):
+        k = tuple(lo.get(x) for x in keys)
+        for c, a in lo.items():
+            b = hi.get(c)
+            if c in keys or not _isnum(a) or not _isnum(b):
+                continue
+            r = base.get(k, {}).get(c)
+            den = abs(r) if _isnum(r) else max(abs(a), abs(b))
+            span = abs(b - a)
+            if span <= EPS * max(1.0, abs(b)):
+                continue
+            out = max(out, span / max(den, 1e-12))
+    return out

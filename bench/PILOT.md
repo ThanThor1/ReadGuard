@@ -814,3 +814,50 @@ Nguyên nhân (đã kiểm ở seed 0, 20/20 seed như nhau):
 Phần còn lại là giới hạn của bộ phát hiện bằng luật (ngưỡng 5 và cách ước hệ số theo lũy thừa 10):
 với oracle cùng hệ số 2 (`unit__factor_2`), cổng có sai số 0,00193 so với 0,00194 của `cb_branch` và không có số sai
 không nhãn. Theo phạm vi đã chốt, không sửa bộ phát hiện; ghi ở mục giới hạn của khóa luận.
+
+## M14: chạy lại các bậc sau khi thêm hợp đồng báo cáo, gate_policy, wap_table, chỉ số mới (2026-11-12)
+
+Đặc tả: SPEC §21; quyết định: DECISIONS.md, mục M14. Script chạy và nhật ký: `runs/m14/` (`pilot.py`, `tier.py`,
+`check_tier.py`, `*.log`). Bản chụp trước M14: mọi `metrics.parquet`, `trace.parquet` theo seed và báo cáo sinh bằng
+code của commit ea71ff2 trên cùng `runs/`.
+
+**Khớp từng byte (nguyên tắc §21).** Chạy lại không cache `base_new_value`, `base_unit`, `new_value__type_null_spike`
+seed 0 SF 0.1: `results`, `incidents`, `marking` giống hệt `runs/`. Sau replay lại, dòng của 10 chiến lược cũ và chỉ
+số cũ trong `metrics.parquet`, `trace.parquet` giống hệt bản chụp ở **760/760 seed**. Báo cáo mới chứa mọi dòng của báo
+cáo trước M14 (nguyên văn, hoặc là tiền tố của dòng có thêm cột), trừ các ngoại lệ đã khai báo (thời điểm, commit,
+"phép thử giả thuyết" → "phép thử độ nhạy").
+
+| Bậc | Việc | Thời gian | Cổng |
+|---|---|---|---|
+| 1 smoke | `runs_smoke_m14/`: 3 cấu hình gốc + 2 cấu hình nghĩa hỗn hợp, SF 0.01, seed 0 | 61 s + 14 s báo cáo | ĐẠT: 0 lỗi, đủ file (thêm `coverage.parquet`), mọi sự cố đóng ở F = 20, báo cáo sinh được |
+| 2 pilot | 2 cấu hình nghĩa hỗn hợp seed 0; replay lại seed 0 của 12 cấu hình pilot | 205 s | ĐẠT: P1, P11 cho cấu hình mới; bất biến §11.5 cho gate_policy, wap_table; dòng cũ khớp 12/12 |
+| 3 vừa | nghĩa hỗn hợp seed 1–4; replay lại seed 0–4 của 40 cấu hình | 850 s | ĐẠT: 0 lỗi; dòng cũ khớp 190/190 seed; bất biến, sự cố đóng, NaN, điều kiện clean |
+| 4 full | nghĩa hỗn hợp seed 5–19; replay lại seed 5–19; tập giữ lại 6 cấu hình × seed 20–39 (`runs_holdout/`) | 3266 s, cộng `plot`, `report` (2 phút, đỉnh 4,5 GB RAM) | Xem dưới |
+
+**Bậc 4.** 0 lần chạy lỗi; dòng cũ khớp 760/760 seed; bất biến §11.5 cho gate_policy 1040/1040 (wrong_unlabeled,
+wrong_releases, unnecessary_holds) và 520/520 (pass đúng đáp án); không NaN; mọi sự cố có lô sửa đều đóng. Điều kiện
+clean vế (b) có vi phạm, **cùng loại đã được chấp nhận ở bậc 4 trước** ("giữ giá cũ", `top10_parts`, drift
+unit, đánh đổi chứ không phải lỗi; không dừng):
+- seed 0–19: đúng 15 cặp cũ của `unit__duration_20` (seed 5, 7, 11, 15), không có cặp mới;
+- tập giữ lại: `base_unit` seed 32 lô 13–19, `top10_parts`, gate_revert_event 0.2, gate_drop 0.1, cb_branch 0.2 (cùng
+  các cặp ở `unit__detector_rules` seed 32, cùng luồng dữ liệu). gate_policy dùng hoàn tác theo sự kiện ở unit nên có
+  cùng sai số.
+
+Sửa trong lúc chạy: `report` bị tràn RAM (exit 137) vì `Data` giữ `metrics.csv` (~150 MB mỗi cấu hình sau M14) của cả
+40 cấu hình; giới hạn bộ nhớ đệm còn 3 cấu hình gần nhất, cột chữ dạng `category`. Số liệu không đổi.
+
+**Kết quả chính của M14** (chi tiết: `BAO_CAO_BENCHMARK.md`, ý 8–11 của "Kết quả chính", mục 12–16):
+- gate_policy trên tập giữ lại: new_value thấp hơn gate_revert_event (0.0008 so với 0.0009, hiệu −0.0002) và bằng
+  gate_drop; unit, null_spike bằng gate_revert_event. Trùng đúng chiều đo trên seed 0–19 (mục 12.3). Một sự cố một kiểu
+  lỗi thì gate_policy trùng hẳn gate_drop (new_value) hoặc gate_revert_event (unit, null_spike), nên chỉ là "chọn đúng
+  một trong hai", không hơn cả hai.
+- Nghĩa hỗn hợp: coverage của báo cáo "bảo đảm" = 1.000 ở cả hai cấu hình; báo cáo "không bảo đảm" 0.602 (70/30) và
+  0.535 (50/50): `q1` 0.265 / 0.135, `avg_qty_by_flag` 0.540 / 0.470; `return_rate` (AVG, không bảo đảm) vẫn 1.000 vì mẫu
+  số không đổi giữa các giả thuyết thay giá trị.
+- wap_table khác cb_single (giữ ít hơn 20 lần mỗi lần chạy: `orders_total`, `order_status_mix`), nhưng giữ không cần
+  thiết 80–100 lần nhiều hơn cb_branch; err_mean bằng cb_branch.
+- err_now_mean trùng err_mean (chênh 0): err_mean đã so với đáp án ở lô hiện tại. bad_unlabeled_or_stale: cổng 0 ở
+  new_value và unit (cb_branch 60, 57); null_spike cổng 30 so với cb_branch 40 (cổng pin nên số cũ vẫn bị tính).
+- Chỗ cổng thua (mục 16): err_mean của gate_revert_event cao hơn gate_drop ở 12 cấu hình new_value (hiệu ≤ 0.0008);
+  wrong_releases cao hơn cb_branch và wap_table ở `unit__recall_0.5` (0.40 so với 0). Không có chỗ nào gate_policy
+  thua đối chứng trên tập giữ lại.
