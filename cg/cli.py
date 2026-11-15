@@ -182,6 +182,27 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+# Thư viện của từng extra: thiếu thì báo cách cài, không in traceback (M16, SPEC §23.3).
+EXTRAS = {
+    "trino": "trino",
+    "pyiceberg": "trino",
+    "fastapi": "web",
+    "uvicorn": "web",
+    "jinja2": "web",
+    "starlette": "web",
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return int(args.fn(args) or 0)
+    try:
+        return int(args.fn(args) or 0)
+    except ModuleNotFoundError as e:
+        extra = EXTRAS.get((e.name or "").split(".")[0])
+        if extra is None:
+            raise
+        print(
+            f"Lỗi: lệnh này cần thư viện `{e.name}`. Cài thêm: pip install 'cg[{extra}]' "
+            "(lệnh incident dùng được không cần Iceberg khi thêm --store <file.duckdb>)."
+        )
+        return 2

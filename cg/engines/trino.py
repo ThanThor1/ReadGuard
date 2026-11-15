@@ -17,7 +17,8 @@ Mỗi lô B, `TrinoGate.serve_batch`:
 Có nơi lưu thao tác (`actions`, SPEC §19): đầu lô áp dụng thao tác đang chờ, và lớp ghi đè `cg/ops/override.py` đặt
 giữa sự cố đọc từ Iceberg và `decide_core`. Không có thao tác thì quyết định giống hệt.
 
-Kết nối qua biến môi trường: CG_TRINO_HOST, CG_TRINO_PORT, CG_ICEBERG_REST, CG_S3_ENDPOINT, CG_S3_KEY, CG_S3_SECRET;
+Kết nối qua biến môi trường: CG_TRINO_HOST, CG_TRINO_PORT, CG_TRINO_USER, CG_TRINO_PASSWORD, CG_TRINO_SCHEME,
+CG_ICEBERG_REST, CG_S3_ENDPOINT, CG_S3_KEY, CG_S3_SECRET, CG_S3_REGION;
 CG_NAMESPACE là namespace (mặc định `cg`; tên cũ CG_M7_NS vẫn nhận).
 """
 
@@ -156,15 +157,29 @@ def env(k: str, d: str) -> str:
 
 
 def trino_conn(schema: str | None = None):
-    """Kết nối Trino (catalog `iceberg`, schema tùy chọn) theo biến môi trường."""
+    """Kết nối Trino (catalog `iceberg`, schema tùy chọn) theo biến môi trường.
+
+    CG_TRINO_USER (mặc định `cg`); có CG_TRINO_PASSWORD thì đăng nhập bằng mật khẩu qua HTTPS (Trino chỉ nhận mật
+    khẩu trên HTTPS); CG_TRINO_SCHEME ghi đè giao thức (`http` | `https`). Không đặt biến nào thì như trước M16.
+    """
     import trino
 
+    password = os.environ.get("CG_TRINO_PASSWORD")
+    more = {}
+    if password:
+        more = {
+            "auth": trino.auth.BasicAuthentication(env("CG_TRINO_USER", "cg"), password),
+            "http_scheme": "https",
+        }
+    if os.environ.get("CG_TRINO_SCHEME"):
+        more["http_scheme"] = os.environ["CG_TRINO_SCHEME"]
     return trino.dbapi.connect(
         host=env("CG_TRINO_HOST", "localhost"),
         port=int(env("CG_TRINO_PORT", "18080")),
-        user="cg",
+        user=env("CG_TRINO_USER", "cg"),
         catalog=CATALOG,
         schema=schema,
+        **more,
     )
 
 
@@ -180,7 +195,7 @@ def iceberg_catalog():
             "s3.endpoint": env("CG_S3_ENDPOINT", "http://localhost:19000"),
             "s3.access-key-id": env("CG_S3_KEY", "minioadmin"),
             "s3.secret-access-key": env("CG_S3_SECRET", "minioadmin"),
-            "s3.region": "us-east-1",
+            "s3.region": env("CG_S3_REGION", "us-east-1"),
             "s3.path-style-access": "true",
         },
     )

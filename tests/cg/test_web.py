@@ -292,3 +292,56 @@ def test_web_ghi_gia_tri_da_thay_va_bao_gia_tri_moi(web):
     source.incidents = lambda: pd.concat([_inc(), base, derived])
     html = get(url + "/")
     assert "Có giá trị mới sau khi bạn xác nhận: &#39;Y&#39;" in html
+
+
+# ---- M16 (SPEC §23.2): đăng nhập trang theo dõi ---------------------------------------------------------------------
+def test_dang_nhap_khi_dat_bien_moi_truong(tmp_path, monkeypatch):
+    """Đặt CG_WEB_USER, CG_WEB_PASSWORD: thiếu hoặc sai mật khẩu thì 401, đúng thì vào được; POST cũng bị chặn."""
+    import base64
+
+    monkeypatch.setenv("CG_WEB_USER", "lan")
+    monkeypatch.setenv("CG_WEB_PASSWORD", "bi-mat")
+    store = A.DuckActions(tmp_path / "a.duckdb")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = run(Source(store), "127.0.0.1", port, background=True)
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    url = f"http://127.0.0.1:{port}"
+
+    def call(path, pw=None, data=None):
+        req = urllib.request.Request(url + path, data=data)
+        if pw is not None:
+            req.add_header(
+                "Authorization", "Basic " + base64.b64encode(f"lan:{pw}".encode()).decode()
+            )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    try:
+        assert call("/") == 401
+        assert call("/", "sai") == 401
+        assert call("/", "bi-mat") == 200
+        form = urllib.parse.urlencode({"actor": "Lan", "reason": "x", **SEEN}).encode()
+        assert call(f"/su-co/{urllib.parse.quote(INC)}/xac-nhan", data=form) == 401
+        assert store.read() == []
+    finally:
+        server.should_exit = True
+
+
+def test_thieu_extra_bao_cach_cai(monkeypatch, capsys):
+    """Thiếu thư viện của một extra: in cách cài, mã thoát 2, không traceback (SPEC §23.3)."""
+    import cg.cli as cli
+
+    def boom(_):
+        raise ModuleNotFoundError("No module named 'pyiceberg'", name="pyiceberg")
+
+    monkeypatch.setattr(cli, "_incident", boom)
+    assert cli.main(["incident", "list"]) == 2
+    assert "cg[trino]" in capsys.readouterr().out

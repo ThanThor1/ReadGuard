@@ -7,17 +7,23 @@
 
 Trang chỉ đọc `report_results`, `gate_incidents`, `incident_actions` (`cg/web/view.py`); nút bấm gọi đúng hàm mà lệnh
 `python -m cg incident …` gọi (`cg/ops/actions.py::request`). Không có logic quyết định ở đây.
+
+Đăng nhập (M16, SPEC §23.2): đặt CG_WEB_USER và CG_WEB_PASSWORD thì mọi đường dẫn đòi HTTP Basic; không đặt thì
+trang mở như trước (chỉ nên dùng trong mạng nội bộ).
 """
 
 from __future__ import annotations
 
+import base64
+import hmac
 import json
+import os
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
 import pandas as pd
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from cg.ops import actions as A
@@ -67,6 +73,21 @@ def _empty_results() -> pd.DataFrame:
 def make_app(source) -> FastAPI:
     """Ứng dụng web trên một nguồn dữ liệu (`IcebergSource`, hoặc nguồn giả trong test)."""
     app = FastAPI(title="ContractGate", docs_url=None, redoc_url=None, openapi_url=None)
+
+    user, password = os.environ.get("CG_WEB_USER"), os.environ.get("CG_WEB_PASSWORD")
+    if user and password:
+        expect = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+        @app.middleware("http")
+        async def basic_auth(request: Request, call_next):
+            got = request.headers.get("authorization", "")
+            if not hmac.compare_digest(got.encode(), expect.encode()):
+                return Response(
+                    "Cần đăng nhập.",
+                    status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="ContractGate"'},
+                )
+            return await call_next(request)
 
     def load():
         res = source.results()

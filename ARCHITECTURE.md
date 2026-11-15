@@ -88,7 +88,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột lấy ở đâu? (từ cấu hình đang dùng) |
 | `cg/clock.py` | Mỗi pha của một lô tốn bao lâu? |
 | `cg/state/incremental.py` | Trạng thái lô 0 dựng thế nào? Áp một lô lên `cur`, `lastclean`, `replay` ra sao? |
-| `cg/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? |
+| `cg/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? Khung nhìn sạch theo phạm vi sự cố (M16)? |
 | `cg/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
 | `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
 | `cg/detect/rules.py` | Bộ phát hiện bằng luật thống kê |
@@ -140,6 +140,9 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `demo/cli.py`, `demo/__main__.py` | Lệnh `python -m demo …` nào gọi hàm nào? |
 | `demo/decide.py` | Sản phẩm quyết định gì ở một lô? (DuckDB, không cần Docker) |
 | `demo/vi_du.py` | Số liệu ví dụ cửa hàng trên slide (`python -m demo vi-du`, M14) |
+| `demo/tlc/data.py` | Dữ liệu NYC TLC lấy ở đâu, lấy mẫu và chia lô thế nào? (M15) |
+| `demo/tlc/study.py` | Dữ liệu thật đi qua sản phẩm ra sao? So cổng với `cb_branch`, `wap_table` bằng chỉ số nào khi không có đáp án? (M15) |
+| `demo/tlc/report.py` | Báo cáo nghiên cứu trường hợp `demo/tlc/BAO_CAO_TLC.md` (`python -m demo tlc`, M15) |
 | `demo/load.py` | Dữ liệu giả lập vào Iceberg thế nào? |
 | `demo/serve.py` | Chạy cổng trên Trino kèm bảng cho dashboard và so với DuckDB |
 | `demo/check.py` | Mọi biến thể trên Trino có khớp DuckDB không? (T2) |

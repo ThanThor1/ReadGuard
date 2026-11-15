@@ -53,7 +53,17 @@ def serve(
     try:
         while True:
             for b in gate.pending(until):
-                served = gate.serve_batch(b)
+                try:
+                    served = gate.serve_batch(b)
+                except Exception as e:
+                    # Ghi rõ lô nào hỏng rồi dừng, không tự bỏ qua lô (lô sau dựa vào trạng thái của lô trước).
+                    # Lô hỏng giữa chừng có thể đã áp một phần vào sổ sách cục bộ, nên cách chạy lại an toàn là
+                    # --reset: xử lý lại từ lô 0, nhật ký thao tác của người vận hành vẫn giữ (SPEC §23.3).
+                    log(
+                        f"lô {b}: LỖI {type(e).__name__}: {e}. Dịch vụ dừng; sửa nguyên nhân rồi chạy lại "
+                        "với --reset để xử lý lại từ lô 0."
+                    )
+                    raise
                 log(summary(served))
             done = gate.state.last()
             if once or (until is not None and done >= until):

@@ -46,7 +46,13 @@ from cg.gate.policy import clean_view
 from cg.ops.override import GateView, Overrides
 from cg.reports.registry import Report
 from cg.state.incremental import apply_batch
-from cg.state.views import create_hyp_view, create_static_views, hyp_variant, schema_of
+from cg.state.views import (
+    clean_schema_for,
+    create_hyp_view,
+    create_static_views,
+    hyp_variant,
+    schema_of,
+)
 
 
 @dataclass
@@ -89,6 +95,8 @@ class ContractGate:
         # state/views.py: full và ba khung nhìn sạch (revert, drop, revert_event), là view nên luôn theo lô mới nhất
         create_static_views(con)
         self._hyp_views: set[str] = set()  # tên biến thể giả thuyết đã có view, để không tạo lại
+        # report_id → schema của khung nhìn sạch mà báo cáo hiện ở chế độ clean, theo lần `decide` gần nhất (§23.5)
+        self.clean_schemas: dict[str, str] = {}
         # Thao tác của người vận hành (SPEC §19): nơi lưu `incident_actions`; None = không có (benchmark)
         self.ops = Overrides(actions, con) if actions is not None else None
         self._last_incidents: list[
@@ -159,7 +167,12 @@ class ContractGate:
         for rep in reports:
             # gate/policy.py: khung nhìn sạch của báo cáo (theo kiểu lỗi của các sự cố nó đọc)
             read = columns_read_cached(rep.sql, schema)
-            view = clean_view(rep, [i for i in incidents if (i.table, i.column) in read], policy)
+            hit = [i for i in incidents if (i.table, i.column) in read]
+            view = clean_view(rep, hit, policy)
+            # state/views.py: chỉ làm sạch lỗi ở cột của sự cố mà báo cáo đọc; dòng nghi lỗi ở cột khác giữ nguyên
+            self.clean_schemas[rep.id] = clean_schema_for(
+                self.con, view, sorted({i.column for i in hit})
+            )
             # Phần dư của khung nhìn đó, dạng (lan rộng, số dòng nghi lỗi, phần dư)
             stats = {k: v.for_view(view) for k, v in st_stats.items()}
             # gate/decide.py: lineage → giả thuyết → độ lệch → full | pass | warn | clean | pin
@@ -196,6 +209,14 @@ class ContractGate:
                 self._hyp_views.add(variant)
             variants.append(variant)
         return variants
+
+    def shown(self, rep: Report, d: Decision) -> list[dict] | None:
+        """Kết quả báo cáo hiển thị theo quyết định `d` của lần `decide` gần nhất: dữ liệu đầy đủ (full, pass, warn)
+        hoặc khung nhìn sạch của báo cáo (clean). Chế độ pin hiện kết quả một lô trước (nơi gọi giữ lịch sử): None."""
+        if d.mode == "pin":
+            return None
+        sch = self.clean_schemas[rep.id] if d.mode == "clean" else "v_full"
+        return run_report(self.con, sch, rep.sql, rep.keys)
 
     def _runner(self, rep: Report):
         """Tạo hàm `get(variant)` cho `decide_core`: kết quả của báo cáo `rep` trên một biến thể.

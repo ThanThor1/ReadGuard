@@ -22,6 +22,7 @@ uv pip install --python .venv-cg/bin/python -e "./cg[trino]" -e ./bench -e ./dem
 ```
 
 Chỉ dùng sản phẩm: `uv pip install -e ./cg` (thêm `[trino]` để chạy trên Trino + Iceberg, `[web]` cho trang theo dõi).
+Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của sản phẩm: [`cg/README.md`](cg/README.md) (M16).
 
 ## Dùng ContractGate cho dữ liệu của bạn (SPEC §20)
 
@@ -96,6 +97,18 @@ Markdown cho hai ví dụ (60 đơn trả hàng ghi `PENDING_REFUND`; 2% đơn s
 năm báo cáo: đáp án, chỉ cảnh báo, `cb_branch`, `gate_revert_event`, `gate_policy`, chế độ và nhãn. Mọi số trên slide
 lấy từ bảng này; ảnh chụp `tests/demo/snapshots/vi_du.md` giữ bảng không đổi (test `tests/demo/test_vi_du.py`).
 
+Nghiên cứu trường hợp trên dữ liệu thật (M15, SPEC §22), không cần Docker:
+
+```bash
+.venv-cg/bin/python -m demo tlc-fetch                         # tải 9 tháng Yellow Taxi (~520 MB), dựng mẫu 1/20
+.venv-cg/bin/python -m demo tlc                               # demo/tlc/BAO_CAO_TLC.md
+```
+
+35 tuần chuyến đi thật của NYC TLC đi qua sản phẩm với `RulesDetector`, không chèn lỗi, không có đáp án. Bộ phát hiện
+tự mở sự cố khi mã hãng 6 và 7 xuất hiện và khi ô trống `RatecodeID` tăng vọt; báo cáo so cổng với `cb_branch` và
+`wap_table` bằng số cặp hiện số cũ và độ cũ, kèm kịch bản người vận hành xác nhận. Kết quả:
+[`demo/tlc/BAO_CAO_TLC.md`](demo/tlc/BAO_CAO_TLC.md). Test `tests/demo/test_tlc.py` chạy trên mẫu nhỏ 1/400 đi kèm repo.
+
 Trên hạ tầng thật (SPEC §14): cần Docker, khoảng 6 GB RAM trống, và các lần chạy DuckDB
 `bench/runs/base_unit/seed=0`, `bench/runs/base_new_value/seed=0` (`bench run` rồi `bench replay`), vì bước nạp sinh
 lại chính lần chạy đó và so kết quả với nó.
@@ -131,6 +144,10 @@ $PY -m cg incident accept l_returnflag@10 --by Lan --reason "mã trả hàng m�
 $PY -m cg incident reopen l_returnflag@10 --by Lan --reason "xác nhận nhầm"
 $PY -m cg incident list                                           # nhật ký thao tác (bảng incident_actions)
 ```
+
+Khi triển khai thật (M16, SPEC §23): đặt `CG_WEB_USER` và `CG_WEB_PASSWORD` để trang theo dõi đòi đăng nhập,
+`CG_TRINO_PASSWORD` để đăng nhập Trino qua HTTPS, và khóa S3 riêng thay cho giá trị mặc định của demo. Giới hạn: khung
+nhìn sạch theo phạm vi sự cố (§23.5) mới có trên đường DuckDB, `TrinoGate` chưa có.
 
 "Xác nhận không phải lỗi" tác động theo chữ ký lỗi (bảng, cột, kiểu, giá trị lạ), có hiệu lực từ lô kế tiếp, không sửa
 quyết định đã qua. Không có thao tác nào thì quyết định giống hệt trước M12. Bấm hai lần chỉ ghi một lần.

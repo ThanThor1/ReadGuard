@@ -1,8 +1,9 @@
 # Sản phẩm ContractGate. Cài riêng được: uv pip install -e ./cg  (thêm [trino] để chạy trên Trino + Iceberg)
 [project]
 name = "cg"
-version = "0.2.0"
+version = "0.3.0"
 description = "ContractGate: cách ly theo từng báo cáo ở tầng đọc"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["duckdb>=1.1", "sqlglot>=25", "pandas", "pyarrow", "numpy", "pyyaml"]
 

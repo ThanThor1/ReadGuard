@@ -28,6 +28,12 @@ class Hypothesis:
     is_truth: bool  # dùng khi chạy thí nghiệm "bỏ cách hiểu đúng"
 
 
+def sql_str(v) -> str:
+    """Hằng chuỗi SQL của một giá trị dữ liệu: dấu nháy đơn được nhân đôi, để giá trị như O'Brien không làm hỏng
+    (hay chèn mã vào) câu SQL của view giả thuyết. Đúng cho cả DuckDB và Trino."""
+    return "'" + str(v).replace("'", "''") + "'"
+
+
 def fmt_num(x: float) -> str:
     """Số gọn cho tên và SQL của giả thuyết, ví dụ 1000.0 → "1000"."""
     return f"{float(x):g}"
@@ -49,7 +55,7 @@ def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list
             else {str(true_value)}
         )
         out = [
-            Hypothesis(f"as:{v}", "replace", f"'{v}'", str(v) in truths)
+            Hypothesis(f"as:{v}", "replace", sql_str(v), str(v) in truths)
             for v in inc.params.get("known_values", [])
         ]
         return out + [Hypothesis("drop", "drop", None, False)]
