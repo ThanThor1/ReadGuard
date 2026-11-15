@@ -1,0 +1,9 @@
+id: ti_le_the
+dashboard: tai_chinh
+kind: scalar
+keys: []
+threshold: 0.01
+owner: Phòng tài chính
+description: Tỉ lệ chuyến thanh toán bằng thẻ.
+sql: |
+  SELECT AVG(CASE WHEN payment_type = 1 THEN 1.0 ELSE 0 END) AS v FROM trips

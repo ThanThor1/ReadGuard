@@ -1,0 +1,9 @@
+id: ti_le_san_bay
+dashboard: van_hanh
+kind: scalar
+keys: []
+threshold: 0.01
+owner: Phòng vận hành
+description: Tỉ lệ chuyến theo biểu giá sân bay (JFK, Newark).
+sql: |
+  SELECT AVG(CASE WHEN RatecodeID IN (2, 3) THEN 1.0 ELSE 0 END) AS v FROM trips

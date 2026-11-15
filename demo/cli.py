@@ -1,4 +1,4 @@
-"""CLI của demo: python -m demo <lệnh> (SPEC §14). Cần `deploy/` đang chạy, trừ lệnh `decide`."""
+"""CLI của demo: python -m demo <lệnh> (SPEC §14). Cần `deploy/` đang chạy, trừ `decide`, `vi-du`, `tlc`, `tlc-fetch`."""
 
 from __future__ import annotations
 
@@ -25,6 +25,37 @@ def _vi_du(a) -> int:
         print(f"Đã ghi {a.out}")
     else:
         print(text, end="")
+    return 0
+
+
+def _tlc(a) -> int:
+    from demo.tlc import data as D
+    from demo.tlc import report as R
+
+    if not D.STUDY_SAMPLE.exists():
+        print(
+            f"Chưa có mẫu {D.STUDY_SAMPLE}. Chạy trước: python -m demo tlc-fetch (cần mạng, tải khoảng 520 MB)."
+        )
+        return 1
+    text = R.markdown()
+    with open(a.out, "w", encoding="utf-8") as f:
+        f.write(text)
+    print(f"Đã ghi {a.out}")
+    return 0
+
+
+def _tlc_fetch(a) -> int:
+    from demo.tlc import data as D
+
+    raw = Path(a.raw_dir)
+    D.fetch(raw)
+    n = D.build_sample(raw, D.STUDY_SAMPLE, D.STUDY_EVERY)
+    print(f"Mẫu nghiên cứu 1/{D.STUDY_EVERY}: {n} chuyến → {D.STUDY_SAMPLE}")
+    if a.rebuild_small:
+        n = D.build_sample(raw, D.SMALL_SAMPLE, D.SMALL_EVERY)
+        print(f"Mẫu nhỏ 1/{D.SMALL_EVERY}: {n} chuyến → {D.SMALL_SAMPLE}")
+        D.monthly_counts(raw)
+        print(f"Bảng đếm theo tháng → {D.COUNTS_CSV}")
     return 0
 
 
@@ -82,6 +113,31 @@ def build_parser() -> argparse.ArgumentParser:
     )
     v.add_argument("--out", help="ghi ra file Markdown thay vì in ra màn hình")
     v.set_defaults(fn=_vi_du)
+
+    tl = sub.add_parser(
+        "tlc",
+        help="Nghiên cứu trường hợp NYC TLC trên dữ liệu thật → BAO_CAO_TLC.md (M15, SPEC §22)",
+    )
+    tl.add_argument(
+        "--out", default=str(Path(__file__).resolve().parent / "tlc" / "BAO_CAO_TLC.md")
+    )
+    tl.set_defaults(fn=_tlc)
+
+    tf = sub.add_parser(
+        "tlc-fetch",
+        help="Tải 9 tháng Yellow Taxi (khoảng 520 MB) và dựng mẫu 1/20 vào demo/tlc/cache/",
+    )
+    tf.add_argument(
+        "--raw-dir",
+        default=str(Path(__file__).resolve().parent / "tlc" / "cache" / "raw"),
+        help="thư mục chứa file tháng đã tải (giữ lại để khỏi tải lại; xóa được)",
+    )
+    tf.add_argument(
+        "--rebuild-small",
+        action="store_true",
+        help="dựng lại cả mẫu nhỏ 1/400 và bảng đếm theo tháng đi kèm repo (demo/tlc/mau/)",
+    )
+    tf.set_defaults(fn=_tlc_fetch)
 
     lt = sub.add_parser(
         "load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot"

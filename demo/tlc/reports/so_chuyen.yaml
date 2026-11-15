@@ -1,0 +1,9 @@
+id: so_chuyen
+dashboard: van_hanh
+kind: scalar
+keys: []
+threshold: 0.01
+owner: Phòng vận hành
+description: Tổng số chuyến từ 07/2024.
+sql: |
+  SELECT COUNT(*) AS v FROM trips

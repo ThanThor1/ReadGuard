@@ -14,4 +14,7 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 # Folder này chính là package `demo`.
 package-dir = { "demo" = "." }
-packages = ["demo"]
+packages = ["demo", "demo.tlc"]
+
+[tool.setuptools.package-data]
+"demo.tlc" = ["contractgate.yaml", "reports/*.yaml", "mau/*"]

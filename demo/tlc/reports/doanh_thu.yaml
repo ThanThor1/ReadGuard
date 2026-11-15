@@ -1,0 +1,9 @@
+id: doanh_thu
+dashboard: tai_chinh
+kind: scalar
+keys: []
+threshold: 0.01
+owner: Phòng tài chính
+description: Tổng tiền khách trả (USD) từ 07/2024.
+sql: |
+  SELECT SUM(total_amount) AS v FROM trips

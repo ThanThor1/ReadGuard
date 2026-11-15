@@ -1,0 +1,9 @@
+id: chuyen_theo_hang
+dashboard: van_hanh
+kind: grouped
+keys: [VendorID]
+threshold: 0.01
+owner: Phòng vận hành
+description: Số chuyến theo hãng cung cấp thiết bị.
+sql: |
+  SELECT VendorID, COUNT(*) AS n FROM trips GROUP BY VendorID

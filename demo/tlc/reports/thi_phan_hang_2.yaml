@@ -1,0 +1,9 @@
+id: thi_phan_hang_2
+dashboard: van_hanh
+kind: scalar
+keys: []
+threshold: 0.01
+owner: Phòng vận hành
+description: Tỉ lệ chuyến do hãng mã 2 ghi.
+sql: |
+  SELECT AVG(CASE WHEN VendorID = 2 THEN 1.0 ELSE 0 END) AS v FROM trips

@@ -1,0 +1,9 @@
+id: gia_moi_dam
+dashboard: tai_chinh
+kind: scalar
+keys: []
+threshold: 0.01
+owner: Phòng tài chính
+description: Cước trung bình mỗi dặm (USD).
+sql: |
+  SELECT SUM(fare_amount) / SUM(trip_distance) AS v FROM trips WHERE trip_distance > 0

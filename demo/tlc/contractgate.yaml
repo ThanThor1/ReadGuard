@@ -1,0 +1,23 @@
+# Cấu hình ContractGate cho hồ sơ chuyến đi Yellow Taxi của NYC TLC (M15, SPEC §22). Tên cột đúng như nguồn.
+tables:
+  trips:
+    key: [trip_id]
+    columns:
+      trip_id: BIGINT              # khóa tự đánh: năm-tháng × 10^7 + số thứ tự dòng trong file (demo/tlc/data.py)
+      VendorID: BIGINT             # mã hãng cung cấp thiết bị ghi chuyến
+      tpep_pickup_datetime: TIMESTAMP
+      passenger_count: BIGINT
+      trip_distance: DOUBLE
+      RatecodeID: BIGINT           # mã biểu giá (1 chuẩn, 2 JFK, 3 Newark, …)
+      PULocationID: BIGINT
+      payment_type: BIGINT         # 1 thẻ, 2 tiền mặt, …
+      fare_amount: DOUBLE
+      tip_amount: DOUBLE
+      total_amount: DOUBLE
+monitor:
+  table: trips
+  columns:
+    VendorID: {rule: new_value}
+    payment_type: {rule: new_value}
+    RatecodeID: {rule: null_spike}
+detector: rules
