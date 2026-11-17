@@ -101,13 +101,19 @@ def test_thu_hep_gia_thuyet_tha_cancelled(con):
 
 def test_nhan_tieng_viet(con):
     """Kỳ vọng đổi có chủ đích ở M14 (§21.3, DECISIONS.md): khoảng gọi là "khoảng độ nhạy", nhãn clean nói rõ cách
-    làm sạch và kèm khoảng, số viết kiểu Việt Nam."""
+    làm sạch, số viết kiểu Việt Nam. Đổi lần nữa ở M17 (§21.9, DECISIONS.md): báo cáo scalar một cột số liệt kê kết
+    quả theo từng cách hiểu thay cho khoảng."""
     d, _ = _decide(con, "net_revenue", 0.05)
-    assert (
-        d.label == "Dữ liệu có giá trị nghi lỗi ở status; khoảng độ nhạy [846.000.000; 864.000.000]"
+    assert d.label == (
+        "Dữ liệu có giá trị nghi lỗi ở status; kết quả theo từng cách hiểu: "
+        "nếu giá trị lạ thật ra là COMPLETED: 864.000.000 · nếu giá trị lạ thật ra là CANCELLED: 864.000.000 · "
+        "nếu giá trị lạ thật ra là REFUNDED: 846.000.000 · nếu không tính các dòng nghi lỗi: 846.000.000 · "
+        "nếu giữ nguyên dữ liệu hiện có: 864.000.000"
     )
     d, _ = _decide(con, "cancelled", 0.0)
     assert d.label == (
-        "Số theo dữ liệu trước sự cố: đã hoàn tác 60 dòng nghi lỗi ở status. "
-        "Nếu tính theo các cách hiểu khác: [120; 180]."
+        "Số theo dữ liệu trước sự cố: đã hoàn tác 60 dòng nghi lỗi ở status. Theo từng cách hiểu: "
+        "nếu giá trị lạ thật ra là COMPLETED: 120 · nếu giá trị lạ thật ra là CANCELLED: 180 · "
+        "nếu giá trị lạ thật ra là REFUNDED: 120 · nếu không tính các dòng nghi lỗi: 120 · "
+        "nếu giữ nguyên dữ liệu hiện có: 120."
     )

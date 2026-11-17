@@ -7,8 +7,8 @@ dữ liệu nào.
 | Chế độ | Khi nào | Báo cáo hiển thị |
 |---|---|---|
 | `full` | báo cáo không đọc cột lỗi | số hiện tại |
-| `pass` | mọi cách hiểu giá trị lỗi cho kết quả gần như nhau | số hiện tại, kèm khoảng [min, max] |
-| `clean` | biết chắc dòng nào lỗi | số trên khung nhìn sạch |
+| `pass` | mọi cách hiểu giá trị lỗi cho kết quả gần như nhau | số hiện tại; nhãn liệt kê kết quả theo từng cách hiểu (báo cáo một số) hoặc khoảng [min, max] |
+| `clean` | biết chắc dòng nào lỗi | số trên khung nhìn sạch; nhãn như `pass` |
 | `pin` | không chắc dòng nào lỗi | số ở lô sạch cuối cùng |
 | `warn` | chủ báo cáo chọn chỉ cảnh báo | số hiện tại, kèm cờ |
 

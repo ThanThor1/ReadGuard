@@ -75,6 +75,32 @@ def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list
     raise ValueError(f"drift_type không hợp lệ: {inc.drift_type}")
 
 
+def describe(h: Hypothesis) -> str:
+    """Mô tả một cách hiểu bằng lời cho nhãn (SPEC §21.9), ví dụ `div:1000` → "các dòng nghi lỗi bị ghi dư 1.000 lần".
+
+    Số viết kiểu Việt Nam bằng `decide._fmt` (nhập trong hàm vì `decide` nhập module này). Tên lạ thì trả nguyên tên,
+    để nhãn không bao giờ hỏng vì một giả thuyết mới chưa có mô tả."""
+    from cg.gate.decide import _fmt
+
+    def num(text: str) -> str:
+        x = float(text)
+        return _fmt(int(x) if x.is_integer() else x)
+
+    name = h.name
+    if name == "keep":
+        return "các dòng nghi lỗi là đúng"
+    if name == "drop":
+        return "không tính các dòng nghi lỗi"
+    if name.startswith("div:"):
+        return f"các dòng nghi lỗi bị ghi dư {num(name[4:])} lần"
+    if name.startswith("as:"):
+        return f"giá trị lạ thật ra là {name[3:]}"
+    if name in ("p05", "p95") and h.sql_expr is not None:
+        muc, pv = ("thấp", "5%") if name == "p05" else ("cao", "95%")
+        return f"ô trống nhận giá trị {muc} (phân vị {pv} = {num(h.sql_expr)})"
+    return name
+
+
 def report_hypotheses(inc: Incident, rep, true_value=None, true_factor=None) -> list[Hypothesis]:
     """Giả thuyết dùng cho một báo cáo: mặc định, thu hẹp bởi `hypothesis_overrides` của báo cáo (chỉ giữ tên có
     sẵn). Chủ báo cáo dùng nó để nói "với báo cáo này, 'X' chỉ có thể là A hoặc R"."""

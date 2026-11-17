@@ -93,7 +93,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
 | `cg/detect/rules.py` | Bộ phát hiện bằng luật thống kê |
 | `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
-| `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? |
+| `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? Mỗi cách hiểu nói bằng lời thế nào (`describe`, M17)? |
 | `cg/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
 | `cg/gate/decide.py` | Báo cáo hiển thị gì ở lô B? (năm chế độ, nhãn) |
 | `cg/gate/policy.py` | Chế độ clean dùng khung nhìn sạch nào? (`clean_policy` theo kiểu lỗi, M14) |

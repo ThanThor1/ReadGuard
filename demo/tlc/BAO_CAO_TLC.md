@@ -108,7 +108,7 @@ Chế độ của cổng: clean 56, full 202, pin 22.
 
 Nhãn của cổng ở `chuyen_theo_hang`, lô 35: Số theo dữ liệu trước sự cố: đã hoàn tác 1455 dòng nghi lỗi ở VendorID. Nếu tính theo các cách hiểu khác: [min theo từng ô; max theo từng ô].
 
-Nhãn của cổng ở `thi_phan_hang_2`, lô 35: Dữ liệu có giá trị nghi lỗi ở VendorID; khoảng độ nhạy [0,776367; 0,777275] (giả định mọi dòng lỗi cùng một nghĩa)
+Nhãn của cổng ở `thi_phan_hang_2`, lô 35: Dữ liệu có giá trị nghi lỗi ở VendorID; kết quả theo từng cách hiểu: nếu giá trị lạ thật ra là 1: 0,776367 · nếu giá trị lạ thật ra là 2: 0,777275 · nếu không tính các dòng nghi lỗi: 0,777073 · nếu giữ nguyên dữ liệu hiện có: 0,776367 (giả định mọi dòng lỗi cùng một nghĩa)
 
 ## 7. Khi người vận hành xác nhận (sau 2 lô)
 

@@ -22,7 +22,7 @@ import pandas as pd
 from cg.detect.base import Incident
 from cg.gate import deviation as dv
 from cg.gate.guarantee import range_guaranteed
-from cg.gate.hypotheses import Hypothesis, report_hypotheses
+from cg.gate.hypotheses import Hypothesis, describe, report_hypotheses
 from cg.gate.lineage import columns_read_cached
 
 # v2 (C2): mặc định không có hạn giữ. Benchmark áp hạn giữ ở replay, như nhau cho mọi chiến lược (§11.1).
@@ -93,23 +93,64 @@ def _range_text(env, rep) -> str | None:
     return "[min theo từng ô; max theo từng ô]"
 
 
-def clean_label(view: str, n: int, cols: str, rng: str | None) -> str:
-    """Nhãn chế độ clean (§21.3): nói rõ cách làm sạch, kèm khoảng theo các cách hiểu khi có."""
+def clean_label(view: str, n: int, cols: str, rng: str | None, detail: str | None = None) -> str:
+    """Nhãn chế độ clean (§21.3): nói rõ cách làm sạch, kèm khoảng theo các cách hiểu khi có. Có `detail` (danh sách
+    kết quả theo từng cách hiểu, §21.9) thì in danh sách đó thay cho khoảng."""
     if view == "drop":
         text = f"Đã loại {n} dòng nghi lỗi ở {cols} khỏi phép tính."
+        if detail:
+            return text + f" Theo từng cách hiểu: {detail}."
         return text + (f" Khoảng theo các cách hiểu: {rng}." if rng else "")
     how = " (hoàn tác theo cột)" if view == "revert" else ""
     text = f"Số theo dữ liệu trước sự cố{how}: đã hoàn tác {n} dòng nghi lỗi ở {cols}."
+    if detail:
+        return text + f" Theo từng cách hiểu: {detail}."
     return text + (f" Nếu tính theo các cách hiểu khác: {rng}." if rng else "")
 
 
-def pass_label(cols: str, rng: str | None, guaranteed: bool) -> str:
-    """Nhãn chế độ pass (§21.3): khoảng là khoảng độ nhạy; không bảo đảm bao trọn thì thêm hậu tố."""
+def pass_label(cols: str, rng: str | None, guaranteed: bool, detail: str | None = None) -> str:
+    """Nhãn chế độ pass (§21.3): khoảng là khoảng độ nhạy; không bảo đảm bao trọn thì thêm hậu tố. Có `detail`
+    (§21.9) thì in kết quả theo từng cách hiểu thay cho khoảng, hậu tố giữ nguyên."""
+    suffix = "" if guaranteed else NOT_GUARANTEED
+    if detail:
+        return (
+            f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả theo từng cách hiểu: {detail}" + suffix
+        )
     if rng is None:
         return f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả không đổi qua các cách hiểu"
-    return f"Dữ liệu có giá trị nghi lỗi ở {cols}; khoảng độ nhạy {rng}" + (
-        "" if guaranteed else NOT_GUARANTEED
-    )
+    return f"Dữ liệu có giá trị nghi lỗi ở {cols}; khoảng độ nhạy {rng}" + suffix
+
+
+def _only_number(rep, rows: list[dict] | None) -> str | None:
+    """Tên cột số duy nhất của kết quả scalar; None nếu báo cáo không phải scalar một cột số (§21.9)."""
+    if rep.kind != "scalar" or not rows or len(rows) != 1:
+        return None
+    nums = [
+        c for c, v in rows[0].items() if isinstance(v, (int, float)) and not isinstance(v, bool)
+    ]
+    return nums[0] if len(nums) == 1 else None
+
+
+def per_hypothesis_text(rep, full: list[dict] | None, named, hit) -> str | None:
+    """Danh sách "nếu <cách hiểu>: <số>" cho nhãn (§21.9), từ đúng các kết quả của phép thử độ nhạy (`named`: các bộ
+    (sự cố, giả thuyết, dòng)), không chạy lại báo cáo. Chỉ cho báo cáo scalar một cột số; còn lại None (giữ nhãn cũ).
+
+    Khoảng của cổng gồm cả `full`, nên khi không cách hiểu nào là `keep` thì thêm mục "giữ nguyên dữ liệu hiện có"."""
+    col = _only_number(rep, full)
+    if col is None or not named:
+        return None
+
+    def val(rows) -> str:
+        v = rows[0].get(col) if rows else None
+        return "trống" if v is None else _fmt(v)
+
+    many = len({i.column for i in hit}) > 1
+    items = [
+        f"{i.column + ': ' if many else ''}nếu {describe(h)}: {val(rows)}" for i, h, rows in named
+    ]
+    if not any(h.kind == "keep" for _, h, _ in named):
+        items.append(f"nếu giữ nguyên dữ liệu hiện có: {val(full)}")
+    return " · ".join(items)
 
 
 def decide_core(
@@ -159,7 +200,8 @@ def decide_core(
 
     # 2. pass: mọi cách hiểu (giả thuyết) cho kết quả lệch `full` không quá tau.
     full = get("full")
-    outs = _hypothesis_results(rep, hit, get, hyps, hyp_filter)
+    named = _hypothesis_results(rep, hit, get, hyps, hyp_filter)
+    outs = [rows for _, _, rows in named]
     max_dev = max((dev(o, full) for o in outs), default=0.0)
     env = dv.envelope_rows([full, *outs], rep.kind, rep.keys) if with_envelope else None
     rmin = dv.to_json(env[0]) if env else None
@@ -169,6 +211,11 @@ def decide_core(
     # biết" (DECISIONS.md, chốt khóa luận). Xét trên tập của sản phẩm, trước `hyp_filter` của benchmark.
     empty = [i for i in hit if all(trivial(h) for h in hyps(i, rep))]
     rng = _range_text(env, rep)
+
+    def detail() -> str | None:
+        # Chỉ dựng khi thật sự in nhãn pass/clean (replay của benchmark gọi hàm này rất nhiều lần).
+        return per_hypothesis_text(rep, full, named, hit)
+
     if empty:
         d = _no_alternative(
             rep,
@@ -185,6 +232,7 @@ def decide_core(
             max_hold,
             rng,
             clean_view,
+            detail,
         )
         d.range_guaranteed = guaranteed
         return d
@@ -196,7 +244,7 @@ def decide_core(
         too_wide = w is not None and not dv.le(w, mrr)
     reason = RANGE_TOO_WIDE if too_wide else ""
     if dv.le(max_dev, tau) and not too_wide:
-        label = pass_label(cols, rng, guaranteed)
+        label = pass_label(cols, rng, guaranteed, detail())
         return Decision(
             rep.id, B, "pass", B, max_dev, rmin, rmax, label, ids, range_guaranteed=guaranteed
         )
@@ -222,7 +270,7 @@ def decide_core(
     # 4. clean: biết chắc dòng nào lỗi (v2, C5: khung nhìn sạch không còn dòng vi phạm, phần dư = 0).
     if all(_clean_allowed(i, stats) for i in hit):
         n = sum(_stat(stats, i)[1] for i in hit)
-        label = clean_label(clean_view, n, cols, rng)
+        label = clean_label(clean_view, n, cols, rng, detail())
         return Decision(
             rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, reason, clean_view, guaranteed
         )
@@ -236,11 +284,25 @@ def decide_core(
 
 
 def _no_alternative(
-    rep, B, hit, empty, stats, max_dev, rmin, rmax, cols, ids, held_since, max_hold, rng, view
+    rep,
+    B,
+    hit,
+    empty,
+    stats,
+    max_dev,
+    rmin,
+    rmax,
+    cols,
+    ids,
+    held_since,
+    max_hold,
+    rng,
+    view,
+    detail=lambda: None,
 ):
     """Nhánh sau phép thử pass khi tập giả thuyết rỗng nghĩa: như khi phép thử thất bại (warn → clean → pin), cộng một
     điều kiện: chỉ clean khi khung nhìn sạch thật sự loại được dòng nghi lỗi (bộ phát hiện có đánh dấu dòng), không thì
-    pin. Nhãn ghi rõ lý do."""
+    pin. Nhãn ghi rõ lý do. `detail`: hàm dựng danh sách kết quả theo từng cách hiểu cho nhãn clean (§21.9)."""
     why = "Không có cách hiểu thay thế" + (
         " (hệ số ước = 1)" if any(i.drift_type == "unit" for i in empty) else ""
     )
@@ -251,7 +313,7 @@ def _no_alternative(
     marked = all(_stat(stats, i)[1] > 0 for i in hit)
     if marked and all(_clean_allowed(i, stats) for i in hit):
         n = sum(_stat(stats, i)[1] for i in hit)
-        label = f"{clean_label(view, n, cols, rng)} · {why}"
+        label = f"{clean_label(view, n, cols, rng, detail())} · {why}"
         return Decision(
             rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE, view
         )
@@ -260,9 +322,12 @@ def _no_alternative(
     return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids, NO_ALTERNATIVE)
 
 
-def _hypothesis_results(rep, hit, get, hyps, hyp_filter) -> list[list[dict]]:
-    """Kết quả của báo cáo dưới mọi giả thuyết của các sự cố mà nó đọc (biến thể chưa chạy thì bỏ qua). Là đầu vào
-    của phép thử pass: nếu mọi kết quả này gần `full`, giá trị lỗi không làm đổi báo cáo."""
+def _hypothesis_results(
+    rep, hit, get, hyps, hyp_filter
+) -> list[tuple[Incident, Hypothesis, list[dict]]]:
+    """Kết quả của báo cáo dưới mọi giả thuyết của các sự cố mà nó đọc (biến thể chưa chạy thì bỏ qua), mỗi kết quả
+    kèm sự cố và giả thuyết sinh ra nó (nhãn theo từng cách hiểu, §21.9). Là đầu vào của phép thử pass: nếu mọi kết
+    quả này gần `full`, giá trị lỗi không làm đổi báo cáo."""
     outs = []
     for i in hit:
         for h in hyps(i, rep):
@@ -272,7 +337,7 @@ def _hypothesis_results(rep, hit, get, hyps, hyp_filter) -> list[list[dict]]:
                 if o is None:
                     o = get(f"hyp:{h.name}")
                 if o is not None:
-                    outs.append(o)
+                    outs.append((i, h, o))
     return outs
 
 

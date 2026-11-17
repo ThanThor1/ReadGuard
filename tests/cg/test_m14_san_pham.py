@@ -1,5 +1,6 @@
 """M14 (SPEC §21): hợp đồng báo cáo, nhãn trung thực, phân loại khoảng độ nhạy, `max_range_rel`."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -191,22 +192,34 @@ def _dec(rid, tau, view="revert_event", **kw):
     )
 
 
+# Nhãn của báo cáo scalar một cột số đổi có chủ đích ở M17 (SPEC §21.9, DECISIONS.md): liệt kê kết quả theo từng
+# cách hiểu thay cho khoảng. Chế độ, khoảng và phân loại kiểm ở đây không đổi.
+RR = (
+    "nếu giá trị lạ thật ra là COMPLETED: 0,04 · nếu giá trị lạ thật ra là CANCELLED: 0,04 · "
+    "nếu giá trị lạ thật ra là REFUNDED: 0,06 · nếu không tính các dòng nghi lỗi: 0,0408163 · "
+    "nếu giữ nguyên dữ liệu hiện có: 0,04"
+)
+
+
 def test_nhan_pass_thuong():
     """net_revenue (SUM có lọc): khoảng bảo đảm bao trọn, không hậu tố."""
     d = _dec("net_revenue", 0.05)
     assert d.mode == "pass" and d.range_guaranteed is True
-    assert (
-        d.label == "Dữ liệu có giá trị nghi lỗi ở status; khoảng độ nhạy [846.000.000; 864.000.000]"
+    assert d.label == (
+        "Dữ liệu có giá trị nghi lỗi ở status; kết quả theo từng cách hiểu: "
+        "nếu giá trị lạ thật ra là COMPLETED: 864.000.000 · nếu giá trị lạ thật ra là CANCELLED: 864.000.000 · "
+        "nếu giá trị lạ thật ra là REFUNDED: 846.000.000 · nếu không tính các dòng nghi lỗi: 846.000.000 · "
+        "nếu giữ nguyên dữ liệu hiện có: 864.000.000"
     )
+    assert (json.loads(d.range_min), json.loads(d.range_max)) == ([{"v": 846e6}], [{"v": 864e6}])
 
 
 def test_nhan_pass_khong_bao_dam_co_hau_to():
     """refund_rate (AVG): khoảng không bảo đảm, nhãn pass có hậu tố."""
     d = _dec("refund_rate", 0.6)
     assert d.mode == "pass" and d.range_guaranteed is False
-    assert (
-        d.label
-        == "Dữ liệu có giá trị nghi lỗi ở status; khoảng độ nhạy [0,04; 0,06]" + NOT_GUARANTEED
+    assert d.label == (
+        "Dữ liệu có giá trị nghi lỗi ở status; kết quả theo từng cách hiểu: " + RR + NOT_GUARANTEED
     )
     assert NOT_GUARANTEED == " (giả định mọi dòng lỗi cùng một nghĩa)"
 
@@ -215,8 +228,9 @@ def test_nhan_clean_hoan_tac():
     d = _dec("refund_rate", 0.0)
     assert d.mode == "clean" and d.clean_variant == "revert_event"
     assert d.label == (
-        "Số theo dữ liệu trước sự cố: đã hoàn tác 60 dòng nghi lỗi ở status. "
-        "Nếu tính theo các cách hiểu khác: [0,04; 0,06]."
+        "Số theo dữ liệu trước sự cố: đã hoàn tác 60 dòng nghi lỗi ở status. Theo từng cách hiểu: "
+        + RR
+        + "."
     )
 
 
@@ -224,7 +238,7 @@ def test_nhan_clean_loai_dong():
     d = _dec("refund_rate", 0.0, view="drop")
     assert d.mode == "clean" and d.clean_variant == "drop"
     assert d.label == (
-        "Đã loại 60 dòng nghi lỗi ở status khỏi phép tính. Khoảng theo các cách hiểu: [0,04; 0,06]."
+        "Đã loại 60 dòng nghi lỗi ở status khỏi phép tính. Theo từng cách hiểu: " + RR + "."
     )
 
 

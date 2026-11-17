@@ -51,6 +51,16 @@ Hoặc dùng image `demo/deploy/contractgate/Dockerfile`, mount đè `/app/contr
 Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/cg/test_shop.py`](tests/cg/test_shop.py)
 (`cg.schema.use(cg.config.load(...))`, `init_state`, `ContractGate(con, RulesDetector())`, `ingest`, `decide`).
 
+### Nhãn trên báo cáo (M17, SPEC §21.9)
+
+Báo cáo một số (scalar một cột số) ở chế độ `pass` hay `clean` có nhãn nói rõ con số ứng với cách hiểu nào, ví dụ:
+
+> Số theo dữ liệu trước sự cố: đã hoàn tác 319 dòng nghi lỗi ở price. Theo từng cách hiểu: nếu các dòng nghi lỗi bị
+> ghi dư 1.000 lần: 15.146.692 · nếu các dòng nghi lỗi là đúng: 210.734.908.
+
+Báo cáo nhiều ô (`grouped`, `topk`, scalar nhiều cột) giữ nhãn khoảng `[min; max]` của M14. Chỉ chữ của nhãn đổi:
+chế độ, khoảng `range_min`/`range_max` và mọi đầu ra benchmark như trước.
+
 ## Benchmark (`bench/`)
 
 Đường dẫn mặc định (`bench/configs`, `bench/runs`, `bench/cache`, `bench/BAO_CAO_BENCHMARK.md`) tính từ folder
