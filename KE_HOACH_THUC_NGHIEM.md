@@ -1,0 +1,96 @@
+# Kế hoạch thực nghiệm ReadGuard
+
+Lập 2026-11-18. **Chờ duyệt.** Sau khi duyệt không đổi; thay đổi bắt buộc ghi ở mục 9. Thực nghiệm thử nghiệm cũ:
+`archive/2026-11-18_pilot/`.
+
+## 1. Thiết lập chung
+
+- **Dữ liệu:** TPC-H SF 0,1, `lineitem`, luồng CDC theo lô của `bench/gen`. Đáp án = cùng luồng không chèn lỗi.
+- **Lỗi:** `l_returnflag` = 'X' ở mọi lần trả hàng; `l_extendedprice` × 1000; `l_discount` = NULL ở 10% dòng mới.
+- **Kịch bản theo seed:** `Generator(seed)` rút lô bắt đầu S ∈ {5..15}, số lô chờ sửa W ∈ {3, 5, 8}; lỗi chèn từ S
+  tới F − 1, nguồn sửa ở F = S + W; 30 lô. 20 seed. Bộ phát hiện oracle (trừ 3b).
+- **Bốn cách xử lý** (khi báo cáo đọc cột của sự cố đang mở):
+
+| Cách | Hành vi | Trong mã |
+|---|---|---|
+| Chỉ cảnh báo | hiện số hiện tại, kèm cảnh báo | `alert_only` |
+| Circuit breaker | giữ số lần trước, có nhãn (như dbt build) | `cb_branch` |
+| Loại khi ghi | bỏ dòng nghi lỗi khỏi bảng cho **mọi** báo cáo đọc bảng, không nhãn (như `expect_or_drop`) | thêm mới |
+| ReadGuard | cổng `decide_core`, τ = 0, khung nhìn sạch hoàn tác theo sự kiện | `gate_revert_event` |
+
+- **Nhãn báo cáo** (theo SQL, trước khi chạy; file `bench/nhan_bao_cao.yaml`, không đặt trong `bench/reports/` vì mọi
+  `*.yaml` ở đó được nạp như báo cáo): (a) không đọc cột, (b) đọc nhưng không phụ thuộc giá trị dòng lỗi, (c) đọc và
+  phụ thuộc. Báo cáo không ghi dưới đây là (a).
+
+| Cột | (b) | (c) |
+|---|---|---|
+| `l_returnflag` | `nonreturned_lines` | `avg_qty_by_flag`, `q1`, `returned_qty`, `return_rate`, `rev_total` |
+| `l_extendedprice` | — | `q1`, `q6`, `rev_by_priority`, `rev_by_shipmode`, `rev_total`, `top10_parts` |
+| `l_discount` | — | `avg_discount`, `q1`, `q6`, `rev_total` |
+
+## 2. Độ đo (ε = 1% cố định, không dùng τ)
+
+Cửa sổ: lô S tới F + 5. Với cách s, báo cáo r, lô B: `hiện` = số đang hiển thị, `gốc` = số trên dữ liệu chưa xử lý,
+`đáp án` = số trên luồng không lỗi, cùng lô B.
+
+- **lệch(x, y):** một dòng: max qua cột số của |x − y| / max(|y|, 1e-12); nhiều dòng: ghép theo khóa, khóa chỉ ở một
+  bên = 1, còn lại max qua mọi ô; top-k: 1 − |khóa chung| / k. Lưu cả giá trị không cắt; bảng dùng giá trị cắt ở 1.
+- **Số sai không nhãn** = #{(r, B): lệch(hiện, đáp án) > ε, không có nhãn}.
+- **Giữ nhầm** = #{(r, B): bị can thiệp, lệch(gốc, đáp án) ≤ ε}. Can thiệp = giữ số cũ, pin, khung nhìn sạch, bỏ dòng.
+- **Độ cũ** = trung bình B − (lô của dữ liệu đang hiện); clean, pass = 0. Kèm **tỉ lệ dòng bị bỏ/hoàn tác** (số dòng
+  nghi lỗi / số dòng của bảng) cho loại khi ghi và khung nhìn sạch.
+- **Sai số** = trung bình lệch(hiện, đáp án) trên các báo cáo nhãn (c) của cột lỗi.
+- Tập tính rỗng: **"không áp dụng"** kèm chú thích (không ghi 0, không ghi nan).
+- Trung bình ± nửa KTC 95% (t, 19 bậc tự do); so sánh bằng hiệu theo cặp seed với ReadGuard.
+
+## 3. Thí nghiệm 1: ReadGuard hoạt động thế nào?
+
+Giả thuyết: báo cáo không liên quan chạy bình thường; báo cáo bị ảnh hưởng có số mới; sửa xong thì mọi báo cáo về bình
+thường. Lỗi × 1000, seed 0, oracle. **Hình 1:** `rev_total` theo lô: đáp án, chỉ cảnh báo, circuit breaker, ReadGuard
+(dải [min, max]). **Bảng 1:** 16 báo cáo × lô có sự cố → chế độ và lý do ngắn.
+
+## 4. Thí nghiệm 2: ReadGuard có tốt hơn không?
+
+Giả thuyết: so với circuit breaker, độ cũ thấp hơn, ít giữ nhầm hơn, số sai không nhãn không nhiều hơn. 4 cách × 3 loại
+lỗi, oracle (điều kiện tốt nhất), τ = 0. **Bảng 2:** 4 cách × 4 độ đo, nhóm theo loại lỗi. **Bảng 2b:** ReadGuard đầy
+đủ / bỏ phép thử độ nhạy (`lin_clean`) / bỏ khung nhìn sạch (`hyp_pin`).
+
+## 5. Thí nghiệm 3: Khi nào ReadGuard hết tốt?
+
+Giả thuyết: lợi thế tăng theo thời gian chờ sửa, mất đi khi bộ phát hiện bỏ sót. Lỗi × 1000, đổi một yếu tố mỗi lần.
+
+- **3a.** W = 2, 5, 10, 20 (S rút theo seed; 40 lô). **Hình 2:** độ cũ và sai số theo W, circuit breaker và ReadGuard.
+- **3b.** Oracle / oracle recall 0,5 / bộ phát hiện theo luật với lỗi × 2. **Bảng 3:** số sai không nhãn, 4 cách.
+- **3c.** Lỗi NULL, τ = 0 / 0,01 / 0,05 (τ do chủ báo cáo chọn; chỉ ReadGuard đổi). **Bảng 4:** độ cũ, số sai không nhãn.
+
+## 6. Ví dụ dữ liệu thật: NYC TLC
+
+Cấu hình, mẫu 1/20, 8 báo cáo hiện có (ngưỡng 0,01 đặt từ M15, giữ nguyên), độ đo mục 2. Đáp án = dữ liệu **có** thay
+đổi (mã hãng mới hợp lệ). **Bảng 5:** 4 cách × (cặp hiện số cũ, cặp bị can thiệp, cặp che thay đổi hợp lệ = can thiệp
+và lệch(hiện, đáp án) > ε), trước và sau khi người vận hành xác nhận (sau 2 lô). Kết luận: ở đây chỉ cảnh báo là đúng
+nhất.
+
+## 7. Thay đổi mã (trước khi chạy; không đổi logic quyết định của ReadGuard)
+
+1. `bench/thuc_nghiem/`: kịch bản theo seed, chạy, độ đo, bảng, hình; lệnh `python -m bench thuc_nghiem`.
+2. `bench/run.py`: tùy chọn tính khung nhìn loại dòng cho mọi báo cáo đọc bảng giám sát; mặc định tắt (đầu ra cũ không đổi).
+3. Đối chứng "loại khi ghi" trong thực nghiệm mới và `demo/tlc`; `demo/tlc` thêm chỉ cảnh báo.
+4. `bench/nhan_bao_cao.yaml`; test: nhãn (a) khớp lineage, độ đo trên số dựng tay, "không áp dụng".
+
+**Ước lượng:** 180 lần chạy (TN2: 60, 3a: 80, 3b: 40; TN1, 3c dùng lại), khoảng 50 phút với 2 tiến trình (RAM dưới
+khoảng 3 GB), cộng 20 phút độ đo, báo cáo, TLC. Cache luồng khoảng 10 GB, xóa sau khi chạy. Báo trước khi chạy.
+
+## 8. Mối đe dọa đến tính hợp lệ
+
+| Đe dọa | Cách xử lý |
+|---|---|
+| Một bảng, dữ liệu sinh ra | ví dụ TLC dữ liệu thật; nêu rõ phạm vi |
+| Oracle là cận trên | 3b: recall 0,5 và bộ phát hiện theo luật |
+| 16 báo cáo do tác giả viết, chỉ 1 báo cáo loại (b) | nhãn công bố trước; phép thử độ nhạy ít có việc, nói rõ khi kết luận |
+| τ = 0 khắt khe nhất | 3c |
+| Ba loại lỗi, tham số cố định | đơn vị chiều giảm, hệ số lạ: hướng phát triển |
+| ε = 1% chọn tay | cố định trước khi chạy |
+
+## 9. Thay đổi so với kế hoạch
+
+(trống)
