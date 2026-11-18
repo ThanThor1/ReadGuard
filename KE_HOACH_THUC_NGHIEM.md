@@ -1,6 +1,6 @@
 # Kế hoạch thực nghiệm ReadGuard
 
-Lập 2026-11-18. **Chờ duyệt.** Sau khi duyệt không đổi; thay đổi bắt buộc ghi ở mục 9. Thực nghiệm thử nghiệm cũ:
+Lập 2026-11-18. **Chờ duyệt.** Sau khi duyệt không đổi; thay đổi bắt buộc ghi ở mục 10. Thực nghiệm thử nghiệm cũ:
 `archive/2026-11-18_pilot/`.
 
 ## 1. Thiết lập chung
@@ -10,8 +10,10 @@ Lập 2026-11-18. **Chờ duyệt.** Sau khi duyệt không đổi; thay đổi 
   `l_discount` = NULL ở dòng mới. **Tỉ lệ dòng bị lỗi rate = 0,3 cho cả ba loại, ở mọi thí nghiệm**: mô phỏng một
   luồng xử lý bị lỗi trong khi phần còn lại vẫn đúng, tương tự ví dụ VNPay (~29% đơn mới). Không dùng rate = 1,0.
   Bộ sinh hiện có đã hỗ trợ `rate` cho cả ba loại (`bench/gen/inject.py`), không phải sửa mã.
+- **Đánh số lô:** lô 0 là lô nạp ban đầu (sạch), sau đó lô 1 … N (`n_batches` = N).
 - **Kịch bản theo seed:** `Generator(seed)` rút lô bắt đầu S ∈ {5..15}, số lô chờ sửa W ∈ {3, 5, 8}; lỗi chèn từ S
-  tới F − 1, nguồn sửa ở F = S + W; 30 lô. 20 seed. Bộ phát hiện oracle (trừ 3b).
+  tới F − 1, nguồn sửa ở F = S + W. N = 30: cửa sổ S..F + 5 kết thúc muộn nhất ở lô 15 + 8 + 5 = 28 ≤ 30. 20 seed.
+  Bộ phát hiện oracle (trừ 3b).
 - **Bốn cách xử lý** (khi báo cáo đọc cột của sự cố đang mở):
 
 | Cách | Hành vi | Trong mã |
@@ -38,12 +40,16 @@ Cửa sổ: lô S tới F + 5. Với cách s, báo cáo r, lô B: `hiện` = s�
 
 - **lệch(x, y):** một dòng: max qua cột số của |x − y| / max(|y|, 1e-12); nhiều dòng: ghép theo khóa, khóa chỉ ở một
   bên = 1, còn lại max qua mọi ô; top-k: 1 − |khóa chung| / k. Lưu cả giá trị không cắt; bảng dùng giá trị cắt ở 1.
+- **Phạm vi:** độ cũ, sai số và hai độ đo số sai chỉ tính trên các báo cáo nhãn (b) và (c) của cột lỗi, không tính
+  báo cáo (a). Can thiệp nhầm tính trên mọi báo cáo (để thấy "loại khi ghi" làm đổi cả báo cáo (a)).
+- **Số sai hiển thị** = #{(r, B): lệch(hiện, đáp án) > ε}, bất kể có nhãn hay không.
 - **Số sai không nhãn** = #{(r, B): lệch(hiện, đáp án) > ε, không có nhãn}.
 - **Can thiệp nhầm** = #{(r, B): bị can thiệp, lệch(gốc, đáp án) ≤ ε}, báo cáo tách ba loại: **giữ số cũ** (giữ lần
   trước, pin), **khung nhìn sạch**, **bỏ dòng** (loại khi ghi), cộng một cột **tổng**.
-- **Độ cũ** = trung bình B − (lô của dữ liệu đang hiện); clean, pass = 0. Kèm **tỉ lệ dòng bị bỏ/hoàn tác** (số dòng
-  nghi lỗi / số dòng của bảng) cho loại khi ghi và khung nhìn sạch.
-- **Sai số** = trung bình lệch(hiện, đáp án) trên các báo cáo nhãn (c) của cột lỗi.
+- **Độ cũ** = trung bình B − (lô của dữ liệu đang hiện); clean, pass = 0. Kèm **tỉ lệ dòng bị bỏ/hoàn tác** = số dòng
+  nghi lỗi / số dòng thay đổi (chèn hoặc cập nhật) kể từ lô S, cho loại khi ghi và khung nhìn sạch.
+- **Sai số** = trung bình lệch(hiện, đáp án) trên các báo cáo nhãn (c) của cột lỗi (báo cáo (b) theo định nghĩa không
+  lệch nên không đưa vào trung bình).
 - Tập tính rỗng: **"không áp dụng"** kèm chú thích (không ghi 0, không ghi nan).
 - Trung bình ± nửa KTC 95% (t, 19 bậc tự do); so sánh bằng hiệu theo cặp seed với ReadGuard.
 
@@ -56,7 +62,8 @@ thường. Lỗi × 1000, seed 0, oracle. **Hình 1:** `rev_total` theo lô: đ�
 ## 4. Thí nghiệm 2: ReadGuard có tốt hơn không?
 
 Giả thuyết: so với circuit breaker, độ cũ thấp hơn, ít can thiệp nhầm hơn (tổng), số sai không nhãn không nhiều hơn. 4 cách × 3 loại
-lỗi, oracle (điều kiện tốt nhất), τ = 0. **Bảng 2:** 4 cách × 4 độ đo (can thiệp nhầm tách ba loại + tổng), nhóm theo loại lỗi. Chú thích: *"So với 'loại
+lỗi, oracle (điều kiện tốt nhất), τ = 0. **Bảng 2:** 4 cách × (độ cũ, can thiệp nhầm tách ba loại + tổng, số sai hiển thị, số sai không nhãn, sai số), nhóm
+theo loại lỗi. Chú thích: *"So với 'loại
 khi ghi', ReadGuard khác cùng lúc ở hai chỗ: phạm vi (từng báo cáo so với mọi báo cáo) và cách bỏ (hoàn tác theo sự
 kiện so với bỏ dòng). Bảng này không tách được phần nào tạo ra khác biệt."* **Bảng 2b:** ReadGuard đầy đủ / bỏ phép
 thử độ nhạy (`lin_clean`) / bỏ khung nhìn sạch (`hyp_pin`). Chú thích: *"Bộ 16 báo cáo chỉ có một báo cáo đọc cột
@@ -67,16 +74,17 @@ hoạt động. Giá trị của nó được kiểm ở thí nghiệm 3c."*
 
 Giả thuyết: lợi thế tăng theo thời gian chờ sửa, mất đi khi bộ phát hiện bỏ sót. Lỗi × 1000, đổi một yếu tố mỗi lần.
 
-- **3a.** W = 2, 5, 10, 20 (S rút theo seed; 40 lô). **Hình 2:** độ cũ và sai số theo W, circuit breaker và ReadGuard.
+- **3a.** W = 2, 5, 10, 20 (S rút theo seed). N = 40: cửa sổ kết thúc muộn nhất ở lô 15 + 20 + 5 = 40 ≤ 40. **Hình 2:** độ cũ và sai số theo W, circuit breaker và ReadGuard.
 - **3b.** Bốn mức, mỗi cặp liền nhau chỉ khác một yếu tố: oracle × 1000 / oracle recall 0,5 × 1000 / bộ phát hiện
-  theo luật × 1000 / bộ phát hiện theo luật × 2. **Bảng 3:** số sai không nhãn, 4 cách.
-- **3c.** Lỗi NULL, τ = 0 / 0,01 / 0,05 (τ do chủ báo cáo chọn; chỉ ReadGuard đổi). **Bảng 4:** độ cũ, số sai không nhãn.
+  theo luật × 1000 / bộ phát hiện theo luật × 2. **Bảng 3:** số sai hiển thị và số sai không nhãn, 4 cách.
+- **3c.** Lỗi NULL, τ = 0 / 0,01 / 0,05 (τ do chủ báo cáo chọn; chỉ ReadGuard đổi). **Bảng 4:** độ cũ, số sai hiển thị, số sai không nhãn.
 
 ## 6. Ví dụ dữ liệu thật: NYC TLC
 
 Cấu hình, mẫu 1/20, 8 báo cáo hiện có (ngưỡng 0,01 đặt từ M15, giữ nguyên), độ đo mục 2. Đáp án = dữ liệu **có** thay
 đổi (mã hãng mới hợp lệ). **Bảng 5:** 4 cách × (cặp hiện số cũ, cặp bị can thiệp, cặp che thay đổi hợp lệ = can thiệp
-và lệch(hiện, đáp án) > ε), trước và sau khi người vận hành xác nhận (sau 2 lô); ReadGuard có hai dòng, τ = 0,01
+và lệch(hiện, đáp án) > ε, số sai hiển thị, số sai không nhãn; TLC không có nhãn (b)/(c) nên phạm vi là các báo cáo
+đọc cột của sự cố theo lineage), trước và sau khi người vận hành xác nhận (sau 2 lô); ReadGuard có hai dòng, τ = 0,01
 và τ = 0. Chú thích: *"τ = 0,01 ở đây là ngoại lệ duy nhất của quy tắc τ = 0; τ chỉ ảnh hưởng tới ReadGuard."* Kết luận: ở đây chỉ cảnh báo là đúng
 nhất.
 
@@ -90,7 +98,15 @@ nhất.
 **Ước lượng:** 200 lần chạy (TN2: 60, 3a: 80, 3b: 60; TN1, 3c, mức oracle × 1000 của 3b dùng lại), khoảng 55 phút với 2 tiến trình (RAM dưới
 khoảng 3 GB), cộng 20 phút độ đo, báo cáo, TLC. Cache luồng khoảng 10 GB, xóa sau khi chạy. Báo trước khi chạy.
 
-## 8. Mối đe dọa đến tính hợp lệ
+## 8. Quy tắc kết luận
+
+Hiệu = ReadGuard − circuit breaker, theo cặp seed, KTC 95%.
+
+- **Độ cũ, can thiệp nhầm (tổng):** giả thuyết "ReadGuard thấp hơn" đúng nếu KTC 95% của hiệu nằm hẳn dưới 0.
+- **Số sai không nhãn:** giả thuyết "không nhiều hơn" đúng nếu cận trên KTC 95% của hiệu ≤ 0,5 cặp.
+- Mọi trường hợp còn lại: **"không kết luận được"**.
+
+## 9. Mối đe dọa đến tính hợp lệ
 
 | Đe dọa | Cách xử lý |
 |---|---|
@@ -102,7 +118,8 @@ khoảng 3 GB), cộng 20 phút độ đo, báo cáo, TLC. Cache luồng khoản
 | τ = 0 khắt khe nhất | 3c |
 | Ba loại lỗi, tham số cố định | đơn vị chiều giảm, hệ số lạ: hướng phát triển |
 | ε = 1% chọn tay | cố định trước khi chạy |
+| q6 lọc theo năm giao hàng 1994; nhãn (c) theo SQL có thể khác hành vi thực tế nếu dòng mới không rơi vào năm đó | giữ nhãn theo SQL, không chỉnh theo kết quả |
 
-## 9. Thay đổi so với kế hoạch
+## 10. Thay đổi so với kế hoạch
 
 (trống)
