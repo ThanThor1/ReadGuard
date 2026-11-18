@@ -63,6 +63,18 @@ chế độ, khoảng `range_min`/`range_max` và mọi đầu ra benchmark như
 
 ## Benchmark (`bench/`)
 
+**Thực nghiệm của khóa luận (2026-11-18):** 3 thí nghiệm và 1 ví dụ dữ liệu thật theo
+[`KE_HOACH_THUC_NGHIEM.md`](KE_HOACH_THUC_NGHIEM.md) (đã khóa). Một lệnh tái lập toàn bộ (khoảng 40 phút với 2 tiến trình):
+
+```bash
+.venv-cg/bin/python -m bench thuc_nghiem --jobs 2     # chạy, đo, TLC, sinh bench/BAO_CAO_THUC_NGHIEM.md
+.venv-cg/bin/python -m bench thuc_nghiem --chi-bao-cao  # chỉ sinh lại báo cáo từ số đã đo
+```
+
+Kết quả: [`bench/BAO_CAO_THUC_NGHIEM.md`](bench/BAO_CAO_THUC_NGHIEM.md), hình ở `bench/hinh_thuc_nghiem/`, số thô ở
+`bench/runs/thuc_nghiem/` (`cap.parquet`: mọi cặp báo cáo × lô; `chi_so_seed.parquet`). Nhãn báo cáo:
+`bench/nhan_bao_cao.yaml`. Phần TLC cần mẫu `demo/tlc/cache/yellow_1_20.parquet` (`python -m demo tlc-fetch`).
+
 > **2026-11-18:** thực nghiệm thử nghiệm (40 cấu hình × 20 seed, B1, B4) cùng cấu hình, kết quả thô, báo cáo và nhật
 > ký đã chuyển sang [`archive/2026-11-18_pilot/`](archive/2026-11-18_pilot/) để thay bằng thiết kế thực nghiệm mới ([`KE_HOACH_THUC_NGHIEM.md`](KE_HOACH_THUC_NGHIEM.md)).
 > Các lệnh dưới vẫn chạy được; muốn sinh lại báo cáo cũ: `python -m bench report --runs archive/2026-11-18_pilot/runs --out archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md`.

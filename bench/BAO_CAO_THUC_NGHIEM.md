@@ -1,6 +1,6 @@
 # Báo cáo thực nghiệm ReadGuard
 
-Sinh bằng `python -m bench thuc_nghiem` lúc 2026-11-19 00:06, commit 4068c89 (có thay đổi chưa commit trong cg/ hoặc bench/). Kế hoạch: `KE_HOACH_THUC_NGHIEM.md` (đã khóa). Mọi số truy được về `bench/runs/thuc_nghiem/`: `cap.parquet` (mọi cặp báo cáo × lô trong cửa sổ), `chi_so_seed.parquet` (chỉ số theo seed), `ti_le.parquet`, `hinh1.csv`, `tlc/cap_tlc.parquet`, `tlc/bang5.csv`.
+Sinh bằng `python -m bench thuc_nghiem` lúc 2026-11-19 00:06, commit a018119. Kế hoạch: `KE_HOACH_THUC_NGHIEM.md` (đã khóa). Mọi số truy được về `bench/runs/thuc_nghiem/`: `cap.parquet` (mọi cặp báo cáo × lô trong cửa sổ), `chi_so_seed.parquet` (chỉ số theo seed), `ti_le.parquet`, `hinh1.csv`, `tlc/cap_tlc.parquet`, `tlc/bang5.csv`.
 
 ## 1. Thiết lập
 
