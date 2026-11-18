@@ -861,3 +861,32 @@ Sửa trong lúc chạy: `report` bị tràn RAM (exit 137) vì `Data` giữ `me
 - Chỗ cổng thua (mục 16): err_mean của gate_revert_event cao hơn gate_drop ở 12 cấu hình new_value (hiệu ≤ 0.0008);
   wrong_releases cao hơn cb_branch và wap_table ở `unit__recall_0.5` (0.40 so với 0). Không có chỗ nào gate_policy
   thua đối chứng trên tập giữ lại.
+
+## B1: tái lập sạch toàn bộ benchmark (2026-11-18)
+
+Chạy từ cây sạch ở commit `8d5cbdf` (không file nào đổi), vào thư mục riêng rồi so với kết quả cũ trước khi thay:
+`gen-configs` (40 file, không file nào khác bản trong git) → `run-all --jobs 3 --seeds 20` → `run-holdout --jobs 3` →
+`seeds-needed` → `plot` → `report`. 3 tiến trình thay vì 4 vì máy chỉ còn khoảng 4 GB RAM trống (đang chạy container
+khác). Cache luồng (`bench/cache/streams`) đã bị xóa trước đó nên mọi luồng được sinh lại.
+
+| Việc | Thời gian | Kết quả |
+|---|---|---|
+| 800 lần chạy + replay (40 cấu hình × seed 0–19) | 11 308 s | 0 lỗi |
+| Tập giữ lại (6 cấu hình × seed 20–39) + replay | 6 327 s | 0 lỗi |
+| `seeds-needed`, `plot`, `report` | 144 s | n* = 20 |
+
+**So với kết quả cũ (920 seed):**
+- `results`, `incidents`, `marking`, `trace`, `coverage` và `config.yaml`: khớp từng byte ở 920/920 seed.
+- `metrics.parquet`: khóa (chiến lược, tham số, chỉ số) và thứ tự dòng khớp ở 920/920 seed. Giá trị khớp ở mọi dòng trừ
+  chỉ số thời gian (`cost_ms_*`, `run_seconds`, đo đồng hồ thật) và **`storage_ratio`** ở 131 seed (lệch tương đối
+  lớn nhất 4,1e-4; số in trong báo cáo, 1.212 / 1.217 / 1.211, không đổi). Nguyên nhân: `storage.json` đo byte của
+  file parquet do DuckDB xuất bằng nhiều luồng; thứ tự dòng trong file khác giữa các lần nên dung lượng sau nén lệch
+  vài KB, số dòng (`storage_ratio_rows`) giống hệt. Trước B1 chưa ghi nhận điều này.
+- Biểu đồ: 8/9 khớp từng byte; `chi_phi_va_luu_tru.png` khác vì có thời gian chạy.
+- Báo cáo: mọi dòng giống bản trước, trừ thời điểm, commit, thời gian chạy (máy lúc này chạy nhanh hơn: trung bình
+  26,1 s một lần chạy so với 29,6 s), n* thô (480 994 → 1 515 794 545; số này chỉ là cận trên khi hiệu gần 0, cả hai
+  đều kẹp về 20) và dòng mới "Cấu hình trong `bench/configs/`".
+
+**Thay kết quả:** `bench/runs/`, `bench/runs_holdout/` là bản B1. Giữ nguyên từ bản cũ những gì benchmark không sinh
+lại: `m7/` (số đo chi phí trên Trino của mục 7b, cần Docker), `_moc_m12/`, `m14/`, các log bậc trước. Log của B1:
+`runs/run_all_tier5_b1.log`, `runs_holdout/run_holdout_b1.log`.
