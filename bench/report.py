@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from bench import BENCH_DIR
 from bench.configs import base_new_value, variants
 from bench.plots import DEFAULT, load_summary
 
@@ -270,16 +271,22 @@ def _table(header: list[str], rows: list[list[str]]) -> str:
 
 def _git() -> str:
     try:
+        # B1: kiểm từ gốc repo, trên mọi mã và cấu hình sinh ra số (cg/, bench/; đầu ra runs*/ bị .gitignore bỏ
+        # qua). Trước B1 lệnh kiểm `reports`, `configs` ở thư mục hiện tại, không còn đúng sau khi tách bốn folder.
+        root = str(BENCH_DIR.parent)
         h = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--", "cg", "reports", "configs"],
+            ["git", "-C", root, "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-        return h + (" (có thay đổi chưa commit trong cg/, reports/, configs/)" if dirty else "")
+        dirty = subprocess.run(
+            ["git", "-C", root, "status", "--porcelain", "--", "cg", "bench"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        return h + (" (có thay đổi chưa commit trong cg/ hoặc bench/)" if dirty else "")
     except Exception:  # noqa: BLE001
         return "—"
 
@@ -512,6 +519,17 @@ def sec_key(d: Data, h: dict, ids: list[str], extra: list[str] | None = None) ->
     )
 
 
+def config_count() -> tuple[int, int]:
+    """(số file trong `bench/configs/`, số cấu hình của `variants()`): đếm, không gõ tay (B1)."""
+    return len(list((BENCH_DIR / "configs").glob("*.yaml"))), len(variants())
+
+
+def config_count_text() -> str:
+    """Số cấu hình cho mục 0: tổng đếm từ `bench/configs/`, tách phần của `variants()` (mục 1–11) và phần thêm."""
+    total, base = config_count()
+    return f"{total} ({base} của `variants()` dùng ở mục 1–11, {total - base} thêm ở M14: nghĩa hỗn hợp)"
+
+
 def sec_info(d: Data, ids: list[str]) -> str:
     n_seeds = _n_target(d)
     done_cfg = sum(1 for c in ids if d.seeds_done(c) >= n_seeds)
@@ -539,6 +557,7 @@ def sec_info(d: Data, ids: list[str]) -> str:
         ["Phần mềm", _versions()],
         ["Máy", f"{_cpu()}, RAM {_ram()}"],
         ["Số seed mỗi cấu hình và lý do", why],
+        ["Cấu hình trong `bench/configs/`", config_count_text()],
         ["Cấu hình đã chạy đủ seed / dự kiến", f"{done_cfg} / {len(ids)}"],
         ["Lần chạy (cấu hình × seed) đã xong / dự kiến", f"{done_runs} / {len(ids) * n_seeds}"],
         ["Tổng thời gian chạy, cộng mọi lần chạy (giây)", total],
