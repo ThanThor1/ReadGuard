@@ -6,7 +6,10 @@ Lập 2026-11-18. **Chờ duyệt.** Sau khi duyệt không đổi; thay đổi 
 ## 1. Thiết lập chung
 
 - **Dữ liệu:** TPC-H SF 0,1, `lineitem`, luồng CDC theo lô của `bench/gen`. Đáp án = cùng luồng không chèn lỗi.
-- **Lỗi:** `l_returnflag` = 'X' ở mọi lần trả hàng; `l_extendedprice` × 1000; `l_discount` = NULL ở 10% dòng mới.
+- **Lỗi:** `l_returnflag` = 'X' thay cho 'R' khi trả hàng; `l_extendedprice` × 1000 ở dòng mới và lần đổi giá;
+  `l_discount` = NULL ở dòng mới. **Tỉ lệ dòng bị lỗi rate = 0,3 cho cả ba loại, ở mọi thí nghiệm**: mô phỏng một
+  luồng xử lý bị lỗi trong khi phần còn lại vẫn đúng, tương tự ví dụ VNPay (~29% đơn mới). Không dùng rate = 1,0.
+  Bộ sinh hiện có đã hỗ trợ `rate` cho cả ba loại (`bench/gen/inject.py`), không phải sửa mã.
 - **Kịch bản theo seed:** `Generator(seed)` rút lô bắt đầu S ∈ {5..15}, số lô chờ sửa W ∈ {3, 5, 8}; lỗi chèn từ S
   tới F − 1, nguồn sửa ở F = S + W; 30 lô. 20 seed. Bộ phát hiện oracle (trừ 3b).
 - **Bốn cách xử lý** (khi báo cáo đọc cột của sự cố đang mở):
@@ -36,7 +39,8 @@ Cửa sổ: lô S tới F + 5. Với cách s, báo cáo r, lô B: `hiện` = s�
 - **lệch(x, y):** một dòng: max qua cột số của |x − y| / max(|y|, 1e-12); nhiều dòng: ghép theo khóa, khóa chỉ ở một
   bên = 1, còn lại max qua mọi ô; top-k: 1 − |khóa chung| / k. Lưu cả giá trị không cắt; bảng dùng giá trị cắt ở 1.
 - **Số sai không nhãn** = #{(r, B): lệch(hiện, đáp án) > ε, không có nhãn}.
-- **Giữ nhầm** = #{(r, B): bị can thiệp, lệch(gốc, đáp án) ≤ ε}. Can thiệp = giữ số cũ, pin, khung nhìn sạch, bỏ dòng.
+- **Can thiệp nhầm** = #{(r, B): bị can thiệp, lệch(gốc, đáp án) ≤ ε}, báo cáo tách ba loại: **giữ số cũ** (giữ lần
+  trước, pin), **khung nhìn sạch**, **bỏ dòng** (loại khi ghi), cộng một cột **tổng**.
 - **Độ cũ** = trung bình B − (lô của dữ liệu đang hiện); clean, pass = 0. Kèm **tỉ lệ dòng bị bỏ/hoàn tác** (số dòng
   nghi lỗi / số dòng của bảng) cho loại khi ghi và khung nhìn sạch.
 - **Sai số** = trung bình lệch(hiện, đáp án) trên các báo cáo nhãn (c) của cột lỗi.
@@ -51,23 +55,29 @@ thường. Lỗi × 1000, seed 0, oracle. **Hình 1:** `rev_total` theo lô: đ�
 
 ## 4. Thí nghiệm 2: ReadGuard có tốt hơn không?
 
-Giả thuyết: so với circuit breaker, độ cũ thấp hơn, ít giữ nhầm hơn, số sai không nhãn không nhiều hơn. 4 cách × 3 loại
-lỗi, oracle (điều kiện tốt nhất), τ = 0. **Bảng 2:** 4 cách × 4 độ đo, nhóm theo loại lỗi. **Bảng 2b:** ReadGuard đầy
-đủ / bỏ phép thử độ nhạy (`lin_clean`) / bỏ khung nhìn sạch (`hyp_pin`).
+Giả thuyết: so với circuit breaker, độ cũ thấp hơn, ít can thiệp nhầm hơn (tổng), số sai không nhãn không nhiều hơn. 4 cách × 3 loại
+lỗi, oracle (điều kiện tốt nhất), τ = 0. **Bảng 2:** 4 cách × 4 độ đo (can thiệp nhầm tách ba loại + tổng), nhóm theo loại lỗi. Chú thích: *"So với 'loại
+khi ghi', ReadGuard khác cùng lúc ở hai chỗ: phạm vi (từng báo cáo so với mọi báo cáo) và cách bỏ (hoàn tác theo sự
+kiện so với bỏ dòng). Bảng này không tách được phần nào tạo ra khác biệt."* **Bảng 2b:** ReadGuard đầy đủ / bỏ phép
+thử độ nhạy (`lin_clean`) / bỏ khung nhìn sạch (`hyp_pin`). Chú thích: *"Bộ 16 báo cáo chỉ có một báo cáo đọc cột
+lỗi mà không nhạy với lỗi (nonreturned_lines với l_returnflag), nên ở τ = 0 phép thử độ nhạy gần như không có dịp
+hoạt động. Giá trị của nó được kiểm ở thí nghiệm 3c."*
 
 ## 5. Thí nghiệm 3: Khi nào ReadGuard hết tốt?
 
 Giả thuyết: lợi thế tăng theo thời gian chờ sửa, mất đi khi bộ phát hiện bỏ sót. Lỗi × 1000, đổi một yếu tố mỗi lần.
 
 - **3a.** W = 2, 5, 10, 20 (S rút theo seed; 40 lô). **Hình 2:** độ cũ và sai số theo W, circuit breaker và ReadGuard.
-- **3b.** Oracle / oracle recall 0,5 / bộ phát hiện theo luật với lỗi × 2. **Bảng 3:** số sai không nhãn, 4 cách.
+- **3b.** Bốn mức, mỗi cặp liền nhau chỉ khác một yếu tố: oracle × 1000 / oracle recall 0,5 × 1000 / bộ phát hiện
+  theo luật × 1000 / bộ phát hiện theo luật × 2. **Bảng 3:** số sai không nhãn, 4 cách.
 - **3c.** Lỗi NULL, τ = 0 / 0,01 / 0,05 (τ do chủ báo cáo chọn; chỉ ReadGuard đổi). **Bảng 4:** độ cũ, số sai không nhãn.
 
 ## 6. Ví dụ dữ liệu thật: NYC TLC
 
 Cấu hình, mẫu 1/20, 8 báo cáo hiện có (ngưỡng 0,01 đặt từ M15, giữ nguyên), độ đo mục 2. Đáp án = dữ liệu **có** thay
 đổi (mã hãng mới hợp lệ). **Bảng 5:** 4 cách × (cặp hiện số cũ, cặp bị can thiệp, cặp che thay đổi hợp lệ = can thiệp
-và lệch(hiện, đáp án) > ε), trước và sau khi người vận hành xác nhận (sau 2 lô). Kết luận: ở đây chỉ cảnh báo là đúng
+và lệch(hiện, đáp án) > ε), trước và sau khi người vận hành xác nhận (sau 2 lô); ReadGuard có hai dòng, τ = 0,01
+và τ = 0. Chú thích: *"τ = 0,01 ở đây là ngoại lệ duy nhất của quy tắc τ = 0; τ chỉ ảnh hưởng tới ReadGuard."* Kết luận: ở đây chỉ cảnh báo là đúng
 nhất.
 
 ## 7. Thay đổi mã (trước khi chạy; không đổi logic quyết định của ReadGuard)
@@ -77,7 +87,7 @@ nhất.
 3. Đối chứng "loại khi ghi" trong thực nghiệm mới và `demo/tlc`; `demo/tlc` thêm chỉ cảnh báo.
 4. `bench/nhan_bao_cao.yaml`; test: nhãn (a) khớp lineage, độ đo trên số dựng tay, "không áp dụng".
 
-**Ước lượng:** 180 lần chạy (TN2: 60, 3a: 80, 3b: 40; TN1, 3c dùng lại), khoảng 50 phút với 2 tiến trình (RAM dưới
+**Ước lượng:** 200 lần chạy (TN2: 60, 3a: 80, 3b: 60; TN1, 3c, mức oracle × 1000 của 3b dùng lại), khoảng 55 phút với 2 tiến trình (RAM dưới
 khoảng 3 GB), cộng 20 phút độ đo, báo cáo, TLC. Cache luồng khoảng 10 GB, xóa sau khi chạy. Báo trước khi chạy.
 
 ## 8. Mối đe dọa đến tính hợp lệ
@@ -86,7 +96,9 @@ khoảng 3 GB), cộng 20 phút độ đo, báo cáo, TLC. Cache luồng khoản
 |---|---|
 | Một bảng, dữ liệu sinh ra | ví dụ TLC dữ liệu thật; nêu rõ phạm vi |
 | Oracle là cận trên | 3b: recall 0,5 và bộ phát hiện theo luật |
-| 16 báo cáo do tác giả viết, chỉ 1 báo cáo loại (b) | nhãn công bố trước; phép thử độ nhạy ít có việc, nói rõ khi kết luận |
+| 16 báo cáo do tác giả viết | nhãn công bố trước |
+| Chỉ một báo cáo loại (b); không có báo cáo (b) nào cho `l_extendedprice`, `l_discount` | phép thử độ nhạy ít có việc ở τ = 0; nói rõ ở Bảng 2b, kiểm ở 3c |
+| Độ dài lỗi và thời gian chờ sửa trùng nhau (W) | không tách được ảnh hưởng của hai yếu tố; nói rõ khi đọc Hình 2 |
 | τ = 0 khắt khe nhất | 3c |
 | Ba loại lỗi, tham số cố định | đơn vị chiều giảm, hệ số lạ: hướng phát triển |
 | ε = 1% chọn tay | cố định trước khi chạy |
