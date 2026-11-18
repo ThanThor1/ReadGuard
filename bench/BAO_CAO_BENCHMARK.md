@@ -22,8 +22,8 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 
 | Mục | Giá trị |
 |---|---|
-| Thời điểm sinh báo cáo | 2026-11-18 15:26 |
-| Commit git | d6cc479 |
+| Thời điểm sinh báo cáo | 2026-11-18 15:55 |
+| Commit git | 2899d2e |
 | Phần mềm | Python 3.11.15 · DuckDB 2.0.0 · sqlglot 30.30.0 · pandas 3.1.1 · numpy 2.4.6 |
 | Máy | AMD Ryzen 5 6600H with Radeon Graphics × 12 luồng, RAM 14.3 GB |
 | Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 1515794545, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m bench seeds-needed`, `runs/seeds_needed.json`) |
@@ -1544,3 +1544,92 @@ Mọi (cấu hình, đối chứng, chỉ số) mà cổng **cao hơn** đối c
 | `new_value__mixed_70_30` | seed 0–19 | gate_revert_event | gate_drop | err_mean | 0.0006 so với 0.0005; hiệu +0.0001, KTC 95% [+0.0001, +0.0002] |
 | `new_value__mixed_50_50` | seed 0–19 | gate_revert_event | gate_drop | err_mean | 0.0005 so với 0.0004; hiệu +0.0001, KTC 95% [+0.0001, +0.0001] |
 | `new_value__mixed_50_50` | seed 0–19 | gate_revert_event | gate_drop | err_max | 0.0019 so với 0.0014; hiệu +0.0004, KTC 95% [+0.0001, +0.0008] |
+
+## 17. Quy công từng thành phần (B4)
+
+Thành phần nào của cổng tạo ra lợi ích nào, ở kiểu lỗi nào. Mỗi dòng là một cặp chiến lược `A − B` khác nhau đúng ở thành phần đó (SPEC §24.2); số lấy từ các lần chạy đã có, không chạy lại. Hiệu theo cặp seed, tham số replay mặc định, tau = 0 (hai dòng phép thử độ nhạy thêm tau = 0.01). Mọi độ đo thấp hơn là tốt hơn. Một hiệu **có ý nghĩa** khi KTC 95% của nó không chứa 0; ô tóm tắt chỉ ghi hiệu có ý nghĩa, phần xấu hơn in đậm. Bảng chi tiết (17.2) ghi đủ mọi hiệu kèm nửa KTC 95%.
+
+### 17.1 Tóm tắt
+
+| Thành phần | A − B | new_value | unit | null_spike | unit, không sửa |
+|---|---|---|---|---|---|
+| Lineage theo bảng (thay vì một công tắc cho mọi báo cáo) | `wap_table` − `cb_single` | tốt hơn: độ cũ -0.43, giữ không cần thiết -20.0 | tốt hơn: độ cũ -0.43, giữ không cần thiết -20.0 | tốt hơn: độ cũ -0.43, giữ không cần thiết -20.0 | tốt hơn: độ cũ -2.31, giữ không cần thiết -72.0 |
+| Lineage theo cột (thay vì theo bảng) | `cb_branch` − `wap_table` | tốt hơn: độ cũ -1.72, giữ không cần thiết -80.0 | tốt hơn: độ cũ -1.72, giữ không cần thiết -80.0 | tốt hơn: độ cũ -2.15, giữ không cần thiết -100.0 | tốt hơn: độ cũ -9.25, giữ không cần thiết -288.0 |
+| Ghim về lô sạch cuối (thay vì giữ lần hiển thị trước) | `pin_only` − `cb_branch` | không đổi | không đổi | không đổi | không đổi |
+| Pin làm lối lùi (thay vì hiện số mới kèm cảnh báo) | `pin_only` − `alert_only` | tốt hơn: sai số -0.2487; **xấu hơn: độ cũ +1.29, giữ không cần thiết +10.0** | tốt hơn: sai số -0.5648; **xấu hơn: độ cũ +1.29, giữ không cần thiết +0.2** | **xấu hơn: sai số +0.0018, độ cũ +0.86, giữ không cần thiết +10.1** | tốt hơn: sai số -0.8921; **xấu hơn: độ cũ +6.94, giữ không cần thiết +0.2** |
+| Phép thử độ nhạy, không khung nhìn sạch | `hyp_pin` − `pin_only` | không đổi | tốt hơn: sai số -3.2e-06, độ cũ -0.00098, giữ không cần thiết -0.2 | tốt hơn: độ cũ -0.21, giữ không cần thiết -10.0 | tốt hơn: sai số -1.4e-06, độ cũ -0.00043, giữ không cần thiết -0.2 |
+| Phép thử độ nhạy, không khung nhìn sạch (tau = 0.01) | `hyp_pin` − `pin_only` | tốt hơn: độ cũ -0.86, giữ không cần thiết -40.0 | tốt hơn: sai số -3.2e-06, độ cũ -0.00098, giữ không cần thiết -0.2 | tốt hơn: độ cũ -0.86, giữ không cần thiết -40.0 | tốt hơn: sai số -1.4e-06, độ cũ -0.00043, giữ không cần thiết -0.2 |
+| Phép thử độ nhạy, có khung nhìn sạch | `gate_revert_event` − `lin_clean` | không đổi | tốt hơn: giữ không cần thiết -0.2 | tốt hơn: độ cũ -0.21, giữ không cần thiết -10.0 | tốt hơn: giữ không cần thiết -0.2 |
+| Phép thử độ nhạy, có khung nhìn sạch (tau = 0.01) | `gate_revert_event` − `lin_clean` | tốt hơn: giữ không cần thiết -40.0 | tốt hơn: giữ không cần thiết -0.2 | tốt hơn: độ cũ -0.86, giữ không cần thiết -40.0 | tốt hơn: giữ không cần thiết -0.2 |
+| Khung nhìn sạch, không phép thử | `lin_clean` − `pin_only` | tốt hơn: sai số -0.0010, độ cũ -1.29 | tốt hơn: sai số -0.0060, độ cũ -1.29 | không đổi | tốt hơn: sai số -0.0322, độ cũ -6.94 |
+| Khung nhìn sạch, có phép thử | `gate_revert_event` − `hyp_pin` | tốt hơn: sai số -0.0010, độ cũ -1.29 | tốt hơn: sai số -0.0060, độ cũ -1.29 | không đổi | tốt hơn: sai số -0.0322, độ cũ -6.94 |
+| Hoàn tác theo sự kiện thay vì loại dòng | `gate_revert_event` − `gate_drop` | **xấu hơn: sai số +0.0002** | tốt hơn: sai số -0.0009 | không đổi | tốt hơn: sai số -0.0018 |
+| Hoàn tác theo sự kiện thay vì theo cột | `gate_revert_event` − `gate_revert` | tốt hơn: sai số -0.0107 | không đổi | không đổi | không đổi |
+
+### 17.2.1 Chi tiết · new_value · `base_new_value` · 20 seed
+
+| Thành phần | A − B | err_mean | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| Lineage theo bảng (thay vì một công tắc cho mọi báo cáo) | `wap_table` − `cb_single` | +0.0000 ± 0.0000 | -0.43 ± 0.00 | -20.0 ± 0.0 | +0.0 ± 0.0 |
+| Lineage theo cột (thay vì theo bảng) | `cb_branch` − `wap_table` | +0.0000 ± 0.0000 | -1.72 ± 0.00 | -80.0 ± 0.0 | +0.0 ± 0.0 |
+| Ghim về lô sạch cuối (thay vì giữ lần hiển thị trước) | `pin_only` − `cb_branch` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Pin làm lối lùi (thay vì hiện số mới kèm cảnh báo) | `pin_only` − `alert_only` | -0.2487 ± 0.0001 | +1.29 ± 0.00 | +10.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch | `hyp_pin` − `pin_only` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch (tau = 0.01) | `hyp_pin` − `pin_only` | +0.0000 ± 0.0000 | -0.86 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch (tau = 0.01) | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| Khung nhìn sạch, không phép thử | `lin_clean` − `pin_only` | -0.0010 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Khung nhìn sạch, có phép thử | `gate_revert_event` − `hyp_pin` | -0.0010 ± 0.0001 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì loại dòng | `gate_revert_event` − `gate_drop` | +0.0002 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì theo cột | `gate_revert_event` − `gate_revert` | -0.0107 ± 0.0002 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 17.2.2 Chi tiết · unit · `base_unit` · 20 seed
+
+| Thành phần | A − B | err_mean | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| Lineage theo bảng (thay vì một công tắc cho mọi báo cáo) | `wap_table` − `cb_single` | +0.0000 ± 0.0000 | -0.43 ± 0.00 | -20.0 ± 0.0 | +0.0 ± 0.0 |
+| Lineage theo cột (thay vì theo bảng) | `cb_branch` − `wap_table` | +0.0000 ± 0.0000 | -1.72 ± 0.00 | -80.0 ± 0.0 | +0.0 ± 0.0 |
+| Ghim về lô sạch cuối (thay vì giữ lần hiển thị trước) | `pin_only` − `cb_branch` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Pin làm lối lùi (thay vì hiện số mới kèm cảnh báo) | `pin_only` − `alert_only` | -0.5648 ± 0.0099 | +1.29 ± 0.00 | +0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch | `hyp_pin` − `pin_only` | -3.2e-06 ± 0.0000 | -0.00098 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch (tau = 0.01) | `hyp_pin` − `pin_only` | -3.2e-06 ± 0.0000 | -0.00098 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch (tau = 0.01) | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Khung nhìn sạch, không phép thử | `lin_clean` − `pin_only` | -0.0060 ± 0.0023 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Khung nhìn sạch, có phép thử | `gate_revert_event` − `hyp_pin` | -0.0060 ± 0.0023 | -1.29 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì loại dòng | `gate_revert_event` − `gate_drop` | -0.0009 ± 0.0008 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì theo cột | `gate_revert_event` − `gate_revert` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 17.2.3 Chi tiết · null_spike · `new_value__type_null_spike` · 20 seed
+
+| Thành phần | A − B | err_mean | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| Lineage theo bảng (thay vì một công tắc cho mọi báo cáo) | `wap_table` − `cb_single` | +0.0000 ± 0.0000 | -0.43 ± 0.00 | -20.0 ± 0.0 | +0.0 ± 0.0 |
+| Lineage theo cột (thay vì theo bảng) | `cb_branch` − `wap_table` | +0.0000 ± 0.0000 | -2.15 ± 0.00 | -100.0 ± 0.0 | +0.0 ± 0.0 |
+| Ghim về lô sạch cuối (thay vì giữ lần hiển thị trước) | `pin_only` − `cb_branch` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Pin làm lối lùi (thay vì hiện số mới kèm cảnh báo) | `pin_only` − `alert_only` | +0.0018 ± 0.0001 | +0.86 ± 0.00 | +10.1 ± 0.1 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch | `hyp_pin` − `pin_only` | +0.0000 ± 0.0000 | -0.21 ± 0.00 | -10.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch (tau = 0.01) | `hyp_pin` − `pin_only` | — | -0.86 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | -0.21 ± 0.00 | -10.0 ± 0.0 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch (tau = 0.01) | `gate_revert_event` − `lin_clean` | — | -0.86 ± 0.00 | -40.0 ± 0.0 | +0.0 ± 0.0 |
+| Khung nhìn sạch, không phép thử | `lin_clean` − `pin_only` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Khung nhìn sạch, có phép thử | `gate_revert_event` − `hyp_pin` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì loại dòng | `gate_revert_event` − `gate_drop` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì theo cột | `gate_revert_event` − `gate_revert` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+
+### 17.2.4 Chi tiết · unit, không sửa · `unit__fix_after_null` · 20 seed
+
+| Thành phần | A − B | err_mean | staleness_mean | unnecessary_holds | wrong_releases |
+|---|---|---|---|---|---|
+| Lineage theo bảng (thay vì một công tắc cho mọi báo cáo) | `wap_table` − `cb_single` | +0.0000 ± 0.0000 | -2.31 ± 0.00 | -72.0 ± 0.0 | +0.0 ± 0.0 |
+| Lineage theo cột (thay vì theo bảng) | `cb_branch` − `wap_table` | +0.0000 ± 0.0000 | -9.25 ± 0.00 | -288.0 ± 0.0 | +0.0 ± 0.0 |
+| Ghim về lô sạch cuối (thay vì giữ lần hiển thị trước) | `pin_only` − `cb_branch` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Pin làm lối lùi (thay vì hiện số mới kèm cảnh báo) | `pin_only` − `alert_only` | -0.8921 ± 0.0186 | +6.94 ± 0.00 | +0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch | `hyp_pin` − `pin_only` | -1.4e-06 ± 0.0000 | -0.00043 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, không khung nhìn sạch (tau = 0.01) | `hyp_pin` − `pin_only` | -1.4e-06 ± 0.0000 | -0.00043 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Phép thử độ nhạy, có khung nhìn sạch (tau = 0.01) | `gate_revert_event` − `lin_clean` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | -0.2 ± 0.2 | +0.0 ± 0.0 |
+| Khung nhìn sạch, không phép thử | `lin_clean` − `pin_only` | -0.0322 ± 0.0068 | -6.94 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Khung nhìn sạch, có phép thử | `gate_revert_event` − `hyp_pin` | -0.0322 ± 0.0068 | -6.94 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì loại dòng | `gate_revert_event` − `gate_drop` | -0.0018 ± 0.0014 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| Hoàn tác theo sự kiện thay vì theo cột | `gate_revert_event` − `gate_revert` | +0.0000 ± 0.0000 | +0.00 ± 0.00 | +0.0 ± 0.0 | +0.0 ± 0.0 |

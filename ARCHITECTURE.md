@@ -132,6 +132,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/plots.py` | Biểu đồ §13 |
 | `bench/report.py` | Báo cáo benchmark Markdown (mẫu cố định) |
 | `bench/report_m14.py` | Các mục M14 của báo cáo: gate_policy trên tập giữ lại, nghĩa hỗn hợp, wap_table, err_now, chỗ cổng thua |
+| `bench/report_b4.py` | Mục 17 của báo cáo (B4): bảng quy công, thành phần nào cải thiện độ đo nào ở kiểu lỗi nào |
 
 **Demo (`demo/`)**
 
