@@ -28,35 +28,16 @@ from bench.config import Config, config_reports, load_config
 from bench.gen.initial import _AUTO
 from bench.metrics import summarize
 from bench.replay import DEFAULT_COMBO, STRATEGIES, Replayer, RunLog, all_combos, run_metrics
-from bench.run import RunRecorder, is_done, run_dir
+
+# simulate_batch (một lô) và _map (chạy song song) nằm ở bench/run.py để module chi tiết dùng được mà không gọi
+# ngược lên file này (tests/test_architecture.py); đọc thân hàm ở đó.
+from bench.run import RunRecorder, _map, is_done, run_dir, simulate_batch
 from bench.sim import Simulation, stream_cache_dir
-from cg.clock import PhaseClock
-from cg.overview import BatchState
 
 RUNS = BENCH_DIR / "runs"
 
 
 # ---- 1. Một lô ---------------------------------------------------------------------------------------------------
-def simulate_batch(sim: Simulation, B: int) -> BatchState:
-    """Một lô (SPEC §10.2): nguồn giả lập sinh dữ liệu, rồi sản phẩm nhận lô. Chưa chạy báo cáo: việc đó ở
-    `run_one`."""
-    clock = PhaseClock()
-    with clock("gen"):
-        # bench/gen/: thao tác nghiệp vụ → hai luồng → chèn drift vào luồng bẩn → nhãn thật; ghi nhật ký như CDC
-        events = sim.generate(B)
-    with clock("apply"):
-        # bench/sim.py: luồng sạch (đáp án) cập nhật song song
-        sim.apply_truth(B, events)
-    # cg/overview.py: sản phẩm nhận lô của luồng bẩn: phát hiện → áp lô → đóng sự cố → thống kê
-    st = sim.gate.ingest(B, events.events["dirty"] if events is not None else None)
-    st.timing = {
-        "gen": clock.seconds["gen"],
-        "detect": st.timing["detect"],
-        "apply": clock.seconds["apply"] + st.timing["apply"],
-    }
-    return st
-
-
 # ---- 2. Một lần chạy: một cấu hình × một seed --------------------------------------------------------------------
 def run_one(cfg: Config, seed: int, runs: Path = RUNS, quiet: bool = True, cache_dir=_AUTO) -> Path:
     """`python -m bench run` (SPEC §10): mọi lô, mọi báo cáo trên mọi biến thể cần thiết → runs/<id>/seed=<s>/.
@@ -218,15 +199,3 @@ def _run_task(args) -> tuple[str, int, float, str]:
     except Exception as e:  # noqa: BLE001 - ghi lỗi của một lần chạy, các lần khác vẫn chạy tiếp
         return cfg.id, seed, time.perf_counter() - t, f"LỖI: {type(e).__name__}: {e}"
     return cfg.id, seed, time.perf_counter() - t, "xong"
-
-
-def _map(fn, items: list, jobs: int, per_child: int | None = None):
-    """`fn` trên từng phần tử, trả kết quả ngay khi xong (để in tiến độ). jobs > 1: nhiều tiến trình, mỗi tiến
-    trình một kết nối DuckDB riêng."""
-    if jobs <= 1 or len(items) <= 1:
-        yield from map(fn, items)
-        return
-    import multiprocessing as mp
-
-    with mp.get_context("spawn").Pool(min(jobs, len(items)), maxtasksperchild=per_child) as pool:
-        yield from pool.imap_unordered(fn, items)

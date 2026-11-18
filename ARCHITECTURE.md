@@ -133,6 +133,10 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/report.py` | Báo cáo benchmark Markdown (mẫu cố định) |
 | `bench/report_m14.py` | Các mục M14 của báo cáo: gate_policy trên tập giữ lại, nghĩa hỗn hợp, wap_table, err_now, chỗ cổng thua |
 | `bench/report_b4.py` | Mục 17 của báo cáo (B4): bảng quy công, thành phần nào cải thiện độ đo nào ở kiểu lỗi nào |
+| `bench/thuc_nghiem/kich_ban.py` | Thực nghiệm 2026-11-18: rút S, W theo seed; các nhánh thí nghiệm; cửa sổ đánh giá |
+| `bench/thuc_nghiem/chay.py` | Một (nhánh, seed): như run_one, thêm v_drop cho mọi báo cáo và số dòng thay đổi kể từ S |
+| `bench/thuc_nghiem/do_luong.py` | Độ đo ε = 1%: dựng lại 4 cách xử lý + 2 bản bỏ thành phần, ghi mọi cặp (báo cáo, lô) |
+| `bench/thuc_nghiem/bao_cao.py` | `python -m bench thuc_nghiem`: chạy, đo, sinh BAO_CAO_THUC_NGHIEM.md (bảng, hình, quy tắc kết luận) |
 
 **Demo (`demo/`)**
 
@@ -143,6 +147,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `demo/vi_du.py` | Số liệu ví dụ cửa hàng trên slide (`python -m demo vi-du`, M14) |
 | `demo/tlc/data.py` | Dữ liệu NYC TLC lấy ở đâu, lấy mẫu và chia lô thế nào? (M15) |
 | `demo/tlc/study.py` | Dữ liệu thật đi qua sản phẩm ra sao? So cổng với `cb_branch`, `wap_table` bằng chỉ số nào khi không có đáp án? (M15) |
+| `demo/tlc/thuc_nghiem.py` | Thực nghiệm 2026-11-18, mục 6: bốn cách xử lý trên TLC, trước/sau xác nhận → cap_tlc.parquet (bench đọc file) |
 | `demo/tlc/report.py` | Báo cáo nghiên cứu trường hợp `demo/tlc/BAO_CAO_TLC.md` (`python -m demo tlc`, M15) |
 | `demo/load.py` | Dữ liệu giả lập vào Iceberg thế nào? |
 | `demo/serve.py` | Chạy cổng trên Trino kèm bảng cho dashboard và so với DuckDB |

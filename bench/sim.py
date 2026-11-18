@@ -2,7 +2,7 @@
 
 `Simulation` đóng vai hệ thống thật quanh ContractGate: sinh sự kiện của lô ở hai luồng và ghi nhật ký (như nguồn
 CDC), duy trì luồng sạch làm đáp án. Phần cổng là `cg.overview.ContractGate` (`self.gate`), đúng như sản phẩm.
-Thứ tự các bước trong một lô nằm ở `bench/overview.py::simulate_batch`.
+Thứ tự các bước trong một lô nằm ở `bench/run.py::simulate_batch` (gọi từ `bench/overview.py::run_one`).
 
 v2 (C12, §10.4): khi có cache luồng (`bench/cache/streams/<khóa>/`), sự kiện của mỗi lô được nạp từ log đã lưu thay
 vì sinh lại; luồng sạch không cần áp nữa vì kết quả `truth` cũng lấy từ cache.

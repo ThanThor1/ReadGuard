@@ -24,7 +24,7 @@ from cg import schema as S
 from cg.clock import PhaseClock
 from cg.detect.base import NO_STATS, Incident, IncidentStats
 from cg.engines.duck import run_report_json
-from cg.gate.lineage import columns_read
+from cg.gate.lineage import columns_read, tables_read
 from cg.overview import BatchState
 from cg.state.views import CLEAN_VARIANTS
 
@@ -64,12 +64,18 @@ def is_done(out: Path) -> bool:
 class RunRecorder:
     """Chạy báo cáo của một lần chạy và gom mọi đầu ra cho tới khi `write`."""
 
-    def __init__(self, sim: Simulation, reports: list, started: float) -> None:
+    def __init__(
+        self, sim: Simulation, reports: list, started: float, drop_all: bool = False
+    ) -> None:
         self.sim = sim
         self.reports = reports
         self.started = started
         self.schema = S.sqlglot_schema(sim.con)
         self.reads = {r.id: columns_read(r.sql, self.schema) for r in reports}
+        # Thực nghiệm 2026-11-18 (KE_HOACH_THUC_NGHIEM.md, đối chứng "loại khi ghi"): khi có sự cố mở, chạy thêm v_drop cho
+        # MỌI báo cáo đọc bảng giám sát, kể cả báo cáo không đọc cột lỗi. Mặc định tắt: đầu ra cũ không đổi.
+        self.drop_all = drop_all
+        self.tables = {r.id: tables_read(r.sql, self.schema) for r in reports}
         self.results: list[dict] = []
         self.incidents: list[dict] = []
         self.marking: list[dict] = []
@@ -94,6 +100,11 @@ class RunRecorder:
             with clock("run_hyp"):
                 for variant in dict.fromkeys(candidates[rep.id]):
                     self._run(rep, B, variant)
+        if self.drop_all and B > 0 and st.incidents:
+            for rep in self.reports:
+                if rep.id not in candidates and S.MONITORED_TABLE in self.tables[rep.id]:
+                    with clock("run_views"):
+                        self._run(rep, B, "drop")
         self._add_timing(B, clock.seconds)
 
     def _candidates(self, incidents: list[Incident]) -> dict[str, list[str]]:
@@ -217,3 +228,36 @@ def _storage(con) -> dict:
     out["ratio_rows"] = out["dirty_lineitem_log"]["rows"] / out["dirty_cur_lineitem"]["rows"]
     out["ratio_bytes"] = out["dirty_lineitem_log"]["bytes"] / out["dirty_cur_lineitem"]["bytes"]
     return out
+
+
+# ---- dùng chung với bench/overview.py ---------------------------------------------------------------------
+def simulate_batch(sim: Simulation, B: int) -> BatchState:
+    """Một lô (SPEC §10.2): nguồn giả lập sinh dữ liệu, rồi sản phẩm nhận lô. Chưa chạy báo cáo: việc đó ở
+    `run_one`."""
+    clock = PhaseClock()
+    with clock("gen"):
+        # bench/gen/: thao tác nghiệp vụ → hai luồng → chèn drift vào luồng bẩn → nhãn thật; ghi nhật ký như CDC
+        events = sim.generate(B)
+    with clock("apply"):
+        # bench/sim.py: luồng sạch (đáp án) cập nhật song song
+        sim.apply_truth(B, events)
+    # cg/overview.py: sản phẩm nhận lô của luồng bẩn: phát hiện → áp lô → đóng sự cố → thống kê
+    st = sim.gate.ingest(B, events.events["dirty"] if events is not None else None)
+    st.timing = {
+        "gen": clock.seconds["gen"],
+        "detect": st.timing["detect"],
+        "apply": clock.seconds["apply"] + st.timing["apply"],
+    }
+    return st
+
+
+def _map(fn, items: list, jobs: int, per_child: int | None = None):
+    """`fn` trên từng phần tử, trả kết quả ngay khi xong (để in tiến độ). jobs > 1: nhiều tiến trình, mỗi tiến
+    trình một kết nối DuckDB riêng."""
+    if jobs <= 1 or len(items) <= 1:
+        yield from map(fn, items)
+        return
+    import multiprocessing as mp
+
+    with mp.get_context("spawn").Pool(min(jobs, len(items)), maxtasksperchild=per_child) as pool:
+        yield from pool.imap_unordered(fn, items)

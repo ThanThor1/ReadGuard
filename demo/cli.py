@@ -44,6 +44,20 @@ def _tlc(a) -> int:
     return 0
 
 
+def _tlc_thuc_nghiem(a) -> int:
+    """Thực nghiệm 2026-11-18, mục 6: bốn cách xử lý trên dữ liệu TLC → cap_tlc.parquet (bench đọc file này)."""
+    from demo.tlc import thuc_nghiem as TN
+
+    sample = Path(a.sample)
+    if not sample.exists():
+        print(
+            f"Chưa có mẫu {sample}. Chạy trước: python -m demo tlc-fetch (cần mạng, tải khoảng 520 MB)."
+        )
+        return 2
+    print(f"Đã ghi {TN.chay(sample, Path(a.out))}")
+    return 0
+
+
 def _tlc_fetch(a) -> int:
     from demo.tlc import data as D
 
@@ -143,6 +157,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="dựng lại cả mẫu nhỏ 1/400 và bảng đếm theo tháng đi kèm repo (demo/tlc/mau/)",
     )
     tf.set_defaults(fn=_tlc_fetch)
+
+    tt = sub.add_parser(
+        "tlc-thuc-nghiem",
+        help="Thực nghiệm 2026-11-18 (mục 6): bốn cách xử lý trên mẫu TLC 1/20 → cap_tlc.parquet",
+    )
+    tt.add_argument("--out", required=True)
+    tt.add_argument(
+        "--sample",
+        default=str(Path(__file__).resolve().parent / "tlc" / "cache" / "yellow_1_20.parquet"),
+    )
+    tt.set_defaults(fn=_tlc_thuc_nghiem)
 
     lt = sub.add_parser(
         "load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot"

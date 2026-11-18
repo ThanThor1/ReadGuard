@@ -111,6 +111,13 @@ def _report(a) -> int:
     return 0
 
 
+def _thuc_nghiem(a) -> int:
+    from bench.thuc_nghiem.bao_cao import main as tn_main
+
+    seeds = None if a.seeds is None else list(range(a.seeds))
+    return tn_main(Path(a.runs), Path(a.out), a.jobs, a.sf, seeds, a.chi_bao_cao)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m bench", description="Benchmark của ContractGate")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -178,6 +185,18 @@ def build_parser() -> argparse.ArgumentParser:
     pl = sub.add_parser("plot", help="Biểu đồ §13 vào runs/figures/")
     pl.add_argument("--runs", default=RUNS)
     pl.set_defaults(fn=_plot)
+
+    tn = sub.add_parser(
+        "thuc_nghiem",
+        help="Thực nghiệm theo KE_HOACH_THUC_NGHIEM.md: chạy, đo, sinh bench/BAO_CAO_THUC_NGHIEM.md",
+    )
+    tn.add_argument("--runs", default=str(BENCH_DIR / "runs" / "thuc_nghiem"))
+    tn.add_argument("--out", default=str(BENCH_DIR / "BAO_CAO_THUC_NGHIEM.md"))
+    tn.add_argument("--jobs", type=int, default=2)
+    tn.add_argument("--sf", type=float, help="ghi đè sf (chỉ để chạy thử)")
+    tn.add_argument("--seeds", type=int, help="chỉ N seed đầu (chỉ để chạy thử)")
+    tn.add_argument("--chi-bao-cao", action="store_true", help="chỉ sinh lại báo cáo từ số đã đo")
+    tn.set_defaults(fn=_thuc_nghiem)
 
     rep = sub.add_parser("report", help="Báo cáo benchmark chi tiết dạng Markdown, mẫu cố định")
     rep.add_argument("--runs", default=RUNS)

@@ -60,6 +60,8 @@ class Row:
     dev_vs_current: float  # deviation(số đang hiện, số trên dữ liệu đầy đủ của lô này)
     label: str = ""
     incidents: tuple[str, ...] = ()
+    # Thực nghiệm 2026-11-18: số đang hiện có kèm nhãn hay cảnh báo không (None ở nghiên cứu M15, không ghi).
+    labeled: bool | None = None
 
 
 @dataclass
@@ -84,19 +86,27 @@ def load_contracts(tau: str) -> list[Report]:
     return reps
 
 
-def run(sample: Path, tau: str = "contract", operator_delay: int | None = None) -> Study:
-    """Chạy cả nghiên cứu trên một file mẫu; tất định (không có lựa chọn ngẫu nhiên nào)."""
+def run(
+    sample: Path, tau: str = "contract", operator_delay: int | None = None, extra: bool = False
+) -> Study:
+    """Chạy cả nghiên cứu trên một file mẫu; tất định (không có lựa chọn ngẫu nhiên nào).
+
+    `extra` (thực nghiệm 2026-11-18, KE_HOACH_THUC_NGHIEM.md mục 6): thêm hai cách xử lý `alert_only` (hiện số hiện tại
+    kèm cảnh báo khi báo cáo đọc cột của sự cố) và `drop_write` (mọi báo cáo đọc bảng có sự cố hiện số trên v_drop,
+    không nhãn), và ghi `labeled` cho mọi cách. Mặc định tắt: nghiên cứu M15 không đổi."""
     old = schema._cfg
     cfg = schema.use(config.load(CONFIG))
     T = cfg.monitored_table
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            return _run(sample, tau, operator_delay, T, Path(tmp))
+            return _run(sample, tau, operator_delay, T, Path(tmp), extra)
     finally:
         schema._cfg = old
 
 
-def _run(sample: Path, tau: str, delay: int | None, T: str, tmp: Path) -> Study:
+def _run(
+    sample: Path, tau: str, delay: int | None, T: str, tmp: Path, extra: bool = False
+) -> Study:
     con = duckdb.connect()
     log = schema.log_table("dirty", T)
     con.execute(schema.ddl(log, schema.log_cols(T)))
@@ -146,6 +156,8 @@ def _run(sample: Path, tau: str, delay: int | None, T: str, tmp: Path) -> Study:
             # Số cổng đang hiện: dữ liệu đầy đủ, khung nhìn sạch của báo cáo, hoặc kết quả của lô đã ghim.
             shown = gate.shown(r, d) if d.mode != "pin" else st_.full[(r.id, d.read_batch)]
             _add(st_, "gate", r, B, d.mode, d.read_batch, shown, full, d.label, tuple(d.incidents))
+            if extra:
+                st_.rows[-1].labeled = d.mode != "full"
             for strat, held in (
                 ("cb_branch", bool(reads[r.id] & hit_cols)),
                 ("wap_table", bool(tables[r.id] & hit_tabs)),
@@ -157,6 +169,18 @@ def _run(sample: Path, tau: str, delay: int | None, T: str, tmp: Path) -> Study:
                 else:
                     hold_since.pop(key, None)
                     _add(st_, strat, r, B, "full", B, full, full)
+                if extra:
+                    st_.rows[-1].labeled = held
+            if extra:
+                hit = bool(reads[r.id] & hit_cols)
+                _add(st_, "alert_only", r, B, "warn" if hit else "full", B, full, full)
+                st_.rows[-1].labeled = hit
+                if used and T in tables[r.id]:
+                    drop = run_report(con, "v_drop", r.sql, r.keys)
+                    _add(st_, "drop_write", r, B, "drop", B, drop, full)
+                else:
+                    _add(st_, "drop_write", r, B, "full", B, full, full)
+                st_.rows[-1].labeled = False
         if store is not None:
             for iid, _col, kind, _cert, _n, values in st_.incidents[B]:
                 start = int(iid.split("#")[1]) if "#" in iid else int(iid.split("@")[1])

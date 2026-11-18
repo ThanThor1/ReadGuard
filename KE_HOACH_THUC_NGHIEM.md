@@ -126,4 +126,23 @@ Hiệu = ReadGuard − circuit breaker, theo cặp seed, KTC 95%.
 
 ## 10. Thay đổi so với kế hoạch
 
-(trống)
+Ghi trong lúc cài đặt, TRƯỚC khi chạy đầy đủ (chưa thấy kết quả của lần chạy đầy đủ nào):
+
+1. **Phần TLC chạy bằng tiến trình con** `python -m demo tlc-thuc-nghiem` từ `python -m bench thuc_nghiem`, vì bench không
+   được import demo (luật phụ thuộc một chiều). Hai bên nối qua `bench/runs/thuc_nghiem/tlc/cap_tlc.parquet`.
+2. **TLC, phạm vi của số sai:** các báo cáo đọc cột của ít nhất một sự cố mà bộ phát hiện mở trong nghiên cứu (cùng một
+   tập ở trước và sau khi xác nhận).
+3. **TLC, loại khi ghi:** khi còn sự cố được dùng (sau thao tác của người vận hành), mọi báo cáo đọc bảng hiện số trên
+   `v_drop`; `v_drop` bỏ mọi dòng đang bị đánh dấu nghi lỗi, kể cả dòng của sự cố đã được xác nhận nếu cùng lúc còn sự
+   cố khác mở (xấp xỉ: không tách được theo sự cố).
+4. **"Giữ số cũ" gồm giữ lần trước (circuit breaker) và pin (ReadGuard, bản bỏ khung nhìn sạch).**
+5. **Tỉ lệ dòng bị bỏ/hoàn tác:** trung bình qua các lô của cửa sổ có sự cố mở; tử số = số dòng đang bị đánh dấu nghi
+   lỗi ở lô đó; như nhau cho loại khi ghi và ReadGuard (cùng tập dòng nghi lỗi).
+6. **Bảng 2, 2b, 3, 4 có thêm hàng hiệu theo cặp seed** (ReadGuard − từng cách), để đọc trực tiếp quy tắc kết luận; Hình 1
+   dùng thang log vì số của "chỉ cảnh báo" lớn gấp nhiều lần đáp án.
+7. **"Chỗ ReadGuard thua" xét cả hai bản bỏ bớt thành phần và mọi mức τ của 3c;** với TLC (một lần chạy, không có KTC),
+   liệt kê riêng mọi ô ReadGuard có số lớn hơn.
+8. **Mã:** `simulate_batch` và `_map` chuyển từ `bench/overview.py` sang `bench/run.py` (vẫn import lại ở overview, hành vi
+   không đổi) để module thực nghiệm dùng được mà không gọi ngược lên overview (`tests/test_architecture.py`).
+9. **Hình và bảng ở `bench/hinh_thuc_nghiem/` và `bench/BAO_CAO_THUC_NGHIEM.md`;** kết quả thô ở
+   `bench/runs/thuc_nghiem/`. Câu kết luận đọc từ `bench/thuc_nghiem/ket_luan.yaml`, viết sau khi có số.

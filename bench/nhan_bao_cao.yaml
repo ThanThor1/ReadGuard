@@ -1,0 +1,13 @@
+# Nhãn của 16 báo cáo benchmark theo từng cột lỗi (KE_HOACH_THUC_NGHIEM.md, mục 1), gán theo SQL TRƯỚC khi chạy.
+#   b: đọc cột nhưng kết quả không phụ thuộc giá trị của dòng lỗi
+#   c: đọc cột và kết quả phụ thuộc giá trị của dòng lỗi
+# Báo cáo không liệt kê ở một cột thuộc nhãn (a): không đọc cột đó.
+l_returnflag:
+  b: [nonreturned_lines]   # đếm A, N; lỗi chỉ đổi R thành X nên số A, N không đổi
+  c: [avg_qty_by_flag, q1, returned_qty, return_rate, rev_total]
+l_extendedprice:
+  b: []
+  c: [q1, q6, rev_by_priority, rev_by_shipmode, rev_total, top10_parts]
+l_discount:
+  b: []
+  c: [avg_discount, q1, q6, rev_total]
