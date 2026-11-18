@@ -4,7 +4,7 @@ Nạp `base_new_value`, seed 0 bằng `load-trino --logs-only` (không có suspe
 dịch vụ với `RulesDetector` tới lô 7, dừng, chạy tiếp tới lô 12 (bộ phát hiện phải khôi phục đúng trạng thái). So
 quyết định từng báo cáo, từng lô với cổng DuckDB (`ContractGate` + `RulesDetector`) trên cùng dữ liệu.
 
-Cần `demo/deploy/` đang chạy và `bench/runs/base_new_value/seed=0`. Namespace riêng `cg_test13`.
+Cần `demo/deploy/` đang chạy và `archive/2026-11-18_pilot/runs/base_new_value/seed=0`. Namespace riêng `cg_test13`.
 """
 
 import json
@@ -15,7 +15,7 @@ import pytest
 from bench import BENCH_DIR
 from bench.config import config_reports, load_config
 
-RUN = BENCH_DIR / "runs" / "base_new_value" / "seed=0"
+RUN = BENCH_DIR.parent / "archive" / "2026-11-18_pilot" / "runs" / "base_new_value" / "seed=0"
 NS = "cg_test13"
 LAST = 12
 

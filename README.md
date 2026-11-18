@@ -63,6 +63,10 @@ chế độ, khoảng `range_min`/`range_max` và mọi đầu ra benchmark như
 
 ## Benchmark (`bench/`)
 
+> **2026-11-18:** thực nghiệm thử nghiệm (40 cấu hình × 20 seed, B1, B4) cùng cấu hình, kết quả thô, báo cáo và nhật
+> ký đã chuyển sang [`archive/2026-11-18_pilot/`](archive/2026-11-18_pilot/) để thay bằng thiết kế thực nghiệm mới ([`KE_HOACH_THUC_NGHIEM.md`](KE_HOACH_THUC_NGHIEM.md)).
+> Các lệnh dưới vẫn chạy được; muốn sinh lại báo cáo cũ: `python -m bench report --runs archive/2026-11-18_pilot/runs --out archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md`.
+
 Đường dẫn mặc định (`bench/configs`, `bench/runs`, `bench/cache`, `bench/BAO_CAO_BENCHMARK.md`) tính từ folder
 `bench/`, nên chạy từ đâu cũng được.
 
@@ -80,8 +84,8 @@ $PY -m bench report                                          # bench/BAO_CAO_BEN
 $PY -m bench gen --config configs/base_new_value.yaml --seed 0 [--sf 0.01]   # chỉ sinh log hai luồng
 ```
 
-Kết quả: [`bench/BAO_CAO_BENCHMARK.md`](bench/BAO_CAO_BENCHMARK.md) (v2), nhật ký các bậc chạy
-[`bench/PILOT.md`](bench/PILOT.md); kết quả v1 ở [`bench/BAO_CAO_BENCHMARK_v1.md`](bench/BAO_CAO_BENCHMARK_v1.md) và
+Kết quả: [`archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md`](archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md) (v2), nhật ký các bậc chạy
+[`archive/2026-11-18_pilot/PILOT.md`](archive/2026-11-18_pilot/PILOT.md); kết quả v1 ở [`archive/2026-11-18_pilot/BAO_CAO_BENCHMARK_v1.md`](archive/2026-11-18_pilot/BAO_CAO_BENCHMARK_v1.md) và
 `bench/runs_v1/`. Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed, SPEC §12.1).
 `bench/cache/` giữ lô 0 của `dbgen` và log hai luồng để dùng lại giữa các cấu hình chỉ khác bộ phát hiện (SPEC
 §10.4); xóa được bất cứ lúc nào. Lần đo hiện tại: 40 cấu hình × 20 seed (SF 0.1), cộng 6 cấu hình × seed 20–39 của tập
@@ -121,22 +125,22 @@ tự mở sự cố khi mã hãng 6 và 7 xuất hiện và khi ô trống `Rate
 [`demo/tlc/BAO_CAO_TLC.md`](demo/tlc/BAO_CAO_TLC.md). Test `tests/demo/test_tlc.py` chạy trên mẫu nhỏ 1/400 đi kèm repo.
 
 Trên hạ tầng thật (SPEC §14): cần Docker, khoảng 6 GB RAM trống, và các lần chạy DuckDB
-`bench/runs/base_unit/seed=0`, `bench/runs/base_new_value/seed=0` (`bench run` rồi `bench replay`), vì bước nạp sinh
+`archive/2026-11-18_pilot/runs/base_unit/seed=0`, `archive/2026-11-18_pilot/runs/base_new_value/seed=0` (`bench run` rồi `bench replay`), vì bước nạp sinh
 lại chính lần chạy đó và so kết quả với nó.
 
 ```bash
 demo/deploy/khoi_dong.sh                            # MinIO, REST catalog, Trino, Superset; đợi mọi container healthy
 PY=.venv-cg/bin/python
-CG_M7_NS=cg_unit $PY -m demo load-trino --run bench/runs/base_unit/seed=0 --reset   # sinh lại lần chạy, nạp 30 lô
-CG_M7_NS=cg      $PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --reset
-CG_M7_NS=cg_unit $PY -m demo serve-trino --run bench/runs/base_unit/seed=0 --reset --production   # T2, T3, T4
-CG_M7_NS=cg_unit $PY -m demo check-trino --run bench/runs/base_unit/seed=0     # T2: mọi biến thể ở lô 5, 12, 15, 20, 30
+CG_M7_NS=cg_unit $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_unit/seed=0 --reset   # sinh lại lần chạy, nạp 30 lô
+CG_M7_NS=cg      $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --reset
+CG_M7_NS=cg_unit $PY -m demo serve-trino --run archive/2026-11-18_pilot/runs/base_unit/seed=0 --reset --production   # T2, T3, T4
+CG_M7_NS=cg_unit $PY -m demo check-trino --run archive/2026-11-18_pilot/runs/base_unit/seed=0     # T2: mọi biến thể ở lô 5, 12, 15, 20, 30
 $PY demo/docs/anh/chup_man_hinh.py                  # chạy hai màn demo, dựng dashboard, chụp demo/docs/anh/*.png
 $PY -m pytest tests -m integration                  # T2, T3 ở 5 lô đầu (namespace cg_test)
 ```
 
 Kịch bản trình bày 5 phút, hai màn: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md). Kết quả T1–T5, chi phí
-ở chế độ production và RAM: `bench/PILOT.md` (mục "M7"). Cú pháp hạ tầng đã kiểm: [`demo/NOTES.md`](demo/NOTES.md).
+ở chế độ production và RAM: `archive/2026-11-18_pilot/PILOT.md` (mục "M7"). Cú pháp hạ tầng đã kiểm: [`demo/NOTES.md`](demo/NOTES.md).
 Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) hoặc `down -v` (xóa dữ liệu).
 
 ## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12, SPEC §19)

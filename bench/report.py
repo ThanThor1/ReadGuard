@@ -519,9 +519,11 @@ def sec_key(d: Data, h: dict, ids: list[str], extra: list[str] | None = None) ->
     )
 
 
-def config_count() -> tuple[int, int]:
-    """(số file trong `bench/configs/`, số cấu hình của `variants()`): đếm, không gõ tay (B1)."""
-    return len(list((BENCH_DIR / "configs").glob("*.yaml"))), len(variants())
+def config_count(configs: Path | None = None) -> tuple[int, int]:
+    """(số file trong `configs` (mặc định `bench/configs/`), số cấu hình của `variants()`): đếm, không gõ tay (B1).
+    Bộ cấu hình của thực nghiệm thử nghiệm đã lưu ở `archive/2026-11-18_pilot/configs/`."""
+    d = configs if configs is not None else BENCH_DIR / "configs"
+    return len(list(d.glob("*.yaml"))), len(variants())
 
 
 def config_count_text() -> str:

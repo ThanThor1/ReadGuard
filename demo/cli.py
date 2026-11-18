@@ -101,7 +101,12 @@ def build_parser() -> argparse.ArgumentParser:
     d = sub.add_parser(
         "decide", help="In quyết định của 16 báo cáo ở một lô (DuckDB, không cần Docker)"
     )
-    d.add_argument("--config", default=str(BENCH_DIR / "configs" / "base_new_value.yaml"))
+    d.add_argument(
+        "--config",
+        default=str(
+            BENCH_DIR.parent / "archive" / "2026-11-18_pilot" / "configs" / "base_new_value.yaml"
+        ),
+    )
     d.add_argument("--seed", type=int, default=0)
     d.add_argument("--batch", type=int, default=12)
     d.add_argument("--sf", type=float, default=0.01)
@@ -143,7 +148,9 @@ def build_parser() -> argparse.ArgumentParser:
         "load-trino", help="Sinh lại một lần chạy và nạp vào Iceberg, mỗi lô một snapshot"
     )
     lt.add_argument(
-        "--run", required=True, help="thư mục lần chạy, ví dụ bench/runs/base_new_value/seed=0"
+        "--run",
+        required=True,
+        help="thư mục lần chạy, ví dụ archive/2026-11-18_pilot/runs/base_new_value/seed=0",
     )
     g1 = lt.add_mutually_exclusive_group()
     g1.add_argument("--until", type=int, help="nạp tới lô B (mặc định: lô cuối)")

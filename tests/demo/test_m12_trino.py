@@ -4,7 +4,7 @@ Kịch bản 'X' của `base_new_value`, seed 0 (lần chạy chuẩn SF 0.1): h
 trong khi dịch vụ đang xử lý lô 12; dịch vụ dừng sau lô 14 rồi chạy lại; "Mở lại" sau lô 16. Quyết định so với vết
 của lần chạy DuckDB (như T3), và với báo cáo đọc l_returnflag ở lô 13–16 thì phải là full kèm nhãn.
 
-Cần `demo/deploy/` đang chạy và `bench/runs/base_new_value/seed=0` (trace.parquet). Namespace riêng `cg_test12`.
+Cần `demo/deploy/` đang chạy và `archive/2026-11-18_pilot/runs/base_new_value/seed=0` (trace.parquet). Namespace riêng `cg_test12`.
 """
 
 import json
@@ -17,7 +17,7 @@ import pytest
 from bench import BENCH_DIR
 from bench.config import config_reports, load_config
 
-RUN = BENCH_DIR / "runs" / "base_new_value" / "seed=0"
+RUN = BENCH_DIR.parent / "archive" / "2026-11-18_pilot" / "runs" / "base_new_value" / "seed=0"
 NS = "cg_test12"
 LAST = 18
 INC = "l_returnflag@10"

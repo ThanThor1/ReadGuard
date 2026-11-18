@@ -16,7 +16,8 @@ from cg.gate.decide import trivial
 from cg.gate.hypotheses import report_hypotheses
 from cg.gate.lineage import columns_read
 
-RUNS = BENCH_DIR / "runs"
+# Lần chạy của thực nghiệm thử nghiệm, lưu ở archive/ từ 2026-11-18 (DECISIONS.md).
+RUNS = BENCH_DIR.parent / "archive" / "2026-11-18_pilot" / "runs"
 
 
 def test_khong_pass_khi_gia_thuyet_rong_nghia():

@@ -33,7 +33,7 @@ NOTE_MAN1 = (
 )
 SCENES = {
     1: {
-        "run": "bench/runs/base_unit/seed=0",
+        "run": "archive/2026-11-18_pilot/runs/base_unit/seed=0",
         "ns": "cg_unit",
         "slug": "contractgate-man1",
         "title": "ContractGate · Màn 1: đổi đơn vị giá (base_unit)",
@@ -45,7 +45,7 @@ SCENES = {
         "height": 1650,
     },
     2: {
-        "run": "bench/runs/base_new_value/seed=0",
+        "run": "archive/2026-11-18_pilot/runs/base_new_value/seed=0",
         "ns": "cg",
         "slug": "contractgate-man2",
         "title": "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)",

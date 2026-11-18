@@ -20,11 +20,11 @@ Dashboard tự làm mới 10 giây một lần. Các lệnh dài cho chạy nề
 demo/deploy/khoi_dong.sh
 PY=.venv-cg/bin/python
 # Nạp dữ liệu (mỗi cấu hình khoảng 1 phút)
-CG_M7_NS=cg_unit $PY -m demo load-trino --run bench/runs/base_unit/seed=0 --reset
-CG_M7_NS=cg      $PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --reset
+CG_M7_NS=cg_unit $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_unit/seed=0 --reset
+CG_M7_NS=cg      $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --reset
 # Tham số của hai màn
-M1="--run bench/runs/base_unit/seed=0 --no-compare --clean-variants revert_event"
-M2="--run bench/runs/base_new_value/seed=0 --no-compare --demo-config demo/nguong_demo_man2.yaml --clean-variants revert,revert_event"
+M1="--run archive/2026-11-18_pilot/runs/base_unit/seed=0 --no-compare --clean-variants revert_event"
+M2="--run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --no-compare --demo-config demo/nguong_demo_man2.yaml --clean-variants revert,revert_event"
 # Màn 1 dừng ở lô 9, màn 2 dừng ở lô 11 (55 s và 130 s)
 CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9
 CG_M7_NS=cg      $PY -m demo serve-trino $M2 --reset --until 11
@@ -92,7 +92,7 @@ cấu hình `bench/contractgate.yaml` (không dùng oracle, không có đáp án
 ```bash
 PY=.venv-cg/bin/python
 export CG_NAMESPACE=cg_svc
-$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12 --logs-only   # dịch vụ tự xử lý lô 0–12
+$PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --until 12 --logs-only   # dịch vụ tự xử lý lô 0–12
 docker logs -f cg-m7-contractgate-1                                          # đợi dòng "lô 12; clean 6, full 10; …"
 ```
 
@@ -106,7 +106,7 @@ Mở <http://localhost:18090/> (cổng `CG_WEB_PORT`). Trang tự tải lại m�
 2. Giả sử công ty thật sự thêm mã trả hàng 'X'. Bấm **Xác nhận không phải lỗi** → form nêu lô hiệu lực (13), giá trị
    'X', 6 báo cáo sẽ về bình thường, nhắc kiểm tra SQL. Để trống lý do → báo lỗi cạnh ô, không ghi gì. Điền tên và lý
    do → thẻ sự cố hiện "Đang chờ áp dụng ở lô kế tiếp".
-3. Nạp tiếp: `$PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --next --logs-only` (hai lần). Ở lô 13, 14: 16 báo cáo
+3. Nạp tiếp: `$PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --next --logs-only` (hai lần). Ở lô 13, 14: 16 báo cáo
    "Bình thường"; 6 báo cáo đọc `l_returnflag` có nhãn "Giá trị 'X' được xác nhận hợp lệ từ lô 13. Kiểm tra SQL báo cáo
    có cần xử lý giá trị này không." (giữ 5 lô). Thẻ sự cố chuyển sang "Đã đóng gần đây", ghi ai, lý do, bộ đếm "Từ lô 13
    có thêm M dòng nghi lỗi", nút **Mở lại**. Lô 10–12 trên lưới không đổi: thao tác không sửa ngược.
@@ -120,7 +120,7 @@ Lệnh tương đương không cần web: `$PY -m cg incident accept l_returnfla
 ```bash
 cd demo/deploy && docker compose rm -sf contractgate && docker volume rm cg-m7_cgstate && cd ../..
 CG_NAMESPACE=cg_svc $PY -c "from cg.ops.iceberg import drop; drop()"
-CG_NAMESPACE=cg_svc $PY -m demo load-trino --run bench/runs/base_new_value/seed=0 --until 12 --reset --logs-only
+CG_NAMESPACE=cg_svc $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --until 12 --reset --logs-only
 cd demo/deploy && docker compose up -d contractgate
 ```
 

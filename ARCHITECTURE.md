@@ -225,7 +225,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 
 ## Đầu ra
 
-Benchmark: `bench/runs/<cấu hình>/seed=<s>/` gồm `results.parquet`, `incidents.parquet`, `marking.parquet`,
+Benchmark (thực nghiệm thử nghiệm lưu ở `archive/2026-11-18_pilot/` từ 2026-11-18): `bench/runs/<cấu hình>/seed=<s>/` gồm `results.parquet`, `incidents.parquet`, `marking.parquet`,
 `timing.parquet`, `storage.json`, `config.yaml` (do `python -m bench run`); `metrics.parquet`, `trace.parquet` (do
 `python -m bench replay`). `bench/runs/<cấu hình>/metrics.csv` (mọi seed), `metrics_summary.csv` (gộp).
 
