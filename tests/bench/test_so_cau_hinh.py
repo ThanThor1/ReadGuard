@@ -30,3 +30,10 @@ def test_tai_lieu_ghi_dung_so_cau_hinh():
             seen.append((name, int(m.group(1))))
     assert seen, "không tìm thấy câu nào ghi số cấu hình"
     assert all(n == total for _, n in seen), seen
+
+
+def test_bao_cao_benchmark_ghi_so_dem_duoc():
+    total, base = config_count()
+    text = (ROOT / "bench" / "BAO_CAO_BENCHMARK.md").read_text(encoding="utf-8")
+    assert f"| Cấu hình trong `bench/configs/` | {total} ({base} của `variants()`" in text
+    assert "chưa commit" not in text

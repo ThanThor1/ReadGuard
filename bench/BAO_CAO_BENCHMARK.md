@@ -12,7 +12,7 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 4. **Ba cách làm sạch.** So với loại dòng, err_mean của gate_revert_event new_value cao hơn gate_drop (0.0009 so với 0.0008; hiệu +0.0002, KTC 95% [+0.0002, +0.0002]); unit thấp hơn gate_drop (0.0062 so với 0.0071; hiệu -0.0009, KTC 95% [-0.0017, -0.0001]). Đối đầu từng cặp (mục 2d) — new_value: tốt hơn 1656, kém hơn 10939, bằng 8891 trên 21486 cặp cả hai clean, hiệu trung bình +0.0004, loại dòng hơn ở nhiều cặp hơn, ở `nonreturned_lines`, `return_rate`, `rev_total` (hiệu trung bình mỗi báo cáo ≤ 0.0009); unit: tốt hơn 19168, kém hơn 17, bằng 4443 trên 23628 cặp cả hai clean, hiệu trung bình -0.0022, hoàn tác theo sự kiện hơn ở nhiều cặp hơn. So với hoàn tác theo cột, hoàn tác theo sự kiện tránh được tổ hợp (N, F) ở q1 của new_value (err_max 0.0028 so với 0.1103; hiệu -0.1075, KTC 95% [-0.1097, -0.1054]) và trùng hoàn toàn ở unit.
 5. **Bộ phát hiện không hoàn hảo.** Với oracle hoàn hảo, wrong_releases và wrong_unlabeled của gate_revert_event bằng 0 ở 23/23 cấu hình; ở unit, khi event_precision = 0.5 err_mean thấp hơn cb_branch (0.0059 so với 0.0136; hiệu -0.0077, KTC 95% [-0.0101, -0.0054]), nhưng khi event_recall = 0.5 err_mean ngang cb_branch (0.0126 so với 0.0122; hiệu +0.0004, KTC 95% [-0.0000, +0.0008]) và cổng thả nhầm một số lần (wrong_releases 0.40 so với 0.00; hiệu +0.40, KTC 95% [+0.02, +0.78]), vì sự kiện lỗi không được đánh dấu thì không giả thuyết nào thấy.
 6. **Khi nguồn không bao giờ sửa (`fix_after = null`).** err_mean của gate_revert_event so với cb_branch new_value thấp hơn (0.0017 so với 0.0100; hiệu -0.0083, KTC 95% [-0.0085, -0.0081]); unit thấp hơn (0.0132 so với 0.0454; hiệu -0.0322, KTC 95% [-0.0389, -0.0254]); chênh lệch đáng kể (|hiệu| tới 0.0322), lớn hơn so với ở tham số mặc định vì cb_branch giữ số cũ tới hết lần chạy.
-7. **Chi phí (unit, SF 0.1, chạy song song).** Chạy lại các báo cáo bị ảnh hưởng trên ba khung nhìn sạch tốn 185.5 ± 7.1 ms/lô và trên các view giả thuyết 44.0 ± 1.5 ms/lô, so với 226.0 ± 6.2 ms/lô chạy mọi báo cáo trên dữ liệu đầy đủ (phần đọc thêm gấp 1.02 lần phần chạy thường); log CDC chiếm 1.217 ± 0.000 lần dung lượng bảng hiện tại (byte).
+7. **Chi phí (unit, SF 0.1, chạy song song).** Chạy lại các báo cáo bị ảnh hưởng trên ba khung nhìn sạch tốn 156.6 ± 1.8 ms/lô và trên các view giả thuyết 37.2 ± 0.3 ms/lô, so với 187.0 ± 1.5 ms/lô chạy mọi báo cáo trên dữ liệu đầy đủ (phần đọc thêm gấp 1.04 lần phần chạy thường); log CDC chiếm 1.217 ± 0.000 lần dung lượng bảng hiện tại (byte).
 8. **Độ cũ và sai số trên cùng một thang (M14).** err_mean đã so số đang hiện với đáp án ở lô hiện tại, nên err_now_mean trùng err_mean (chênh lớn nhất qua mọi cấu hình, chiến lược, tổ hợp tham số: 0): lợi thế err_mean của cổng không phải thắng theo định nghĩa của độ cũ. bad_unlabeled_or_stale (số cặp hiện số lệch đáp án hiện tại mà không nhãn hoặc đang cũ) của gate_revert_event so với cb_branch: new_value thấp hơn (0.00 so với 60.00; hiệu -60.00, KTC 95% [-60.00, -60.00]); unit thấp hơn (0.00 so với 57.00; hiệu -57.00, KTC 95% [-58.26, -55.74]); null_spike thấp hơn (30.00 so với 40.00; hiệu -10.00, KTC 95% [-10.00, -10.00]).
 9. **Write-Audit-Publish theo cả bảng (wap_table, M14).** new_value: unnecessary_holds cao hơn cb_branch (90.00 so với 10.00; hiệu +80.00, KTC 95% [+80.00, +80.00]), staleness_mean cao hơn cổng (3.01 so với 0.00; hiệu +3.01, KTC 95% [+3.01, +3.01]); unit: unnecessary_holds cao hơn cb_branch (80.25 so với 0.25; hiệu +80.00, KTC 95% [+80.00, +80.00]), staleness_mean cao hơn cổng (3.01 so với 0.00; hiệu +3.01, KTC 95% [+3.01, +3.01]); null_spike: unnecessary_holds cao hơn cb_branch (110.05 so với 10.05; hiệu +100.00, KTC 95% [+100.00, +100.00]), staleness_mean cao hơn cổng (3.01 so với 0.64; hiệu +2.36, KTC 95% [+2.36, +2.36]). wap_table khác cb_single vì hai báo cáo chỉ đọc `orders` không bị giữ (mục 14).
 10. **Khung nhìn sạch theo kiểu lỗi (gate_policy, M14), tập seed giữ lại 20–39.** Quy tắc (giá trị lạ → loại dòng; đổi đơn vị, ô trống → hoàn tác theo sự kiện) rút ra từ seed 0–19, đánh giá trên seed chưa dùng. err_mean của gate_policy new_value: thấp hơn gate_revert_event (0.0008 so với 0.0009; hiệu -0.0002, KTC 95% [-0.0002, -0.0002]), ngang gate_drop (0.0008 so với 0.0008; hiệu +0.0000, KTC 95% [+0.0000, +0.0000]); unit: ngang gate_revert_event (0.0072 so với 0.0072; hiệu +0.0000, KTC 95% [+0.0000, +0.0000]), ngang gate_drop (0.0072 so với 0.0082; hiệu -0.0010, KTC 95% [-0.0023, +0.0004]); null_spike: ngang gate_revert_event (0.0020 so với 0.0020; hiệu +0.0000, KTC 95% [+0.0000, +0.0000]), ngang gate_drop (0.0020 so với 0.0020; hiệu +0.0000, KTC 95% [+0.0000, +0.0000]).
@@ -22,16 +22,17 @@ Mỗi ý một kết quả; số dạng `gate_revert_event so với đối chứ
 
 | Mục | Giá trị |
 |---|---|
-| Thời điểm sinh báo cáo | 2026-11-12 16:48 |
-| Commit git | ea71ff2 (có thay đổi chưa commit trong cg/, reports/, configs/) |
+| Thời điểm sinh báo cáo | 2026-11-18 15:26 |
+| Commit git | d6cc479 |
 | Phần mềm | Python 3.11.15 · DuckDB 2.0.0 · sqlglot 30.30.0 · pandas 3.1.1 · numpy 2.4.6 |
 | Máy | AMD Ryzen 5 6600H with Radeon Graphics × 12 luồng, RAM 14.3 GB |
-| Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 480994, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m bench seeds-needed`, `runs/seeds_needed.json`) |
+| Số seed mỗi cấu hình và lý do | n* = 20 (n* thô lớn nhất = 1515794545, kẹp trong [5, 20]): số seed để nửa độ rộng KTC 95% của err_mean, err_mean_scalar, staleness_mean, unnecessary_holds (gate_revert_event, cb_branch) nhỏ hơn 10% chênh lệch giữa hai chiến lược, ước lượng từ 5 seed (`python -m bench seeds-needed`, `runs/seeds_needed.json`) |
+| Cấu hình trong `bench/configs/` | 40 (38 của `variants()` dùng ở mục 1–11, 2 thêm ở M14: nghĩa hỗn hợp) |
 | Cấu hình đã chạy đủ seed / dự kiến | 38 / 38 |
 | Lần chạy (cấu hình × seed) đã xong / dự kiến | 760 / 760 |
-| Tổng thời gian chạy, cộng mọi lần chạy (giây) | 22,484 |
-| Một lần chạy SF 0.1: trung bình / lớn nhất (giây) | 29.6 / 77.2 |
-| Chạy song song | 4 tiến trình × 3 luồng DuckDB |
+| Tổng thời gian chạy, cộng mọi lần chạy (giây) | 19,827 |
+| Một lần chạy SF 0.1: trung bình / lớn nhất (giây) | 26.1 / 62.4 |
+| Chạy song song | 3 tiến trình × 4 luồng DuckDB |
 | Lệnh tái lập | `python -m bench gen-configs && python -m bench run-all --jobs 4 --seeds 20 && python -m bench plot && python -m bench report` |
 
 ## 1. Thiết lập thí nghiệm
@@ -1157,11 +1158,11 @@ Các mức tau 0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1 chỉ được repl
 
 | Drift | ms/lô gen | ms/lô apply | ms/lô detect | ms/lô run_full | ms/lô run_views | ms/lô run_hyp | ms/lô tổng | giây/lần chạy | storage_ratio (byte) | storage_ratio (dòng) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| new_value | 230.4 ± 5.6 | 256.8 ± 9.9 | 28.7 ± 0.7 | 223.2 ± 4.4 | 165.8 ± 4.4 | 72.1 ± 1.4 | 976.9 ± 22.8 | 30.9 ± 0.8 | 1.212 ± 0.000 | 1.073 ± 0.000 |
-| unit | 238.9 ± 9.3 | 258.1 ± 8.5 | 49.2 ± 2.7 | 226.0 ± 6.2 | 185.5 ± 7.1 | 44.0 ± 1.5 | 1001.7 ± 30.2 | 31.7 ± 1.0 | 1.217 ± 0.000 | 1.078 ± 0.000 |
-| null_spike | 226.0 ± 5.8 | 247.6 ± 8.0 | 4.3 ± 0.2 | 218.2 ± 4.3 | 90.4 ± 2.9 | 28.5 ± 0.7 | 815.0 ± 18.9 | 26.0 ± 0.6 | 1.211 ± 0.000 | 1.073 ± 0.000 |
+| new_value | 208.8 ± 1.8 | 228.8 ± 6.3 | 28.6 ± 0.4 | 189.3 ± 1.0 | 143.9 ± 1.3 | 62.0 ± 0.4 | 861.5 ± 6.2 | 27.3 ± 0.2 | 1.212 ± 0.000 | 1.073 ± 0.000 |
+| unit | 210.5 ± 4.4 | 225.4 ± 5.9 | 43.8 ± 0.7 | 187.0 ± 1.5 | 156.6 ± 1.8 | 37.2 ± 0.3 | 860.5 ± 7.1 | 27.2 ± 0.2 | 1.217 ± 0.000 | 1.078 ± 0.000 |
+| null_spike | 207.2 ± 4.4 | 225.0 ± 5.6 | 7.3 ± 0.1 | 188.5 ± 2.6 | 79.0 ± 1.6 | 24.7 ± 0.4 | 731.7 ± 8.3 | 23.4 ± 0.3 | 1.211 ± 0.000 | 1.073 ± 0.000 |
 
-Thời gian đo khi nhiều lần chạy song song trên cùng máy (4 tiến trình × 3 luồng DuckDB); không phải số đo khi chạy một mình. Ba cấu hình trên không dùng cache luồng; các cấu hình chỉ khác bộ phát hiện nạp log và kết quả truth/full từ cache nên có phase gen, apply, run_full thấp hơn (§10.4).
+Thời gian đo khi nhiều lần chạy song song trên cùng máy (3 tiến trình × 4 luồng DuckDB); không phải số đo khi chạy một mình. Ba cấu hình trên không dùng cache luồng; các cấu hình chỉ khác bộ phát hiện nạp log và kết quả truth/full từ cache nên có phase gen, apply, run_full thấp hơn (§10.4).
 
 ## 7b. Chi phí trên Trino (chế độ production)
 
