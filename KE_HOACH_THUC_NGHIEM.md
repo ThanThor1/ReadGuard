@@ -1,6 +1,6 @@
 # Kế hoạch thực nghiệm ReadGuard
 
-Lập 2026-11-18. **Chờ duyệt.** Sau khi duyệt không đổi; thay đổi bắt buộc ghi ở mục 10. Thực nghiệm thử nghiệm cũ:
+Lập 2026-11-18. **Đã duyệt và khóa ngày 2026-11-18**. Không đổi; thay đổi bắt buộc ghi ở mục 10. Thực nghiệm thử nghiệm cũ:
 `archive/2026-11-18_pilot/`.
 
 ## 1. Thiết lập chung
@@ -104,6 +104,10 @@ Hiệu = ReadGuard − circuit breaker, theo cặp seed, KTC 95%.
 
 - **Độ cũ, can thiệp nhầm (tổng):** giả thuyết "ReadGuard thấp hơn" đúng nếu KTC 95% của hiệu nằm hẳn dưới 0.
 - **Số sai không nhãn:** giả thuyết "không nhiều hơn" đúng nếu cận trên KTC 95% của hiệu ≤ 0,5 cặp.
+- **3a, "lợi thế tăng theo W":** đúng nếu hiệu trung bình (ReadGuard − circuit breaker) của độ cũ **và** của sai số
+  giảm dần qua W = 2, 5, 10, 20. Không dùng kiểm định xu hướng.
+- **3b, "mất lợi thế khi bộ phát hiện bỏ sót":** đúng nếu ở mức recall 0,5 hoặc luật × 2, KTC 95% của hiệu số sai
+  không nhãn chứa 0 hoặc ReadGuard tệ hơn.
 - Mọi trường hợp còn lại: **"không kết luận được"**.
 
 ## 9. Mối đe dọa đến tính hợp lệ
