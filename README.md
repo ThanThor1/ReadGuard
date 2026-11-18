@@ -85,7 +85,8 @@ Kết quả: [`bench/BAO_CAO_BENCHMARK.md`](bench/BAO_CAO_BENCHMARK.md) (v2), nh
 `bench/runs_v1/`. Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed, SPEC §12.1).
 `bench/cache/` giữ lô 0 của `dbgen` và log hai luồng để dùng lại giữa các cấu hình chỉ khác bộ phát hiện (SPEC
 §10.4); xóa được bất cứ lúc nào. Lần đo hiện tại: 40 cấu hình × 20 seed (SF 0.1), cộng 6 cấu hình × seed 20–39 của tập
-giữ lại (M14). Báo cáo mở đầu bằng mục "Kết quả chính" (KTC 95% theo cặp seed); mục 2d đối đầu từng cặp hoàn tác theo
+giữ lại (M14), sinh lại từ cây sạch ở B1. Mục 17 (B4, SPEC §24.2) là bảng quy công: thành phần nào của cổng cải thiện
+độ đo nào, ở kiểu lỗi nào. Báo cáo mở đầu bằng mục "Kết quả chính" (KTC 95% theo cặp seed); mục 2d đối đầu từng cặp hoàn tác theo
 sự kiện với loại dòng và với hoàn tác theo cột; mục 2e là ablation 2×2 (phép thử độ nhạy × khung nhìn sạch); mục 4b
 và `bench/runs/figures/pareto_tau.png` là đường Pareto theo tau. M14 (SPEC §21) thêm: mục 12 `gate_policy` (khung
 nhìn sạch theo kiểu lỗi) trên tập seed giữ lại, mục 13 khoảng độ nhạy và thí nghiệm nghĩa hỗn hợp, mục 14 đối chứng

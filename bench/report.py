@@ -1822,6 +1822,7 @@ def write_report(runs: Path, out: Path) -> Path:
         "`SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: "
         "`BAO_CAO_BENCHMARK_v1.md`."
     )
+    from bench import report_b4 as b4
     from bench import report_m14 as m14
 
     ho = m14.holdout_data(runs)
@@ -1852,6 +1853,7 @@ def write_report(runs: Path, out: Path) -> Path:
         m14.sec_wap(d),
         m14.sec_err_now(d),
         m14.sec_losses(d, ho),
+        b4.sec_attribution(d),
     ]
     Path(out).write_text("\n\n".join(body) + "\n", encoding="utf-8")
     return Path(out)
