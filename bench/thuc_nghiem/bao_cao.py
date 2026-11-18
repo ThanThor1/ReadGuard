@@ -179,6 +179,9 @@ def fmt(mc: tuple[float, float], m: str, sign: bool = False) -> str:
         return KHONG_AD
     k = _dec(m)
     s = f"{x:+.{k}f}" if sign else f"{x:.{k}f}"
+    if x != 0 and float(s) == 0:
+        # hiệu khác 0 mà làm tròn ra 0: in 2 chữ số có nghĩa, không ghi "+0.0000" cho một hiệu có ý nghĩa
+        s = f"{x:+.2g}" if sign else f"{x:.2g}"
     return s + (f" ± {c:.{k}f}" if c == c else "")
 
 
@@ -600,7 +603,7 @@ def sec_thua(so: So, tlc: pd.DataFrame) -> str:
                 ):
                     if g[k] > o[k]:
                         tl.append(
-                            f"TLC {bt} xác nhận, τ = {tau:g}: {ten} của ReadGuard {g[k]} > {D.CACH[c]} {o[k]}"
+                            f"TLC, {TEN_BT[bt]}, τ = {tau:g}: {ten} của ReadGuard {g[k]} > {D.CACH[c]} {o[k]}"
                         )
     return (
         "## 8. Chỗ ReadGuard thua\n\nLiệt kê tự động, không lọc tay: mọi ô mà ReadGuard tệ hơn một cách khác "

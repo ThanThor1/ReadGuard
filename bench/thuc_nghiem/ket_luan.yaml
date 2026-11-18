@@ -1,0 +1,34 @@
+# Câu kết luận dưới mỗi bảng, hình của BAO_CAO_THUC_NGHIEM.md. Viết SAU khi có số của lần chạy đầy đủ (2026-11-19),
+# chỉ nói điều số liệu cho thấy. Số dẫn ở đây lấy từ chính các bảng đó.
+hinh1: >-
+  Trong 5 lô có lỗi, "chỉ cảnh báo" hiện rev_total cao gấp 1,5 đến 3,3 lần đáp án, circuit breaker đứng yên ở số của lô 13,
+  còn ReadGuard hiện số mới lệch đáp án dưới 0,3% và có khoảng [min, max] chứa đáp án; từ lô sửa (19) cả ba đường trùng
+  đáp án.
+bang1: >-
+  Ở seed 0, 10 báo cáo không đọc l_extendedprice giữ chế độ full ở cả 5 lô có lỗi; 6 báo cáo đọc cột lỗi đều được hiện
+  trên khung nhìn sạch; không báo cáo nào bị pin hay giữ số cũ.
+bang2: >-
+  Ở cả ba loại lỗi, ReadGuard có độ cũ thấp hơn circuit breaker (−1,67 lô ở giá trị lạ và đổi đơn vị, −0,42 lô ở NULL) và
+  không có số sai không nhãn; ReadGuard ít can thiệp nhầm hơn circuit breaker ở đổi đơn vị (−1,5) và NULL (−5,7), nhưng
+  ngang ở giá trị lạ (22,8 so với 22,8: khung nhìn sạch thay chỗ cho giữ số cũ ở đúng các báo cáo mà số gốc lệch không
+  quá 1%). "Loại khi ghi" không cũ nhưng can thiệp nhầm nhiều nhất (47 đến 80 cặp, gồm cả báo cáo không đọc cột lỗi) và
+  ở đổi đơn vị có 0,3 số sai không nhãn; ở NULL, ReadGuard cũ hơn và can thiệp nhầm nhiều hơn "chỉ cảnh báo", vốn không
+  sai cặp nào.
+bang2b: >-
+  Khung nhìn sạch tạo ra toàn bộ phần giảm độ cũ ở giá trị lạ và đổi đơn vị (bỏ nó thì độ cũ tăng 1,63 đến 1,67 lô) nhưng
+  không giúp gì ở NULL; phép thử độ nhạy không đổi số nào ở giá trị lạ, bớt 1,5 can thiệp nhầm ở đổi đơn vị, và ở NULL
+  giảm độ cũ 0,42 lô và can thiệp nhầm 5,7 cặp.
+hinh2: >-
+  Hiệu độ cũ (ReadGuard − circuit breaker) tăng về độ lớn từ −0,38 lô (W = 2) tới −8,08 lô (W = 20) và hiệu sai số từ
+  −0,0010 tới −0,0160; ReadGuard giữ độ cũ 0 ở mọi W, nhưng sai số của nó cũng tăng theo W (0,0001 lên 0,0082).
+bang3: >-
+  Với oracle và bộ phát hiện theo luật ở × 1000, ReadGuard ít số sai hiển thị hơn circuit breaker (−4,0); khi recall còn
+  0,5 thì ReadGuard sai hiển thị nhiều hơn circuit breaker (+1,6 ± 1,1) dù vẫn không có số sai không nhãn, còn "loại khi
+  ghi" có 32 số sai không nhãn; ở luật × 2 bộ phát hiện không thấy lỗi nên bốn cách như nhau (1,5 số sai không nhãn).
+bang4: >-
+  Ở lỗi NULL, nâng τ từ 0 lên 0,01 đưa độ cũ của ReadGuard từ 1,25 lô về 0 và số sai hiển thị từ 1,2 về 0, không thêm số
+  sai không nhãn; τ = 0,05 cho cùng kết quả với 0,01.
+bang5: >-
+  Ở TLC, nơi thay đổi là hợp lệ, "chỉ cảnh báo" là cách duy nhất không che thay đổi nào; ReadGuard (τ = 0,01) che 49 cặp
+  so với 50 của circuit breaker và 78 của loại khi ghi, và sau khi người vận hành xác nhận còn 7 cặp so với 8 và 11.
+  "Loại khi ghi" là cách duy nhất có số sai không nhãn (38 trước, 7 sau khi xác nhận).
