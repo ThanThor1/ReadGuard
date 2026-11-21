@@ -18,6 +18,7 @@ dữ liệu nào.
 pip install ./cg            # lõi: DuckDB, không cần hạ tầng
 pip install './cg[trino]'   # thêm dịch vụ trên Trino + Iceberg
 pip install './cg[web]'     # thêm trang theo dõi
+pip install './cg[gx]'      # thêm bộ phát hiện dùng Great Expectations (detector: gx)
 ```
 
 Cần Python 3.11 trở lên.
@@ -124,6 +125,18 @@ assert (
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, …). Kiểm trước khi
    triển khai: `python -m cg contract check --config contractgate.yaml --reports 'reports/*.yaml'`.
 3. **Nhật ký CDC**: mỗi bảng nguồn một bảng `dirty_<bảng>_log`. Trên Iceberg, mỗi lô gắn tag `b<B>` sau khi ghi xong.
+
+### Bộ phát hiện
+
+`detector:` trong `contractgate.yaml` (hoặc `python -m cg serve --detector …`):
+
+| Giá trị | Ý nghĩa |
+|---|---|
+| `rules` (mặc định) | luật thống kê so với lô 0, chạy trong ContractGate (`cg/detect/rules.py`) |
+| `gx` | cùng luật đó, bước "sự kiện nào vi phạm" chạy bằng expectation của Great Expectations (`cg/detect/gx.py`); cần `cg[gx]`, kết quả giống hệt `rules` |
+| `external` | hệ thống khác ghi sự cố và sự kiện nghi lỗi lên Iceberg |
+
+Trong Python: `ContractGate(con, GXDetector())` (`from cg.detect.gx import GXDetector`) thay cho `RulesDetector()`.
 
 ## Chạy dịch vụ trên Trino + Iceberg
 

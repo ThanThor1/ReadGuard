@@ -59,6 +59,11 @@ def make_detector(cfg: Config, seed: int):
         return OracleDetector(cfg, seed)
     if cfg.detector.kind == "rules":
         return RulesDetector()
+    if cfg.detector.kind == "gx":
+        # Bộ phát hiện dùng Great Expectations (SPEC §7.5): cùng luật, cần cài cg[gx].
+        from cg.detect.gx import GXDetector
+
+        return GXDetector()
     raise ValueError(f"detector.kind không hợp lệ: {cfg.detector.kind}")
 
 

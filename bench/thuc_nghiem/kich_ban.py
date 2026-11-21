@@ -43,7 +43,7 @@ class Nhanh:
     loai: str  # new_value | unit | null_spike
     w: int | None = None  # None: W rút theo seed
     n: int = N_MAIN
-    detector: str = "oracle"  # oracle | rules
+    detector: str = "oracle"  # oracle | rules | gx
     recall: float = 1.0
     factor: float = 1000
 
@@ -56,6 +56,10 @@ NHANH = [
     Nhanh("tn3b_recall05", "unit", recall=0.5),
     Nhanh("tn3b_luat", "unit", detector="rules"),
     Nhanh("tn3b_luat_x2", "unit", detector="rules", factor=2),
+    # Thêm sau khi chạy (2026-11-21; KE_HOACH_THUC_NGHIEM.md mục 10): cùng luật qua Great
+    # Expectations (SPEC §7.5), mỗi mức chỉ khác mức "luật" tương ứng ở cách cài bộ phát hiện.
+    Nhanh("tn3b_gx", "unit", detector="gx"),
+    Nhanh("tn3b_gx_x2", "unit", detector="gx", factor=2),
 ]
 BY_ID = {n.id: n for n in NHANH}
 

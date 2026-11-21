@@ -29,7 +29,8 @@ Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của 
 `cg/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
 
 1. **`contractgate.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và luật của từng cột giám sát
-   (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules` hoặc `external`). Mẫu đầy đủ: `cg/config.py`; ví dụ
+   (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules`, `gx` hoặc `external`; `gx` là cùng luật chạy qua
+   Great Expectations, cần `pip install './cg[gx]'`, SPEC §7.5). Mẫu đầy đủ: `cg/config.py`; ví dụ
    [`bench/contractgate.yaml`](bench/contractgate.yaml) (TPC-H) và
    [`tests/cg/shop/contractgate.yaml`](tests/cg/shop/contractgate.yaml) (cửa hàng).
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,

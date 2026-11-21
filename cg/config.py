@@ -17,7 +17,8 @@ monitor:
     <cột>: {rule: unit, per: <cột mẫu số>, group: <cột nhóm>,
             reference: {table: <bảng tĩnh>, key: <cột>, column: <cột giá tham chiếu>}}   # reference: tùy chọn
     <cột>: {rule: null_spike}
-detector: rules               # rules: bộ phát hiện bằng luật chạy trong ContractGate; external: đọc từ ngoài
+detector: rules               # rules: luật chạy trong ContractGate; gx: cùng luật qua Great Expectations (cg[gx]);
+                              # external: đọc sự cố từ ngoài
 clean_policy:                 # tùy chọn (M14, SPEC §21.2): khung nhìn sạch của chế độ clean theo kiểu lỗi
   new_value: drop             # revert_event | drop; kiểu không ghi (hoặc thiếu cả khối) = revert_event
   unit: revert_event
@@ -65,7 +66,7 @@ class Config:
     static_tables: list[str]
     monitored_table: str
     monitors: list[Monitor]
-    detector: str = "rules"  # rules | external
+    detector: str = "rules"  # rules | gx | external
     path: str | None = None
     # Kiểu lỗi → khung nhìn sạch của chế độ clean (§21.2); rỗng = revert_event cho mọi kiểu (hành vi trước M14)
     clean_policy: dict = field(default_factory=dict, hash=False, compare=False)
@@ -122,8 +123,8 @@ def from_dict(d: dict, path: str | None = None) -> Config:
     if not monitors:
         raise ConfigError("Chưa có cột giám sát nào (monitor.columns)")
     detector = d.get("detector", "rules")
-    if detector not in ("rules", "external"):
-        raise ConfigError(f"detector phải là rules hoặc external, không phải {detector!r}")
+    if detector not in ("rules", "gx", "external"):
+        raise ConfigError(f"detector phải là rules, gx hoặc external, không phải {detector!r}")
     policy = d.get("clean_policy") or {}
     if not isinstance(policy, dict):
         raise ConfigError("clean_policy phải là ánh xạ <kiểu lỗi>: <khung nhìn>")

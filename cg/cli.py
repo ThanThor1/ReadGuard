@@ -34,7 +34,6 @@ def open_store(path: str | None):
 
 def _serve(a) -> int:
     from cg import config, schema
-    from cg.detect.rules import RulesDetector
     from cg.ops.service import serve
     from cg.reports.registry import load_reports
 
@@ -61,9 +60,22 @@ def _serve(a) -> int:
         reset=a.reset,
         label_batches=a.label_batches,
         store=open_store(a.store) if a.store else None,
-        detector=RulesDetector() if kind == "rules" else None,
+        detector=make_detector(kind),
     )
     return 0
+
+
+def make_detector(kind: str):
+    """Bộ phát hiện chạy trong dịch vụ theo `detector` của cấu hình; None = external (đọc từ Iceberg)."""
+    if kind == "rules":
+        from cg.detect.rules import RulesDetector
+
+        return RulesDetector()
+    if kind == "gx":
+        from cg.detect.gx import GXDetector  # thiếu thư viện thì báo "cần cài cg[gx]"
+
+        return GXDetector()
+    return None
 
 
 def _web(a) -> int:
@@ -129,8 +141,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     s.add_argument(
         "--detector",
-        choices=["rules", "external"],
-        help="ghi đè `detector` của cấu hình: rules (chạy trong dịch vụ) | external (đọc từ Iceberg)",
+        choices=["rules", "gx", "external"],
+        help="ghi đè `detector` của cấu hình: rules (luật chạy trong dịch vụ) | gx (cùng luật qua Great "
+        "Expectations, cần cg[gx]) | external (đọc từ Iceberg)",
     )
     default_state = Path(os.environ.get("CG_STATE_DIR", "cg_state")) / "serve_state.duckdb"
     s.add_argument("--state", default=str(default_state), help="file sổ sách cục bộ của cổng")
@@ -190,6 +203,7 @@ EXTRAS = {
     "uvicorn": "web",
     "jinja2": "web",
     "starlette": "web",
+    "great_expectations": "gx",
 }
 
 

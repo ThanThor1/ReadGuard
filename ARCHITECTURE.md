@@ -92,6 +92,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
 | `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
 | `cg/detect/rules.py` | Bộ phát hiện bằng luật thống kê |
+| `cg/detect/gx.py` | Bộ phát hiện dùng Great Expectations: cùng luật, bước "sự kiện nào vi phạm" chạy bằng expectation (SPEC §7.5) |
 | `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
 | `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? Mỗi cách hiểu nói bằng lời thế nào (`describe`, M17)? |
 | `cg/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
@@ -137,6 +138,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/thuc_nghiem/chay.py` | Một (nhánh, seed): như run_one, thêm v_drop cho mọi báo cáo và số dòng thay đổi kể từ S |
 | `bench/thuc_nghiem/do_luong.py` | Độ đo ε = 1%: dựng lại 4 cách xử lý + 2 bản bỏ thành phần, ghi mọi cặp (báo cáo, lô) |
 | `bench/thuc_nghiem/bao_cao.py` | `python -m bench thuc_nghiem`: chạy, đo, sinh BAO_CAO_THUC_NGHIEM.md (bảng, hình, quy tắc kết luận) |
+| `bench/thuc_nghiem/thoi_gian.py` | Thời gian phát hiện mỗi lô: luật so với GX, đo riêng (`--thoi-gian-phat-hien`) |
 
 **Demo (`demo/`)**
 

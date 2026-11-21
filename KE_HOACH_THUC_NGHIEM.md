@@ -146,3 +146,10 @@ Ghi trong lúc cài đặt, TRƯỚC khi chạy đầy đủ (chưa thấy kết
    không đổi) để module thực nghiệm dùng được mà không gọi ngược lên overview (`tests/test_architecture.py`).
 9. **Hình và bảng ở `bench/hinh_thuc_nghiem/` và `bench/BAO_CAO_THUC_NGHIEM.md`;** kết quả thô ở
    `bench/runs/thuc_nghiem/`. Câu kết luận đọc từ `bench/thuc_nghiem/ket_luan.yaml`, viết sau khi có số.
+
+Ghi SAU khi đã chạy đầy đủ (2026-11-21; không đổi tham số, ngưỡng hay tiêu chí nào đã có):
+
+10. **Thí nghiệm 3b thêm hai mức "gx × 1000" và "gx × 2":** cùng luật của bộ phát hiện theo luật nhưng cài bằng Great
+    Expectations (`GXDetector`); mỗi mức chỉ khác mức "luật" cùng hệ số ở cách cài. Bốn mức cũ và mọi bảng
+    khác giữ nguyên số. Quy tắc kết luận của 3b không đổi (vẫn xét ở recall 0,5 và luật × 2).
+

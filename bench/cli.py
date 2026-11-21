@@ -115,6 +115,11 @@ def _thuc_nghiem(a) -> int:
     from bench.thuc_nghiem.bao_cao import main as tn_main
 
     seeds = None if a.seeds is None else list(range(a.seeds))
+    if a.thoi_gian_phat_hien:
+        from bench.thuc_nghiem.thoi_gian import do
+
+        print(f"Đã ghi {do(Path(a.runs) / 'thoi_gian_phat_hien.csv')}")
+        return 0
     return tn_main(Path(a.runs), Path(a.out), a.jobs, a.sf, seeds, a.chi_bao_cao)
 
 
@@ -196,6 +201,11 @@ def build_parser() -> argparse.ArgumentParser:
     tn.add_argument("--sf", type=float, help="ghi đè sf (chỉ để chạy thử)")
     tn.add_argument("--seeds", type=int, help="chỉ N seed đầu (chỉ để chạy thử)")
     tn.add_argument("--chi-bao-cao", action="store_true", help="chỉ sinh lại báo cáo từ số đã đo")
+    tn.add_argument(
+        "--thoi-gian-phat-hien",
+        action="store_true",
+        help="chỉ đo thời gian phát hiện mỗi lô: luật so với GX (SPEC §7.5) → runs/thuc_nghiem/thoi_gian_phat_hien.csv",
+    )
     tn.set_defaults(fn=_thuc_nghiem)
 
     rep = sub.add_parser("report", help="Báo cáo benchmark chi tiết dạng Markdown, mẫu cố định")

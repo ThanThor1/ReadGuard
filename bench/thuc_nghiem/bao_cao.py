@@ -43,6 +43,8 @@ MUC_3B = [
     ("tn3b_recall05", "oracle recall 0,5 × 1000"),
     ("tn3b_luat", "luật × 1000"),
     ("tn3b_luat_x2", "luật × 2"),
+    ("tn3b_gx", "gx × 1000"),
+    ("tn3b_gx_x2", "gx × 2"),
 ]
 W_3A = [2, 5, 10, 20]
 TAU_3C = [0.0, 0.01, 0.05]
@@ -416,7 +418,8 @@ def sec_tn3(so: So) -> str:
         for nh, ten in MUC_3B
     ]
     parts.append(
-        "### 3b. Chất lượng phát hiện\n\nLỗi đổi đơn vị; mỗi cặp mức liền nhau chỉ khác một yếu tố. "
+        "### 3b. Chất lượng phát hiện\n\nLỗi đổi đơn vị. Bốn mức đầu: mỗi cặp liền nhau chỉ khác một yếu tố. Hai mức gx "
+        "(thêm sau khi chạy, mục 10 của kế hoạch) chỉ khác mức luật cùng hệ số ở cách cài bộ phát hiện (Great Expectations). "
         "**Bảng 3.** Số sai hiển thị và số sai không nhãn.\n\n"
         + _table(head, rows)
         + "\n\nHiệu ReadGuard − circuit breaker (theo cặp seed):\n\n"
