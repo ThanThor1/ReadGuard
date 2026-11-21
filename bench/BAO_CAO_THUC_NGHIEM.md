@@ -1,6 +1,6 @@
 # Báo cáo thực nghiệm ReadGuard
 
-Sinh bằng `python -m bench thuc_nghiem` lúc 2026-11-21 16:57, commit b04ceb4. Kế hoạch: `KE_HOACH_THUC_NGHIEM.md` (đã khóa). Mọi số truy được về `bench/runs/thuc_nghiem/`: `cap.parquet` (mọi cặp báo cáo × lô trong cửa sổ), `chi_so_seed.parquet` (chỉ số theo seed), `ti_le.parquet`, `hinh1.csv`, `tlc/cap_tlc.parquet`, `tlc/bang5.csv`.
+Sinh bằng `python -m bench thuc_nghiem` lúc 2026-11-21 17:02, commit 28f1975. Kế hoạch: `KE_HOACH_THUC_NGHIEM.md` (đã khóa). Mọi số truy được về `bench/runs/thuc_nghiem/`: `cap.parquet` (mọi cặp báo cáo × lô trong cửa sổ), `chi_so_seed.parquet` (chỉ số theo seed), `ti_le.parquet`, `hinh1.csv`, `tlc/cap_tlc.parquet`, `tlc/bang5.csv`.
 
 ## 1. Thiết lập
 
@@ -162,7 +162,7 @@ Hiệu ReadGuard − circuit breaker (theo cặp seed):
 | gx × 1000 | -4.0 ± 1.4 | +0.0 ± 0.0 |
 | gx × 2 | +0.0 ± 0.0 | +0.0 ± 0.0 |
 
-**Kết luận.** Với oracle và bộ phát hiện theo luật ở × 1000, ReadGuard ít số sai hiển thị hơn circuit breaker (−4,0); khi recall còn 0,5 thì ReadGuard sai hiển thị nhiều hơn circuit breaker (+1,6 ± 1,1) dù vẫn không có số sai không nhãn, còn "loại khi ghi" có 32 số sai không nhãn; ở luật × 2 bộ phát hiện không thấy lỗi nên bốn cách như nhau (1,5 số sai không nhãn).
+**Kết luận.** Với oracle và bộ phát hiện theo luật ở × 1000, ReadGuard ít số sai hiển thị hơn circuit breaker (−4,0); khi recall còn 0,5 thì ReadGuard sai hiển thị nhiều hơn circuit breaker (+1,6 ± 1,1) dù vẫn không có số sai không nhãn, còn "loại khi ghi" có 32 số sai không nhãn; ở luật × 2 bộ phát hiện không thấy lỗi nên bốn cách như nhau (1,5 số sai không nhãn). Hai mức gx (cùng luật cài bằng Great Expectations, thêm 2026-11-21) cho đúng từng số của mức luật cùng hệ số.
 
 ### 3c. Mức lệch cho phép τ (lỗi NULL)
 
