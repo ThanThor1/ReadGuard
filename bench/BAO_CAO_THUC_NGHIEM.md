@@ -1,10 +1,10 @@
 # Báo cáo thực nghiệm ReadGuard
 
-Sinh bằng `python -m bench thuc_nghiem` lúc 2026-11-19 00:06, commit a018119. Kế hoạch: `KE_HOACH_THUC_NGHIEM.md` (đã khóa). Mọi số truy được về `bench/runs/thuc_nghiem/`: `cap.parquet` (mọi cặp báo cáo × lô trong cửa sổ), `chi_so_seed.parquet` (chỉ số theo seed), `ti_le.parquet`, `hinh1.csv`, `tlc/cap_tlc.parquet`, `tlc/bang5.csv`.
+Sinh bằng `python -m bench thuc_nghiem` lúc 2026-11-21 16:57, commit b04ceb4. Kế hoạch: `KE_HOACH_THUC_NGHIEM.md` (đã khóa). Mọi số truy được về `bench/runs/thuc_nghiem/`: `cap.parquet` (mọi cặp báo cáo × lô trong cửa sổ), `chi_so_seed.parquet` (chỉ số theo seed), `ti_le.parquet`, `hinh1.csv`, `tlc/cap_tlc.parquet`, `tlc/bang5.csv`.
 
 ## 1. Thiết lập
 
-TPC-H SF 0,1, `lineitem`, 20 seed; S ∈ {5..15}, W ∈ {3, 5, 8} rút theo seed; rate = 0,3; ε = 1%. Nhãn báo cáo: `bench/nhan_bao_cao.yaml`. Số (nhánh × seed) đã đo: 200.
+TPC-H SF 0,1, `lineitem`, 20 seed; S ∈ {5..15}, W ∈ {3, 5, 8} rút theo seed; rate = 0,3; ε = 1%. Nhãn báo cáo: `bench/nhan_bao_cao.yaml`. Số (nhánh × seed) đã đo: 240.
 
 ## 2. Độ đo
 
@@ -140,7 +140,7 @@ W vừa là độ dài lỗi vừa là thời gian chờ sửa, nên hình khôn
 
 ### 3b. Chất lượng phát hiện
 
-Lỗi đổi đơn vị; mỗi cặp mức liền nhau chỉ khác một yếu tố. **Bảng 3.** Số sai hiển thị và số sai không nhãn.
+Lỗi đổi đơn vị. Bốn mức đầu: mỗi cặp liền nhau chỉ khác một yếu tố. Hai mức gx (thêm sau khi chạy, mục 10 của kế hoạch) chỉ khác mức luật cùng hệ số ở cách cài bộ phát hiện (Great Expectations). **Bảng 3.** Số sai hiển thị và số sai không nhãn.
 
 | Mức phát hiện | Chỉ cảnh báo: hiển thị | Chỉ cảnh báo: không nhãn | Circuit breaker: hiển thị | Circuit breaker: không nhãn | Loại khi ghi: hiển thị | Loại khi ghi: không nhãn | ReadGuard: hiển thị | ReadGuard: không nhãn |
 |---|---|---|---|---|---|---|---|---|
@@ -148,6 +148,8 @@ Lỗi đổi đơn vị; mỗi cặp mức liền nhau chỉ khác một yếu t
 | oracle recall 0,5 × 1000 | 32.7 ± 5.9 | 0.0 ± 0.0 | 4.3 ± 1.4 | 0.0 ± 0.0 | 32.0 ± 5.9 | 32.0 ± 5.9 | 5.9 ± 2.1 | 0.0 ± 0.0 |
 | luật × 1000 | 32.7 ± 5.9 | 0.0 ± 0.0 | 4.3 ± 1.4 | 0.0 ± 0.0 | 0.3 ± 0.4 | 0.3 ± 0.4 | 0.2 ± 0.4 | 0.0 ± 0.0 |
 | luật × 2 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 |
+| gx × 1000 | 32.7 ± 5.9 | 0.0 ± 0.0 | 4.3 ± 1.4 | 0.0 ± 0.0 | 0.3 ± 0.4 | 0.3 ± 0.4 | 0.2 ± 0.4 | 0.0 ± 0.0 |
+| gx × 2 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 | 1.5 ± 0.9 |
 
 Hiệu ReadGuard − circuit breaker (theo cặp seed):
 
@@ -157,6 +159,8 @@ Hiệu ReadGuard − circuit breaker (theo cặp seed):
 | oracle recall 0,5 × 1000 | +1.6 ± 1.1 | +0.0 ± 0.0 |
 | luật × 1000 | -4.0 ± 1.4 | +0.0 ± 0.0 |
 | luật × 2 | +0.0 ± 0.0 | +0.0 ± 0.0 |
+| gx × 1000 | -4.0 ± 1.4 | +0.0 ± 0.0 |
+| gx × 2 | +0.0 ± 0.0 | +0.0 ± 0.0 |
 
 **Kết luận.** Với oracle và bộ phát hiện theo luật ở × 1000, ReadGuard ít số sai hiển thị hơn circuit breaker (−4,0); khi recall còn 0,5 thì ReadGuard sai hiển thị nhiều hơn circuit breaker (+1,6 ± 1,1) dù vẫn không có số sai không nhãn, còn "loại khi ghi" có 32 số sai không nhãn; ở luật × 2 bộ phát hiện không thấy lỗi nên bốn cách như nhau (1,5 số sai không nhãn).
 
@@ -301,3 +305,9 @@ Ghi trong lúc cài đặt, TRƯỚC khi chạy đầy đủ (chưa thấy kết
    không đổi) để module thực nghiệm dùng được mà không gọi ngược lên overview (`tests/test_architecture.py`).
 9. **Hình và bảng ở `bench/hinh_thuc_nghiem/` và `bench/BAO_CAO_THUC_NGHIEM.md`;** kết quả thô ở
    `bench/runs/thuc_nghiem/`. Câu kết luận đọc từ `bench/thuc_nghiem/ket_luan.yaml`, viết sau khi có số.
+
+Ghi SAU khi đã chạy đầy đủ (2026-11-21; không đổi tham số, ngưỡng hay tiêu chí nào đã có):
+
+10. **Thí nghiệm 3b thêm hai mức "gx × 1000" và "gx × 2":** cùng luật của bộ phát hiện theo luật nhưng cài bằng Great
+    Expectations (`GXDetector`); mỗi mức chỉ khác mức "luật" cùng hệ số ở cách cài. Bốn mức cũ và mọi bảng
+    khác giữ nguyên số. Quy tắc kết luận của 3b không đổi (vẫn xét ở recall 0,5 và luật × 2).

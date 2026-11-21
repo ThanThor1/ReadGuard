@@ -25,6 +25,7 @@ bang3: >-
   Với oracle và bộ phát hiện theo luật ở × 1000, ReadGuard ít số sai hiển thị hơn circuit breaker (−4,0); khi recall còn
   0,5 thì ReadGuard sai hiển thị nhiều hơn circuit breaker (+1,6 ± 1,1) dù vẫn không có số sai không nhãn, còn "loại khi
   ghi" có 32 số sai không nhãn; ở luật × 2 bộ phát hiện không thấy lỗi nên bốn cách như nhau (1,5 số sai không nhãn).
+  Hai mức gx (cùng luật cài bằng Great Expectations, thêm 2026-11-21) cho đúng từng số của mức luật cùng hệ số.
 bang4: >-
   Ở lỗi NULL, nâng τ từ 0 lên 0,01 đưa độ cũ của ReadGuard từ 1,25 lô về 0 và số sai hiển thị từ 1,2 về 0, không thêm số
   sai không nhãn; τ = 0,05 cho cùng kết quả với 0,01.
