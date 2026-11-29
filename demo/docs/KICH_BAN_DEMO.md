@@ -56,6 +56,19 @@ Rồi đi từng lô bằng các lệnh `serve-trino $M1 --next` / `--until N` n
 Nút "Xác nhận không phải lỗi" trên trang quản trị tác động lên chính màn 1 từ lô kế tiếp. Dừng trang quản trị:
 `pkill -f "[#] trang_quan_tri_man1"`.
 
+**Tập lại từ đầu sau khi đã bấm xác nhận:** `--reset` cố ý giữ nhật ký thao tác (như sản phẩm thật), nên lần xác nhận cũ
+sẽ được áp lại. Xóa nhật ký thao tác của riêng màn 1 rồi mới `--reset`:
+
+```bash
+set -a; . demo/deploy/.env; set +a
+CG_S3_KEY="$MINIO_USER" CG_S3_SECRET="$MINIO_PASSWORD" CG_NAMESPACE=cg_unit $PY -c "
+import bench
+from cg.engines.trino import iceberg_catalog
+c = iceberg_catalog()
+c.table_exists('cg_unit.incident_actions') and c.drop_table('cg_unit.incident_actions')"
+CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9
+```
+
 ## Màn 1 (khoảng 3 phút): đổi đơn vị giá, biểu đồ `rev_total`
 
 Dashboard màn 1 có bảng trạng thái và hai biểu đồ `rev_total`. Biểu đồ trái có bốn đường: cổng, không làm gì,
