@@ -1,4 +1,4 @@
-# ContractGate: cách ly theo từng báo cáo ở tầng đọc
+# ReadGuard: cách ly theo từng báo cáo ở tầng đọc
 
 Đặc tả: [`SPEC.md`](SPEC.md) (v2). Quyết định khi đặc tả chưa rõ: [`DECISIONS.md`](DECISIONS.md). Bản đồ code:
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
@@ -24,19 +24,19 @@ uv pip install --python .venv-cg/bin/python -e "./cg[trino]" -e ./bench -e ./dem
 Chỉ dùng sản phẩm: `uv pip install -e ./cg` (thêm `[trino]` để chạy trên Trino + Iceberg, `[web]` cho trang theo dõi).
 Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của sản phẩm: [`cg/README.md`](cg/README.md) (M16).
 
-## Dùng ContractGate cho dữ liệu của bạn (SPEC §20)
+## Dùng ReadGuard cho dữ liệu của bạn (SPEC §20)
 
 `cg/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
 
-1. **`contractgate.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và luật của từng cột giám sát
+1. **`readguard.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và luật của từng cột giám sát
    (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules`, `gx` hoặc `external`; `gx` là cùng luật chạy qua
    Great Expectations, cần `pip install './cg[gx]'`, SPEC §7.5). Mẫu đầy đủ: `cg/config.py`; ví dụ
-   [`bench/contractgate.yaml`](bench/contractgate.yaml) (TPC-H) và
-   [`tests/cg/shop/contractgate.yaml`](tests/cg/shop/contractgate.yaml) (cửa hàng).
+   [`bench/readguard.yaml`](bench/readguard.yaml) (TPC-H) và
+   [`tests/cg/shop/readguard.yaml`](tests/cg/shop/readguard.yaml) (cửa hàng).
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,
    `clean_variant`, `max_range_rel`, …; bảng trường ở SPEC §21.1), SQL đọc bảng không ghi schema. Kiểm trước khi triển
-   khai: `python -m cg contract check --config contractgate.yaml --reports 'reports/*.yaml'` (lỗi in tiếng Việt, mã
-   thoát 1 khi có lỗi). Khối tùy chọn `clean_policy` trong `contractgate.yaml` chọn khung nhìn sạch theo kiểu lỗi
+   khai: `python -m cg contract check --config readguard.yaml --reports 'reports/*.yaml'` (lỗi in tiếng Việt, mã
+   thoát 1 khi có lỗi). Khối tùy chọn `clean_policy` trong `readguard.yaml` chọn khung nhìn sạch theo kiểu lỗi
    (ví dụ `new_value: drop`, SPEC §21.2).
 3. **Nhật ký CDC trên Iceberg**: mỗi bảng nguồn một bảng `dirty_<bảng>_log` (cột của bảng + `_batch_id`, `_lsn`,
    `_op`), mỗi lô gắn tag `b<B>` sau khi ghi xong; bảng tĩnh ghi một lần. Đủ chi tiết ở SPEC §20.3.
@@ -45,12 +45,12 @@ Rồi chạy dịch vụ (kèm trang theo dõi):
 
 ```bash
 export CG_NAMESPACE=<namespace Iceberg>   # và CG_TRINO_HOST, CG_ICEBERG_REST, CG_S3_ENDPOINT, … (cg/engines/trino.py)
-python -m cg serve --config contractgate.yaml --reports 'reports/*.yaml' --web-port 8090
+python -m cg serve --config readguard.yaml --reports 'reports/*.yaml' --web-port 8090
 ```
 
-Hoặc dùng image `demo/deploy/contractgate/Dockerfile`, mount đè `/app/contractgate.yaml` và `/app/reports/`.
+Hoặc dùng image `demo/deploy/readguard/Dockerfile`, mount đè `/app/readguard.yaml` và `/app/reports/`.
 Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/cg/test_shop.py`](tests/cg/test_shop.py)
-(`cg.schema.use(cg.config.load(...))`, `init_state`, `ContractGate(con, RulesDetector())`, `ingest`, `decide`).
+(`cg.schema.use(cg.config.load(...))`, `init_state`, `ReadGuard(con, RulesDetector())`, `ingest`, `decide`).
 
 ### Nhãn trên báo cáo (M17, SPEC §21.9)
 
@@ -120,7 +120,7 @@ Xem sản phẩm quyết định gì ở một lô, không cần Docker:
 .venv-cg/bin/python -m demo vi-du [--out vi_du.md]            # bảng số liệu ví dụ cửa hàng cho slide (M14)
 ```
 
-`demo vi-du` dựng cửa hàng 3.000 đơn, cho dữ liệu đi qua sản phẩm thật (`ContractGate` + `RulesDetector`) và in bảng
+`demo vi-du` dựng cửa hàng 3.000 đơn, cho dữ liệu đi qua sản phẩm thật (`ReadGuard` + `RulesDetector`) và in bảng
 Markdown cho hai ví dụ (60 đơn trả hàng ghi `PENDING_REFUND`; 2% đơn sửa giá bị ghi theo đồng thay vì nghìn đồng) ×
 năm báo cáo: đáp án, chỉ cảnh báo, `cb_branch`, `gate_revert_event`, `gate_policy`, chế độ và nhãn. Mọi số trên slide
 lấy từ bảng này; ảnh chụp `tests/demo/snapshots/vi_du.md` giữ bảng không đổi (test `tests/demo/test_vi_du.py`).
@@ -158,7 +158,7 @@ Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) 
 
 ## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12, SPEC §19)
 
-Container `contractgate` trong `demo/deploy/` chạy dịch vụ (xử lý từng lô mới đã nạp vào namespace `cg_svc`) và trang
+Container `readguard` trong `demo/deploy/` chạy dịch vụ (xử lý từng lô mới đã nạp vào namespace `cg_svc`) và trang
 theo dõi ở <http://localhost:18090/>. Kịch bản trình bày: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md),
 "Màn 3"; ảnh chụp: `demo/docs/anh/m12/`.
 
@@ -167,7 +167,7 @@ Chạy ngoài container (cần extra web: `uv pip install --python .venv-cg/bin/
 ```bash
 PY=.venv-cg/bin/python
 export CG_NAMESPACE=cg_svc                               # namespace Iceberg đã nạp bằng demo load-trino
-$PY -m cg serve --config bench/contractgate.yaml --reports 'bench/reports/*.yaml' --web-port 8090   # --once / --until B
+$PY -m cg serve --config bench/readguard.yaml --reports 'bench/reports/*.yaml' --web-port 8090   # --once / --until B
 $PY -m cg incident accept l_returnflag@10 --by Lan --reason "mã trả hàng mới"   # hiệu lực từ lô kế tiếp
 $PY -m cg incident reopen l_returnflag@10 --by Lan --reason "xác nhận nhầm"
 $PY -m cg incident list                                           # nhật ký thao tác (bảng incident_actions)
@@ -184,6 +184,6 @@ quyết định đã qua. Không có thao tác nào thì quyết định giống
 
 ## Hệ thống cũ (đã xóa khỏi `master`)
 
-Hệ thống của hướng cũ (ContractGate trên Iceberg/Trino với bộ luật dự đoán báo cáo sai, thí nghiệm W0/W1/S/D) đã
+Hệ thống của hướng cũ (ReadGuard trên Iceberg/Trino với bộ luật dự đoán báo cáo sai, thí nghiệm W0/W1/S/D) đã
 được xóa ngày 2026-11-08. Xem lại bằng git: commit trước khi xóa trên `master`, hoặc nhánh `luu-he-thong-cu`.
 `demo/NOTES.md` vẫn giữ cú pháp và phiên bản đã xác minh ở hướng cũ, `demo/deploy/` dựa vào đó.

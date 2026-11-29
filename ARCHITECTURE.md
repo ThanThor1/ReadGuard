@@ -7,7 +7,7 @@ câu hỏi gì, điều gì luôn đúng, và mỗi thuật ngữ của SPEC man
 
 | Folder | Là gì | Môi trường |
 |---|---|---|
-| [`cg/`](cg/) | **Sản phẩm** ContractGate: nhận dữ liệu từng lô, quyết định mỗi báo cáo hiển thị gì. Mang sang hệ thống khác dùng được | `cg/pyproject.toml`: duckdb, sqlglot, pandas, pyarrow, numpy, pyyaml; `[trino]` thêm trino, pyiceberg |
+| [`cg/`](cg/) | **Sản phẩm** ReadGuard: nhận dữ liệu từng lô, quyết định mỗi báo cáo hiển thị gì. Mang sang hệ thống khác dùng được | `cg/pyproject.toml`: duckdb, sqlglot, pandas, pyarrow, numpy, pyyaml; `[trino]` thêm trino, pyiceberg |
 | [`bench/`](bench/) | **Benchmark**: sinh dữ liệu giả lập có đáp án, chạy sản phẩm, so với các cách làm khác, chỉ số, biểu đồ, báo cáo. Kèm `configs/`, `reports/` (16 báo cáo), `runs*/`, `cache/`, `PILOT.md`, `BAO_CAO_BENCHMARK*.md` | `bench/pyproject.toml`: `cg` + matplotlib |
 | [`demo/`](demo/) | **Demo** trên hạ tầng thật: Docker (`deploy/`: MinIO, Iceberg REST, Trino, Superset), nạp dữ liệu, dashboard, kịch bản trình bày (`docs/`), cú pháp hạ tầng đã kiểm (`NOTES.md`) | `demo/pyproject.toml`: `cg[trino]` + `bench` |
 | [`tests/`](tests/) | **Kiểm thử**, chia theo khối: `tests/cg/`, `tests/bench/`, `tests/demo/` (cần hạ tầng), cộng `test_architecture.py` | `tests/pyproject.toml` (cấu hình pytest), `tests/requirements.txt` |
@@ -17,7 +17,7 @@ tồn tại; benchmark không import demo. `tests/test_architecture.py` kiểm �
 
 ## Đọc theo thứ tự này
 
-1. [`cg/overview.py`](cg/overview.py): sản phẩm trong một trang. Lớp `ContractGate` có hai bước, `ingest` (nhận một
+1. [`cg/overview.py`](cg/overview.py): sản phẩm trong một trang. Lớp `ReadGuard` có hai bước, `ingest` (nhận một
    lô) và `decide` (mỗi báo cáo hiển thị gì); mỗi dòng có chú thích chỉ tới file chi tiết.
 2. [`cg/gate/decide.py`](cg/gate/decide.py), hàm `decide_core`: lõi của đề tài, năm nấc quyết định.
 3. [`cg/state/views.py`](cg/state/views.py): bảng các biến thể (cách nhìn dữ liệu) mà báo cáo chạy trên đó.
@@ -31,11 +31,11 @@ Xem sản phẩm chạy mà không cần Docker: `python -m demo decide --batch 
 
 ```
 nguồn CDC ghi nhật ký dirty_*_log                                    (benchmark giả lập; hệ thống thật: CDC)
-cg/overview.py  ContractGate.ingest(B, events)
+cg/overview.py  ReadGuard.ingest(B, events)
   cg/detect/        bộ phát hiện đánh dấu sự kiện nghi lỗi, mở sự cố  → suspect_events
   cg/state/incremental.py  áp lô lên trạng thái: cur, lastclean, replay
   cg/detect/base.py  đóng sự cố khi dữ liệu đã sạch; lan rộng, phần dư
-cg/overview.py  ContractGate.decide(B, state, reports)
+cg/overview.py  ReadGuard.decide(B, state, reports)
   cg/gate/lineage.py     báo cáo có đọc cột của sự cố không
   cg/gate/hypotheses.py  các cách hiểu giá trị nghi lỗi → biến thể (cg/state/views.py)
   cg/gate/deviation.py   kết quả lệch nhau bao nhiêu
@@ -59,7 +59,7 @@ python -m cg serve   cg/ops/service.py: vòng lặp TrinoGate.serve_batch trên 
 
 ```
 bench/gen/      sinh thao tác của lô, áp lên hai luồng (sạch = đáp án, bẩn = có drift), ghi nhật ký như CDC
-bench/sim.py    luồng sạch cập nhật song song; luồng bẩn đưa cho cg.overview.ContractGate.ingest
+bench/sim.py    luồng sạch cập nhật song song; luồng bẩn đưa cho cg.overview.ReadGuard.ingest
 bench/run.py    mọi báo cáo trên truth, full; báo cáo ứng viên thêm khung nhìn sạch, giả thuyết → results.parquet
   ── hết phần chạy; phần dưới chỉ đọc log ──
 bench/replay.py mỗi chiến lược × tổ hợp tham số: báo cáo hiện gì; cổng gọi cg/gate/decide.py → metrics, trace
@@ -84,7 +84,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | File | Trả lời câu hỏi |
 |---|---|
 | `cg/overview.py` | Một lô đi qua sản phẩm theo thứ tự nào? |
-| `cg/config.py` | File cấu hình `contractgate.yaml` khai báo gì? (bảng, khóa, cột giám sát, luật) |
+| `cg/config.py` | File cấu hình `readguard.yaml` khai báo gì? (bảng, khóa, cột giám sát, luật) |
 | `cg/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột lấy ở đâu? (từ cấu hình đang dùng) |
 | `cg/clock.py` | Mỗi pha của một lô tốn bao lâu? |
 | `cg/state/incremental.py` | Trạng thái lô 0 dựng thế nào? Áp một lô lên `cur`, `lastclean`, `replay` ra sao? |
@@ -166,7 +166,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | Thêm bộ phát hiện | `cg/detect/`, theo interface `Detector` trong `cg/detect/base.py` |
 | Đổi bảng hay cột | `cg/schema.py` (mọi file khác lấy tên từ đây) |
 | Thêm chiến lược để so sánh | `bench/replay.py`, bảng `STRATEGY_RULES` (thêm ở cuối để dòng cũ không đổi) |
-| Đổi khung nhìn sạch theo kiểu lỗi | `clean_policy` trong `contractgate.yaml`; hợp đồng báo cáo `clean_variant`; `cg/gate/policy.py` |
+| Đổi khung nhìn sạch theo kiểu lỗi | `clean_policy` trong `readguard.yaml`; hợp đồng báo cáo `clean_variant`; `cg/gate/policy.py` |
 | Thêm trường cho hợp đồng báo cáo | `cg/reports/registry.py` (`Report`, `from_dict`), `cg/reports/contract.py` (`FIELDS`, kiểm kiểu) |
 | Thêm hoặc đổi chỉ số | `bench/replay.py`, hàm `_metrics` |
 | Đổi cách sinh dữ liệu | `bench/gen/ops.py`, hàm `generate_ops` |
@@ -191,7 +191,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 
 - **Báo cáo chạy SQL không sửa đổi**; chỉ đổi `search_path` sang schema của biến thể. Mọi biến thể có đúng cột và
   thứ tự cột như bảng TPC-H gốc.
-- **Một cổng, ba nơi dùng.** DuckDB (`ContractGate.decide`), replay của benchmark và Trino (`TrinoGate`) đều gọi
+- **Một cổng, ba nơi dùng.** DuckDB (`ReadGuard.decide`), replay của benchmark và Trino (`TrinoGate`) đều gọi
   cùng hàm `decide_core`.
 - **Replay không chạy lại hệ thống.** Mọi kết quả cần thiết đã nằm trong `results.parquet`.
 - **Cache luồng tự hết hạn khi mã đổi.** Khóa cache gồm băm của `cg/schema.py`, `cg/state/views.py`,

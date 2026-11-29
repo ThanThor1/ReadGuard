@@ -1,4 +1,4 @@
-# Nghiên cứu trường hợp: ContractGate trên dữ liệu Yellow Taxi của NYC TLC
+# Nghiên cứu trường hợp: ReadGuard trên dữ liệu Yellow Taxi của NYC TLC
 
 > Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `RulesDetector` của sản phẩm, không dùng oracle.
 
@@ -9,7 +9,7 @@
 | Nguồn | NYC Taxi & Limousine Commission, Yellow Taxi Trip Records, 2024-07 đến 2025-03 (9 file tháng) |
 | Mẫu | lấy mẫu hệ thống 1/20 (dòng thứ 0, 20, 40, … của mỗi file): 1.601.772 chuyến |
 | Lô | lô 0 = tháng 2024-07 (mốc bình thường); lô 1–35 mỗi lô 7 ngày từ 2024-08-01 (lô cuối 5 ngày); mỗi chuyến là một sự kiện chèn |
-| Cấu hình | `demo/tlc/contractgate.yaml`: giám sát `VendorID`, `payment_type` (giá trị lạ), `RatecodeID` (ô trống tăng) |
+| Cấu hình | `demo/tlc/readguard.yaml`: giám sát `VendorID`, `payment_type` (giá trị lạ), `RatecodeID` (ô trống tăng) |
 | Báo cáo | 8 hợp đồng báo cáo trong `demo/tlc/reports/` |
 
 ## 1. Thay đổi có thật trong dữ liệu (đếm trên toàn bộ dữ liệu gốc, không lấy mẫu)
@@ -71,7 +71,7 @@ Trên 8 báo cáo × 35 lô = 280 cặp (báo cáo, lô). "Hiện số cũ": c�
 
 | Cách làm | Cặp bị đụng tới | Cặp hiện số cũ | Số báo cáo từng hiện số cũ | Độ cũ trung bình (lô) | Độ cũ lớn nhất (lô) |
 |---|---|---|---|---|---|
-| Cổng (ContractGate) | 78 | 21 | 2 | 0,47 | 11 |
+| Cổng (ReadGuard) | 78 | 21 | 2 | 0,47 | 11 |
 | Circuit breaker từng nhánh | 78 | 78 | 4 | 3,37 | 28 |
 | Write-Audit-Publish cả bảng | 224 | 224 | 8 | 11,60 | 28 |
 
@@ -81,7 +81,7 @@ Chế độ của cổng: clean 28, full 202, pass 29, pin 21.
 
 | Cách làm | Cặp bị đụng tới | Cặp hiện số cũ | Số báo cáo từng hiện số cũ | Độ cũ trung bình (lô) | Độ cũ lớn nhất (lô) |
 |---|---|---|---|---|---|
-| Cổng (ContractGate) | 12 | 3 | 2 | 0,02 | 2 |
+| Cổng (ReadGuard) | 12 | 3 | 2 | 0,02 | 2 |
 | Circuit breaker từng nhánh | 12 | 12 | 4 | 0,06 | 2 |
 | Write-Audit-Publish cả bảng | 48 | 48 | 8 | 0,26 | 2 |
 
@@ -91,7 +91,7 @@ Chế độ của cổng: clean 4, full 268, pass 5, pin 3.
 
 | Cách làm | Cặp bị đụng tới | Cặp hiện số cũ | Số báo cáo từng hiện số cũ | Độ cũ trung bình (lô) | Độ cũ lớn nhất (lô) |
 |---|---|---|---|---|---|
-| Cổng (ContractGate) | 78 | 22 | 2 | 0,47 | 11 |
+| Cổng (ReadGuard) | 78 | 22 | 2 | 0,47 | 11 |
 | Circuit breaker từng nhánh | 78 | 78 | 4 | 3,37 | 28 |
 | Write-Audit-Publish cả bảng | 224 | 224 | 8 | 11,60 | 28 |
 

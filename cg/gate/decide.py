@@ -213,7 +213,7 @@ def decide_core(
     """Luật §8.4: báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
 
     Hàm không biết dữ liệu nằm ở đâu: nó hỏi kết quả qua `get(variant)` (sản phẩm chạy SQL trên DuckDB hoặc Trino;
-    benchmark đọc từ log đã ghi). Nhờ vậy một luật dùng chung cho `ContractGate.decide`, `TrinoGate` và replay.
+    benchmark đọc từ log đã ghi). Nhờ vậy một luật dùng chung cho `ReadGuard.decide`, `TrinoGate` và replay.
 
     Vào:
     - `get(variant)`: kết quả báo cáo trên một biến thể (`views.py`), None nếu không có;

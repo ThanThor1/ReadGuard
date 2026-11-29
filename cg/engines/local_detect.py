@@ -1,10 +1,10 @@
 """Bộ phát hiện chạy bên trong dịch vụ trên Trino (SPEC §20.3): `TrinoGate(..., detector=RulesDetector())`.
 
 Khi đó hệ thống bên ngoài chỉ cần nạp nhật ký CDC (`dirty_<bảng>_log`, gắn tag `b<B>` mỗi lô) và các bảng tĩnh;
-ContractGate tự phát hiện drift và tự ghi hai bảng `suspect_events`, `incidents` vào Iceberg (đúng định dạng mà chế độ
+ReadGuard tự phát hiện drift và tự ghi hai bảng `suspect_events`, `incidents` vào Iceberg (đúng định dạng mà chế độ
 bộ phát hiện bên ngoài đọc vào), nên các bước sau của `TrinoGate` không đổi.
 
-Mỗi lô, trên file DuckDB cục bộ của cổng (`ServeState`), làm đúng bước 1 của `overview.ContractGate.ingest`:
+Mỗi lô, trên file DuckDB cục bộ của cổng (`ServeState`), làm đúng bước 1 của `overview.ReadGuard.ingest`:
 
     chép sự kiện của lô vào nhật ký cục bộ → detector.observe → record_suspects → apply_batch
     → detector.after_apply → incident_stats → ghi suspect_events, incidents lên Iceberg → lưu bộ phát hiện

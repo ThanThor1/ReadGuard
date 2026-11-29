@@ -2,7 +2,7 @@
 
 Mục đích: cách duy nhất để chạy một báo cáo trên một biến thể. Báo cáo đọc bảng không ghi schema (`FROM sales`),
 nên trỏ search_path vào `v_revert_event` là báo cáo đọc khung nhìn sạch, mà SQL của chủ báo cáo không đổi một chữ.
-Trong luồng: `ContractGate._runner` gọi khi `decide_core` hỏi kết quả của một biến thể.
+Trong luồng: `ReadGuard._runner` gọi khi `decide_core` hỏi kết quả của một biến thể.
 """
 
 from __future__ import annotations

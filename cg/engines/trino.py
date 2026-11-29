@@ -1,4 +1,4 @@
-"""ContractGate trên Trino + Iceberg (SPEC §14): cùng hai bước của `overview.ContractGate`, dữ liệu nằm trong Iceberg.
+"""ReadGuard trên Trino + Iceberg (SPEC §14): cùng hai bước của `overview.ReadGuard`, dữ liệu nằm trong Iceberg.
 
 Đầu vào, trong một namespace Iceberg, mỗi lô một snapshot gắn tag `b<B>` (do hệ thống nạp dữ liệu ghi):
 `dirty_<bảng>_log` (nhật ký CDC của từng bảng nguồn), `suspect_events` (thêm cột `_batch_id`), `incidents` (sự cố
@@ -380,7 +380,7 @@ class BatchServed:
 
 
 class TrinoGate:
-    """Cổng của một namespace Iceberg: cùng việc với `overview.ContractGate`, dữ liệu nằm trong Iceberg.
+    """Cổng của một namespace Iceberg: cùng việc với `overview.ReadGuard`, dữ liệu nằm trong Iceberg.
 
     Khác với bản DuckDB: bộ phát hiện chạy ở nơi khác (sự cố và sự kiện nghi lỗi được đọc từ Iceberg), view là SQL
     tham chiếu tính từ nhật ký ở lô B, và kết quả được ghi vào bảng `report_results` cho dashboard đọc.

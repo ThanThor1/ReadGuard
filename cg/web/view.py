@@ -1,4 +1,4 @@
-"""Dữ liệu cho trang theo dõi (SPEC §19.5), chỉ đọc ba bảng mà ContractGate đã ghi:
+"""Dữ liệu cho trang theo dõi (SPEC §19.5), chỉ đọc ba bảng mà ReadGuard đã ghi:
 
     report_results     quyết định từng báo cáo ở từng lô, kèm lý do (tau, max_dev, n_suspect, residual, …)
     gate_incidents     sự cố mà cổng dùng ở từng lô (open, accepted), bộ đếm dòng nghi lỗi của lô

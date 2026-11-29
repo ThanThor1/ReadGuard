@@ -1,13 +1,13 @@
 """Bộ phát hiện bằng luật thống kê (SPEC §7.3): bộ phát hiện của sản phẩm, không cần biết đáp án.
 
 Ý tưởng: lô 0 là mốc "bình thường". Mỗi lô sau, so sự kiện mới với mốc đó. Mỗi cột giám sát khai báo một luật trong
-cấu hình (`contractgate.yaml`, `cg/config.py`):
+cấu hình (`readguard.yaml`, `cg/config.py`):
 
     new_value   giá trị không có ở lô 0 (ví dụ 'X')                                → nghi lỗi từng sự kiện
     unit        <cột>/<per> gấp ≥ ratio lần giá đơn vị của nhóm <group> ở lô 0      → nghi lỗi từng sự kiện
     null_spike  tỉ lệ NULL của sự kiện chèn vượt lô 0 + margin                    → mọi sự kiện NULL nghi lỗi
 
-Trong luồng: `ContractGate.ingest` gọi `observe` mỗi lô, trước khi áp lô. Đóng sự cố do lớp cha `BaseDetector`.
+Trong luồng: `ReadGuard.ingest` gọi `observe` mỗi lô, trước khi áp lô. Đóng sự cố do lớp cha `BaseDetector`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class RulesDetector(BaseDetector):
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
         """Xem sự kiện chèn/cập nhật của lô B theo luật của từng cột; mở sự cố và đánh dấu sự kiện nghi lỗi.
 
-        Mục đích: bước đầu của `ContractGate.ingest`. Sự kiện bị đánh dấu sẽ có cờ `_sus_<cột>` khi áp lô, và được
+        Mục đích: bước đầu của `ReadGuard.ingest`. Sự kiện bị đánh dấu sẽ có cờ `_sus_<cột>` khi áp lô, và được
         hoàn tác trong khung nhìn sạch. `_signal` ghi cột nào có tín hiệu ở lô này, để `after_apply` không đóng sự
         cố vẫn còn đang xảy ra.
 

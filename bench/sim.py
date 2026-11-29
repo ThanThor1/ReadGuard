@@ -1,7 +1,7 @@
 """Nguồn dữ liệu giả lập của một lần chạy (SPEC §10.2): kết nối DuckDB, bộ sinh luồng, bộ phát hiện, cổng.
 
-`Simulation` đóng vai hệ thống thật quanh ContractGate: sinh sự kiện của lô ở hai luồng và ghi nhật ký (như nguồn
-CDC), duy trì luồng sạch làm đáp án. Phần cổng là `cg.overview.ContractGate` (`self.gate`), đúng như sản phẩm.
+`Simulation` đóng vai hệ thống thật quanh ReadGuard: sinh sự kiện của lô ở hai luồng và ghi nhật ký (như nguồn
+CDC), duy trì luồng sạch làm đáp án. Phần cổng là `cg.overview.ReadGuard` (`self.gate`), đúng như sản phẩm.
 Thứ tự các bước trong một lô nằm ở `bench/run.py::simulate_batch` (gọi từ `bench/overview.py::run_one`).
 
 v2 (C12, §10.4): khi có cache luồng (`bench/cache/streams/<khóa>/`), sự kiện của mỗi lô được nạp từ log đã lưu thay
@@ -31,7 +31,7 @@ from bench.gen.streams import BatchEvents, StreamGenerator, write_log
 from bench.oracle import OracleDetector
 from cg import schema as S
 from cg.detect.rules import RulesDetector
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.state.incremental import apply_batch
 from cg.state.views import create_variant, schema_of
 
@@ -41,7 +41,7 @@ TRUTH_VIEW = "v_truth"
 # Mã nguồn quyết định nội dung luồng và kết quả truth/full: đổi mã thì khóa cache đổi theo, không dùng nhầm cache cũ.
 _KEY_SOURCES = [
     (BENCH_DIR.parent, "cg/schema.py"),
-    (BENCH_DIR, "contractgate.yaml"),
+    (BENCH_DIR, "readguard.yaml"),
     (BENCH_DIR.parent, "cg/state/views.py"),
     (BENCH_DIR, "config.py"),
     (BENCH_DIR, "gen/*.py"),
@@ -200,7 +200,7 @@ class Simulation:
         self.detector = make_detector(cfg, seed)
         self.detector.fix_batch = cfg.fix_batch
         # Sản phẩm: cổng trên cùng kết nối, đọc luồng bẩn như đọc dữ liệu thật.
-        self.gate = ContractGate(self.con, self.detector)
+        self.gate = ReadGuard(self.con, self.detector)
         create_variant(
             self.con,
             TRUTH_VIEW,

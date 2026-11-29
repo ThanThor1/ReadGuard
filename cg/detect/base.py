@@ -1,6 +1,6 @@
 """Sự cố, trạng thái sự cố ở mỗi lô, và phần chung của mọi bộ phát hiện (SPEC §7.1).
 
-Trong `overview.ContractGate.ingest`, các hàm ở đây chạy theo thứ tự:
+Trong `overview.ReadGuard.ingest`, các hàm ở đây chạy theo thứ tự:
 
     detector.observe     (lớp con, ví dụ detect/rules.py)  đánh dấu sự kiện nghi lỗi của lô, mở sự cố
     record_suspects      ghi sự kiện nghi lỗi vào bảng suspect_events
@@ -78,7 +78,7 @@ NO_STATS = IncidentStats(False, 0, 0, 0, 0)
 
 
 class Detector(Protocol):
-    """Interface của bộ phát hiện mà `ContractGate` nhận. Cài đặt: `detect/rules.py::RulesDetector` (sản phẩm),
+    """Interface của bộ phát hiện mà `ReadGuard` nhận. Cài đặt: `detect/rules.py::RulesDetector` (sản phẩm),
     `bench/oracle.py::OracleDetector` (benchmark). Cả hai kế thừa `BaseDetector` để có `after_apply`."""
 
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
@@ -218,7 +218,7 @@ def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
 
     Mục đích: `suspect_events` là nguồn sự thật về "sự kiện nào nghi lỗi"; khung nhìn sạch tính lại từ log (SQL tham
     chiếu, Trino) đọc bảng này, còn cài đặt tăng dần nhận trực tiếp bảng Arrow trả về.
-    Trong luồng: `ContractGate.ingest`, ngay sau `detector.observe`, trước khi áp lô.
+    Trong luồng: `ReadGuard.ingest`, ngay sau `detector.observe`, trước khi áp lô.
     """
     sus = pa.Table.from_pandas(
         suspects, schema=S.arrow_schema(S.SUSPECT_COLS), preserve_index=False
@@ -236,7 +236,7 @@ def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
 
     Mục đích: cho bước 2 quyết định clean hay pin. Khung nhìn sạch chỉ đáng tin khi lỗi không lan rộng (hơn nửa
     bảng nghi lỗi thì "hoàn tác" gần như là dữ liệu cũ) và phần dư bằng 0 (không còn dòng sai bộ phát hiện bỏ sót).
-    Trong luồng: cuối `ContractGate.ingest`, sau khi áp lô và đóng sự cố.
+    Trong luồng: cuối `ReadGuard.ingest`, sau khi áp lô và đóng sự cố.
     """
     out = {}
     if not incidents:
@@ -329,7 +329,7 @@ class BaseDetector:
         (a) `dirty_cur_<T>` không còn dòng nào mang cờ nghi lỗi ở cột đó;
         (b) đã tới lô kiểm lại (`fix_batch`) và luật của kiểu drift không còn thấy dòng vi phạm trên toàn bộ dữ liệu.
         Luật (b) cần vì dòng bị đánh dấu nhầm không bao giờ được nguồn "sửa", nên (a) có thể không bao giờ xảy ra.
-        Trong luồng: `ContractGate.ingest`, sau khi áp lô.
+        Trong luồng: `ReadGuard.ingest`, sau khi áp lô.
         """
         cur = S.cur_table("dirty", S.MONITORED_TABLE)
         for col, inc in list(self.open.items()):

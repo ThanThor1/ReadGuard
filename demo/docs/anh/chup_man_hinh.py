@@ -35,8 +35,8 @@ SCENES = {
     1: {
         "run": "archive/2026-11-18_pilot/runs/base_unit/seed=0",
         "ns": "cg_unit",
-        "slug": "contractgate-man1",
-        "title": "ContractGate · Màn 1: đổi đơn vị giá (base_unit)",
+        "slug": "readguard-man1",
+        "title": "ReadGuard · Màn 1: đổi đơn vị giá (base_unit)",
         "demo_config": None,
         "q1": False,
         "charts": "rev_total_band,rev_total_zoom",
@@ -47,8 +47,8 @@ SCENES = {
     2: {
         "run": "archive/2026-11-18_pilot/runs/base_new_value/seed=0",
         "ns": "cg",
-        "slug": "contractgate-man2",
-        "title": "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)",
+        "slug": "readguard-man2",
+        "title": "ReadGuard · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)",
         "demo_config": "demo/nguong_demo_man2.yaml",
         "q1": True,
         "charts": "rev_total,return_rate",

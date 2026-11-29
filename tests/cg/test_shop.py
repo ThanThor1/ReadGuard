@@ -1,6 +1,6 @@
-"""M13 (SPEC §20): ContractGate trên một bộ dữ liệu không phải TPC-H, chỉ bằng file cấu hình.
+"""M13 (SPEC §20): ReadGuard trên một bộ dữ liệu không phải TPC-H, chỉ bằng file cấu hình.
 
-Cửa hàng bán lẻ (`tests/cg/shop/contractgate.yaml`): bảng `sales` (khóa hai cột `store_id`, `sale_no`), `customers`,
+Cửa hàng bán lẻ (`tests/cg/shop/readguard.yaml`): bảng `sales` (khóa hai cột `store_id`, `sale_no`), `customers`,
 bảng tĩnh `products`; giám sát `channel` (giá trị lạ), `amount` (đổi đơn vị, theo `qty` và nhóm `product`, giá tham
 chiếu `products.list_price`), `coupon` (ô trống tăng). Bộ phát hiện bằng luật của sản phẩm, không có benchmark.
 
@@ -20,11 +20,11 @@ from cg import config, schema
 from cg.detect.rules import RulesDetector
 from cg.engines.duck import run_report
 from cg.ops import actions as A
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.reports.registry import Report
 from cg.state.incremental import init_state
 
-CFG = Path(__file__).parent / "shop" / "contractgate.yaml"
+CFG = Path(__file__).parent / "shop" / "readguard.yaml"
 PRICES = {f"P{i}": 10.0 + 10 * i for i in range(10)}
 CHANNELS = ["web", "store", "phone"]
 LAST = 8
@@ -147,7 +147,7 @@ def _story(cfg, store_dir, reports, accept=True):
         {t: f"(SELECT * FROM dirty_{t}_log WHERE _batch_id = 0)" for t in schema.LOGGED_TABLES},
     )
     store = A.DuckActions(store_dir / "actions.duckdb")
-    gate = ContractGate(con, RulesDetector(), actions=store)
+    gate = ReadGuard(con, RulesDetector(), actions=store)
     out = {}
     clean6 = expect6 = None
     for B in range(LAST + 1):

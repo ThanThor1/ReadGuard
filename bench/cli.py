@@ -124,7 +124,7 @@ def _thuc_nghiem(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="python -m bench", description="Benchmark của ContractGate")
+    p = argparse.ArgumentParser(prog="python -m bench", description="Benchmark của ReadGuard")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     g = sub.add_parser(

@@ -1,7 +1,7 @@
-"""Dựng dashboard "ContractGate" trên Superset qua REST API (M7, SPEC §14). Chỉ dùng thư viện chuẩn.
+"""Dựng dashboard "ReadGuard" trên Superset qua REST API (M7, SPEC §14). Chỉ dùng thư viện chuẩn.
 
 Chạy khi Superset đã healthy và `cg serve-trino` (không `--production`) đã ghi ít nhất một lô:
-    .venv-cg/bin/python demo/deploy/superset/build_dashboard.py [--ns cg] [--slug contractgate] [--title ...] [--q1]
+    .venv-cg/bin/python demo/deploy/superset/build_dashboard.py [--ns cg] [--slug readguard] [--title ...] [--q1]
 
 Mỗi namespace Iceberg một dashboard (demo: màn 1 `cg_unit`, màn 2 `cg`). `--q1` thêm bảng q1 ở lô hiện tại theo nhóm
 (đáp án, không làm gì, hoàn tác theo cột, hoàn tác theo sự kiện), đọc `report_variants`.
@@ -300,8 +300,8 @@ def main() -> None:
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin")
     ap.add_argument("--ns", default="cg", help="namespace Iceberg mà dashboard đọc")
-    ap.add_argument("--slug", default="contractgate")
-    ap.add_argument("--title", default="ContractGate")
+    ap.add_argument("--slug", default="readguard")
+    ap.add_argument("--title", default="ReadGuard")
     ap.add_argument(
         "--q1", action="store_true", help="thêm bảng q1 theo nhóm (cần report_variants)"
     )

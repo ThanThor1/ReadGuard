@@ -1,6 +1,6 @@
 # Hạ tầng M7 (SPEC §14): MinIO + Iceberg REST catalog + Trino + Superset. Không có Postgres nguồn, không Debezium.
 # Image, phiên bản và cấu hình chép từ demo/ (đã chạy thật, NOTES.md). Project riêng `cg-m7`, cổng riêng (.env),
-# nên chạy song song được với stack cũ `contractgate-demo`.
+# nên chạy song song được với stack cũ `readguard-demo`.
 # Dựng: cd deploy && cp .env.example .env && ./khoi_dong.sh
 name: cg-m7
 
@@ -42,7 +42,7 @@ services:
 
   iceberg-rest:
     build: ./iceberg-rest
-    image: contractgate-iceberg-rest:1.10.1-pg
+    image: readguard-iceberg-rest:1.10.1-pg
     environment:
       <<: *s3-env
       CATALOG_WAREHOUSE: s3://warehouse/
@@ -97,12 +97,12 @@ services:
       retries: 60
     mem_limit: 1200m
 
-  # Dịch vụ ContractGate + trang theo dõi (M12–M13, SPEC §19.5, §20): xử lý từng lô mới đã nạp vào namespace CG_SVC_NS
+  # Dịch vụ ReadGuard + trang theo dõi (M12–M13, SPEC §19.5, §20): xử lý từng lô mới đã nạp vào namespace CG_SVC_NS
   # (chỉ cần nhật ký CDC: `demo load-trino --logs-only`), tự chạy bộ phát hiện, đầu mỗi lô áp dụng thao tác. Namespace riêng (mặc định cg_svc) để không ghi chồng report_results của
   # `python -m demo serve-trino` (namespace cg, cg_unit).
-  contractgate:
-    build: {context: ../.., dockerfile: demo/deploy/contractgate/Dockerfile}
-    image: cg-m7-contractgate:m13
+  readguard:
+    build: {context: ../.., dockerfile: demo/deploy/readguard/Dockerfile}
+    image: cg-m7-readguard:m13
     environment:
       <<: *s3-env
       CG_NAMESPACE: ${CG_SVC_NS:-cg_svc}

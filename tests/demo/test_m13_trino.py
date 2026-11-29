@@ -2,7 +2,7 @@
 
 Nạp `base_new_value`, seed 0 bằng `load-trino --logs-only` (không có suspect_events, incidents của benchmark), chạy
 dịch vụ với `RulesDetector` tới lô 7, dừng, chạy tiếp tới lô 12 (bộ phát hiện phải khôi phục đúng trạng thái). So
-quyết định từng báo cáo, từng lô với cổng DuckDB (`ContractGate` + `RulesDetector`) trên cùng dữ liệu.
+quyết định từng báo cáo, từng lô với cổng DuckDB (`ReadGuard` + `RulesDetector`) trên cùng dữ liệu.
 
 Cần `demo/deploy/` đang chạy và `archive/2026-11-18_pilot/runs/base_new_value/seed=0`. Namespace riêng `cg_test13`.
 """
@@ -44,7 +44,7 @@ def runs(tmp_path_factory):
     from cg.engines import trino as T
     from cg.ops import iceberg as I
     from cg.ops.service import serve
-    from cg.overview import ContractGate
+    from cg.overview import ReadGuard
     from demo.load import INPUT_TABLES, load_trino
 
     cfg = load_config(RUN / "config.yaml")
@@ -65,7 +65,7 @@ def runs(tmp_path_factory):
     # Cùng dữ liệu trên DuckDB: cổng của sản phẩm với RulesDetector.
     duck = {}
     with Simulation(cfg, 0, stream_cache=stream_cache_dir(cfg, 0)) as sim:
-        sim.gate = ContractGate(sim.con, RulesDetector())
+        sim.gate = ReadGuard(sim.con, RulesDetector())
         for b in range(LAST + 1):
             st = simulate_batch(sim, b)
             for rid, d in sim.gate.decide(b, st, reports).items():

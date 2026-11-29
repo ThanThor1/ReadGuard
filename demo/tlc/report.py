@@ -21,7 +21,7 @@ SCENARIOS = [
     ("0", None, "tau = 0, không ai thao tác"),
 ]
 NAMES = {
-    "gate": "Cổng (ContractGate)",
+    "gate": "Cổng (ReadGuard)",
     "cb_branch": "Circuit breaker từng nhánh",
     "wap_table": "Write-Audit-Publish cả bảng",
 }
@@ -67,7 +67,7 @@ def markdown(sample: Path = D.STUDY_SAMPLE, every: int = D.STUDY_EVERY) -> str:
     L = base.last_batch
     out: list[str] = []
     w = out.append
-    w("# Nghiên cứu trường hợp: ContractGate trên dữ liệu Yellow Taxi của NYC TLC\n")
+    w("# Nghiên cứu trường hợp: ReadGuard trên dữ liệu Yellow Taxi của NYC TLC\n")
     w(
         "> Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo "
         "cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `RulesDetector` của sản phẩm, không dùng "
@@ -88,7 +88,7 @@ def markdown(sample: Path = D.STUDY_SAMPLE, every: int = D.STUDY_EVERY) -> str:
         "(lô cuối 5 ngày); mỗi chuyến là một sự kiện chèn |"
     )
     w(
-        "| Cấu hình | `demo/tlc/contractgate.yaml`: giám sát `VendorID`, `payment_type` (giá trị lạ), "
+        "| Cấu hình | `demo/tlc/readguard.yaml`: giám sát `VendorID`, `payment_type` (giá trị lạ), "
         "`RatecodeID` (ô trống tăng) |"
     )
     w(f"| Báo cáo | {len(reports)} hợp đồng báo cáo trong `demo/tlc/reports/` |\n")

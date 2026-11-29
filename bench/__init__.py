@@ -1,4 +1,4 @@
-"""Benchmark của ContractGate (SPEC §5, §10–§13): sinh dữ liệu giả lập, chạy, dựng lại chiến lược, chỉ số, báo cáo.
+"""Benchmark của ReadGuard (SPEC §5, §10–§13): sinh dữ liệu giả lập, chạy, dựng lại chiến lược, chỉ số, báo cáo.
 
 Dùng sản phẩm `cg` như một thư viện; `cg` không biết benchmark tồn tại. Đọc `bench/overview.py` trước.
 """
@@ -13,4 +13,4 @@ BENCH_DIR = Path(__file__).resolve().parent
 from cg import config as _config  # noqa: E402
 from cg import schema as _schema  # noqa: E402
 
-CONFIG = _schema.use(_config.load(BENCH_DIR / "contractgate.yaml"))
+CONFIG = _schema.use(_config.load(BENCH_DIR / "readguard.yaml"))

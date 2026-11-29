@@ -110,7 +110,7 @@ def _check_trino(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="python -m demo", description="Demo của ContractGate")
+    p = argparse.ArgumentParser(prog="python -m demo", description="Demo của ReadGuard")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     d = sub.add_parser(
@@ -185,7 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     lt.add_argument(
         "--logs-only",
         action="store_true",
-        help="chỉ nạp nhật ký CDC và bảng tĩnh (dịch vụ ContractGate tự chạy bộ phát hiện)",
+        help="chỉ nạp nhật ký CDC và bảng tĩnh (dịch vụ ReadGuard tự chạy bộ phát hiện)",
     )
     lt.set_defaults(fn=_load_trino)
 

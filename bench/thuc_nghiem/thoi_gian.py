@@ -1,7 +1,7 @@
 """Thời gian phát hiện mỗi lô: RulesDetector so với GXDetector (SPEC §7.5), đo riêng cho khóa luận.
 
 Chạy lần lượt (một tiến trình, không song song với lần chạy nào khác) cùng cấu hình và cùng seed với hai bộ phát hiện,
-lỗi đổi đơn vị × 1000 và × 2, SF 0,1; ghi thời gian bước phát hiện (`detect` của `ContractGate.ingest`) và cả bước
+lỗi đổi đơn vị × 1000 và × 2, SF 0,1; ghi thời gian bước phát hiện (`detect` của `ReadGuard.ingest`) và cả bước
 nhận lô của từng lô ≥ 1 vào `thoi_gian_phat_hien.csv`. Không dùng số thời gian của các lần chạy chính, vì chúng chạy
 song song và ở các thời điểm khác nhau.
 """

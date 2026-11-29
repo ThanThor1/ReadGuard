@@ -1,7 +1,7 @@
-"""Từ vựng dữ liệu của ContractGate (SPEC §4, §20): bảng, khóa chính, cột giám sát, tên bảng trạng thái.
+"""Từ vựng dữ liệu của ReadGuard (SPEC §4, §20): bảng, khóa chính, cột giám sát, tên bảng trạng thái.
 
 Không có tên bảng hay cột nào viết sẵn ở đây: mọi thứ lấy từ cấu hình đang dùng (`cg/config.py`, file
-`contractgate.yaml`), nạp một lần mỗi tiến trình bằng `use(config)`. Mọi file khác của `cg/` lấy tên từ module này
+`readguard.yaml`), nạp một lần mỗi tiến trình bằng `use(config)`. Mọi file khác của `cg/` lấy tên từ module này
 (`S.COLS`, `S.MONITORED_TABLE`, `S.log_table(...)`, …), không tự viết lại.
 
 Các bảng theo một bảng nguồn `<bảng>` của luồng `<luồng>` (sản phẩm chỉ thấy luồng `dirty`; luồng `clean` là đáp án,
@@ -49,7 +49,7 @@ def config() -> Config:
     """Cấu hình đang dùng; chưa nạp thì báo lỗi rõ ràng."""
     if _cfg is None:
         raise RuntimeError(
-            "ContractGate chưa có cấu hình: gọi cg.schema.use(cg.config.load('contractgate.yaml')) trước"
+            "ReadGuard chưa có cấu hình: gọi cg.schema.use(cg.config.load('readguard.yaml')) trước"
         )
     return _cfg
 

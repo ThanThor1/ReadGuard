@@ -1,7 +1,7 @@
 """Số liệu cho ví dụ trên slide, sinh từ code (M14, SPEC §21.7): `python -m demo vi-du`.
 
 Mục đích: mọi con số của ví dụ cửa hàng trên slide phải lấy từ sản phẩm thật, không gõ tay. Lệnh dựng một cửa hàng
-3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`cg.overview.ContractGate` với `RulesDetector`, không có đáp
+3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`cg.overview.ReadGuard` với `RulesDetector`, không có đáp
 án), và in bảng Markdown cho hai ví dụ, năm báo cáo:
 
     (a) trạng thái mới: 60 đơn trả hàng bị ghi thành `PENDING_REFUND` thay vì `REFUNDED`
@@ -29,7 +29,7 @@ from cg import config, schema
 from cg.detect.rules import RulesDetector
 from cg.engines.duck import run_report
 from cg.gate.decide import _fmt
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.reports.registry import Report
 from cg.state.incremental import init_state
 
@@ -157,7 +157,7 @@ def scenario(case: str) -> list[dict]:
         lot0 = _lot0()
         _, lsn = _write(con, 0, [("c", r) for r in lot0], 0)
         init_state(con, {T: f"(SELECT * FROM {schema.log_table('dirty', T)} WHERE _batch_id = 0)"})
-        gate = ContractGate(con, RulesDetector())
+        gate = ReadGuard(con, RulesDetector())
         st0 = gate.ingest(0, None)
         gate.decide(0, st0, REPORTS)
         before = {r.id: _value(con, "v_full", r) for r in REPORTS}
@@ -229,7 +229,7 @@ def markdown() -> str:
     """Bảng Markdown của hai ví dụ (đầu ra của `python -m demo vi-du`, cũng là ảnh chụp của test)."""
     parts = [
         "# Ví dụ cửa hàng: số liệu sinh từ code (`python -m demo vi-du`)",
-        "Cửa hàng 3.000 đơn sau lô 1; giá lưu theo nghìn đồng. Số liệu chạy qua sản phẩm thật (`ContractGate`, "
+        "Cửa hàng 3.000 đơn sau lô 1; giá lưu theo nghìn đồng. Số liệu chạy qua sản phẩm thật (`ReadGuard`, "
         "`RulesDetector`); cột đáp án chỉ demo biết. `cb_branch` giữ số của lô 0 cho báo cáo đọc cột lỗi. "
         "`gate_policy` dùng `clean_policy: {new_value: drop, unit: revert_event}`.",
     ]

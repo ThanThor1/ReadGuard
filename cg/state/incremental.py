@@ -1,5 +1,5 @@
 """Trạng thái tăng dần (SPEC §4.4, §6.2, §6.4): `init_state` dựng ở lô 0, `apply_batch` áp từng lô (bước "áp lô"
-của `overview.ContractGate.ingest`).
+của `overview.ReadGuard.ingest`).
 
 Mục đích: mọi khung nhìn (`views.py`) phải tính được ở mỗi lô mà không quét lại toàn bộ nhật ký (nhật ký lớn dần
 theo thời gian). Nên mỗi lô, chỉ các khóa có sự kiện trong lô được cập nhật, trên ba bảng:
@@ -27,7 +27,7 @@ from cg import schema as S
 def init_state(con, rows: dict[str, str]) -> None:
     """Dựng trạng thái lô 0 từ ảnh ban đầu của bảng nguồn (`rows[bảng]` = quan hệ SQL có đúng cột của bảng).
 
-    Mục đích: gọi một lần trước lô đầu tiên, trước khi tạo `ContractGate`; sau đó `apply_batch` chỉ cần cập nhật.
+    Mục đích: gọi một lần trước lô đầu tiên, trước khi tạo `ReadGuard`; sau đó `apply_batch` chỉ cần cập nhật.
 
     Ở lô 0 chưa có gì nghi lỗi: `dirty_cur_*` = ảnh ban đầu (cờ `_sus_*` = false), mọi giá trị đều là "sạch gần
     nhất", dòng phát lại = dòng hiện tại; `suspect_events` rỗng. Nhật ký `dirty_*_log` do nguồn CDC ghi, không tạo
@@ -84,7 +84,7 @@ def apply_batch(
     """Áp sự kiện của lô `batch` lên trạng thái của một luồng: `{stream}_cur_*`, và với luồng bẩn thêm
     bảng lastclean và bảng phát lại của bảng giám sát.
 
-    Mục đích: bước "áp lô" của `ContractGate.ingest`; sau bước này mọi view (`views.py`) cho kết quả ở lô `batch`.
+    Mục đích: bước "áp lô" của `ReadGuard.ingest`; sau bước này mọi view (`views.py`) cho kết quả ở lô `batch`.
     Thứ tự: dòng phát lại trước (cần ảnh bẩn ĐẦU lô để biết sự kiện đổi cột nào), rồi `cur` và `lastclean`.
 
     Vào: `events[table]` là sự kiện của lô (cột bảng + _batch_id, _lsn, _op). `suspects` (chỉ luồng bẩn) có cột

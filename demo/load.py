@@ -4,7 +4,7 @@
   sự kiện nghi lỗi và sự cố (đầu ra của bộ phát hiện), bảng tĩnh.
 - `load_trino`: đẩy dữ liệu đã stage vào namespace Iceberg bằng PyIceberg, mỗi lô một snapshot gắn tag `b<B>`: các
   bảng đầu vào của `cg.engines.trino.TrinoGate`, cộng `truth_lineitem`, `truth_orders` (trạng thái sạch, chỉ để demo
-  vẽ đáp án; ContractGate không đọc).
+  vẽ đáp án; ReadGuard không đọc).
 """
 
 from __future__ import annotations
@@ -128,7 +128,7 @@ def load_trino(
     """Nạp các lô (đã stage) vào Iceberg tới lô `until` (mặc định lô cuối), hoặc thêm đúng một lô (`next_`).
 
     `logs_only`: chỉ nạp nhật ký CDC và bảng tĩnh, như một hệ thống thật (SPEC §20.3): không nạp đầu ra của bộ phát
-    hiện của benchmark (`suspect_events`, `incidents`) và đáp án (`truth_*`). Dùng khi dịch vụ ContractGate chạy bộ
+    hiện của benchmark (`suspect_events`, `incidents`) và đáp án (`truth_*`). Dùng khi dịch vụ ReadGuard chạy bộ
     phát hiện của chính nó."""
     from pyiceberg.exceptions import NamespaceAlreadyExistsError
 
@@ -185,7 +185,7 @@ def _load_batch(cat, con, b: int, logs_only: bool = False) -> None:
         if a.num_rows:
             tbl.append(a)
         tables.append(tbl)
-    # Trạng thái sạch ở lô b (đáp án; ContractGate không đọc): ghi đè cả bảng, mỗi lô một snapshot.
+    # Trạng thái sạch ở lô b (đáp án; ReadGuard không đọc): ghi đè cả bảng, mỗi lô một snapshot.
     for t in () if logs_only else S.LOGGED_TABLES:
         a = duck_arrow(con, R.current_sql("clean", t, b), S.COLS[t])
         tbl = table(cat, f"truth_{t}", a.schema)

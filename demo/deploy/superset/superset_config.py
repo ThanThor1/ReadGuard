@@ -4,7 +4,7 @@ SQLALCHEMY_DATABASE_URI = "sqlite:////app/superset_home/superset.db"
 # Tắt CSRF để script dùng REST API tạo dashboard; demo nội bộ.
 WTF_CSRF_ENABLED = False
 TALISMAN_ENABLED = False
-# Dashboard RBAC: gán vai trò Public cho dashboard "ContractGate" để xem không cần đăng nhập (chụp ảnh bằng
+# Dashboard RBAC: gán vai trò Public cho dashboard "ReadGuard" để xem không cần đăng nhập (chụp ảnh bằng
 # Chrome headless); vai trò Public chỉ được xem dashboard đó và dataset của các biểu đồ trên nó.
 FEATURE_FLAGS = {"DASHBOARD_RBAC": True}
 AUTH_ROLE_PUBLIC = "Public"

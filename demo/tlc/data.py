@@ -64,7 +64,7 @@ def fetch(raw_dir: Path, log=print) -> None:
             continue
         log(f"Tải {URL.format(mo)}")
         tmp = dst.with_suffix(".part")
-        req = urllib.request.Request(URL.format(mo), headers={"User-Agent": "contractgate-tlc"})
+        req = urllib.request.Request(URL.format(mo), headers={"User-Agent": "readguard-tlc"})
         with urllib.request.urlopen(req, timeout=600) as r, open(tmp, "wb") as f:
             while chunk := r.read(1 << 20):
                 f.write(chunk)

@@ -1,4 +1,4 @@
-# Cấu hình ContractGate cho hồ sơ chuyến đi Yellow Taxi của NYC TLC (M15, SPEC §22). Tên cột đúng như nguồn.
+# Cấu hình ReadGuard cho hồ sơ chuyến đi Yellow Taxi của NYC TLC (M15, SPEC §22). Tên cột đúng như nguồn.
 tables:
   trips:
     key: [trip_id]

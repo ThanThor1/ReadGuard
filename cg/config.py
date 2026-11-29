@@ -1,8 +1,8 @@
-"""Cấu hình của một nơi triển khai ContractGate (SPEC §20): file `contractgate.yaml`.
+"""Cấu hình của một nơi triển khai ReadGuard (SPEC §20): file `readguard.yaml`.
 
-ContractGate không biết trước dữ liệu của bạn có bảng nào, cột nào. Mọi tên bảng, cột, khóa, luật giám sát đến từ file
-này; code của `cg/` không chứa tên nào của một bộ dữ liệu cụ thể. Ví dụ đầy đủ: `bench/contractgate.yaml` (TPC-H của
-benchmark); một bộ dữ liệu khác: `tests/cg/shop/contractgate.yaml`.
+ReadGuard không biết trước dữ liệu của bạn có bảng nào, cột nào. Mọi tên bảng, cột, khóa, luật giám sát đến từ file
+này; code của `cg/` không chứa tên nào của một bộ dữ liệu cụ thể. Ví dụ đầy đủ: `bench/readguard.yaml` (TPC-H của
+benchmark); một bộ dữ liệu khác: `tests/cg/shop/readguard.yaml`.
 
 ```yaml
 tables:                      # bảng nguồn có nhật ký CDC, theo thứ tự đánh _lsn ở lô 0
@@ -17,7 +17,7 @@ monitor:
     <cột>: {rule: unit, per: <cột mẫu số>, group: <cột nhóm>,
             reference: {table: <bảng tĩnh>, key: <cột>, column: <cột giá tham chiếu>}}   # reference: tùy chọn
     <cột>: {rule: null_spike}
-detector: rules               # rules: luật chạy trong ContractGate; gx: cùng luật qua Great Expectations (cg[gx]);
+detector: rules               # rules: luật chạy trong ReadGuard; gx: cùng luật qua Great Expectations (cg[gx]);
                               # external: đọc sự cố từ ngoài
 clean_policy:                 # tùy chọn (M14, SPEC §21.2): khung nhìn sạch của chế độ clean theo kiểu lỗi
   new_value: drop             # revert_event | drop; kiểu không ghi (hoặc thiếu cả khối) = revert_event
@@ -139,7 +139,7 @@ def from_dict(d: dict, path: str | None = None) -> Config:
 
 
 def load(path: str | Path) -> Config:
-    """Đọc file `contractgate.yaml`."""
+    """Đọc file `readguard.yaml`."""
     p = Path(path)
     with open(p, encoding="utf-8") as f:
         return from_dict(yaml.safe_load(f), str(p))

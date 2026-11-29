@@ -1,8 +1,8 @@
-"""ContractGate trong một trang. Đọc file này trước; mỗi bước có chú thích chỉ tới file chi tiết của nó.
+"""ReadGuard trong một trang. Đọc file này trước; mỗi bước có chú thích chỉ tới file chi tiết của nó.
 
 Bài toán (SPEC §1): dữ liệu của bảng nguồn đến theo lô, dưới dạng nhật ký CDC chỉ-thêm. Thỉnh thoảng một cột bị drift
 ngữ nghĩa: kiểu không đổi nhưng nghĩa của giá trị đổi (giá trị lạ 'X', giá nhân 1000, NULL tăng vọt). Sau mỗi lô,
-ContractGate quyết định mỗi báo cáo SQL hiển thị gì:
+ReadGuard quyết định mỗi báo cáo SQL hiển thị gì:
 
     full   báo cáo không đọc cột lỗi              → số hiện tại đầy đủ
     pass   mọi cách hiểu cho kết quả gần như nhau  → số hiện tại, kèm khoảng [min, max]
@@ -10,13 +10,13 @@ ContractGate quyết định mỗi báo cáo SQL hiển thị gì:
     pin    không chắc dòng nào lỗi                 → số ở lô sạch cuối cùng
     warn   chủ báo cáo chọn chỉ cảnh báo           → số hiện tại, kèm cờ
 
-ContractGate không sửa dữ liệu nguồn; nó chỉ chọn mỗi báo cáo đọc phiên bản dữ liệu nào ("cách ly ở tầng đọc").
+ReadGuard không sửa dữ liệu nguồn; nó chỉ chọn mỗi báo cáo đọc phiên bản dữ liệu nào ("cách ly ở tầng đọc").
 
 Cách dùng (một kết nối DuckDB; ví dụ đầy đủ trên dữ liệu không phải TPC-H: tests/cg/test_shop.py):
 
-    S.use(config.load("contractgate.yaml"))    # một lần: bảng, cột giám sát, luật (config.py, SPEC §20)
+    S.use(config.load("readguard.yaml"))    # một lần: bảng, cột giám sát, luật (config.py, SPEC §20)
     init_state(con, ...)                       # một lần: trạng thái lô 0 (state/incremental.py)
-    gate = ContractGate(con, RulesDetector())  # tạo cổng với một bộ phát hiện (detect/rules.py)
+    gate = ReadGuard(con, RulesDetector())  # tạo cổng với một bộ phát hiện (detect/rules.py)
     for B in các lô:                           # nguồn CDC đã ghi lô B vào dirty_*_log
         st = gate.ingest(B, events)            # bước 1: nhận lô  → sự cố đang mở và trạng thái của chúng
         quyet_dinh = gate.decide(B, st, reports)  # bước 2: mỗi báo cáo hiện gì
@@ -73,7 +73,7 @@ class BatchState:
     )
 
 
-class ContractGate:
+class ReadGuard:
     """Cổng của một bảng nguồn trên một kết nối DuckDB: nhận từng lô (`ingest`) và quyết định từng báo cáo (`decide`).
 
     Kết nối phải có sẵn: trạng thái lô 0 (`state/incremental.py::init_state`), nhật ký `dirty_*_log` do nguồn CDC

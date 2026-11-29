@@ -12,7 +12,7 @@ from cg import schema as S
 from cg.detect.rules import RulesDetector
 from cg.engines.duck import run_report
 from cg.gate.hypotheses import sql_str
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.reports.registry import Report
 from cg.state.incremental import init_state
 from cg.state.views import hyp_schema, hyp_variant, schema_of
@@ -49,7 +49,7 @@ def test_gia_tri_co_dau_nhay_va_dau_cach():
         known = ["O'Brien", "in store", "in_store", "x'; DROP TABLE dirty_t_log; --", "web"]
         _write(con, 0, list(enumerate(known)), 1)
         init_state(con, {"t": "(SELECT * FROM dirty_t_log WHERE _batch_id = 0)"})
-        gate = ContractGate(con, RulesDetector())
+        gate = ReadGuard(con, RulesDetector())
         st = gate.ingest(0, None)
         assert {d.mode for d in gate.decide(0, st, [SHARE]).values()} == {"full"}
         st = gate.ingest(1, _write(con, 1, [(10, "kiosk")], 100))
@@ -116,7 +116,7 @@ def test_ten_cot_chu_hoa():
 
         write(0, [(i, 1 + i % 2) for i in range(20)], 1)
         init_state(con, {"Trips": f"(SELECT * FROM {log} WHERE _batch_id = 0)"})
-        gate = ContractGate(con, RulesDetector())
+        gate = ReadGuard(con, RulesDetector())
         gate.ingest(0, None)
         reps = [
             Report("by_vendor", "d", "grouped", sql, keys=("VendorID",)),
@@ -173,7 +173,7 @@ def test_khung_nhin_sach_theo_pham_vi_su_co():
 
         write(0, [("c", i, "a1", "b1", 1) for i in range(10)])
         init_state(con, {"t": "(SELECT * FROM dirty_t_log WHERE _batch_id = 0)"})
-        gate = ContractGate(con, RulesDetector())
+        gate = ReadGuard(con, RulesDetector())
         gate.ingest(0, None)
         by_a = Report(
             "by_a", "d", "grouped", "SELECT a, SUM(x) AS n FROM t GROUP BY a", keys=("a",)

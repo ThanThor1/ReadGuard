@@ -1,6 +1,6 @@
 """`python -m demo decide`: chạy một cấu hình của benchmark tới lô B rồi in sản phẩm quyết định gì cho từng báo cáo.
 
-Không cần Docker: dữ liệu do benchmark sinh, cổng là `cg.overview.ContractGate` trên DuckDB, đúng như sản phẩm.
+Không cần Docker: dữ liệu do benchmark sinh, cổng là `cg.overview.ReadGuard` trên DuckDB, đúng như sản phẩm.
 """
 
 from __future__ import annotations

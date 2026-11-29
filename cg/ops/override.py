@@ -1,5 +1,5 @@
 """Lớp ghi đè ở cổng (SPEC §19.3): đặt giữa đầu ra của bộ phát hiện và `decide_core`, dùng chung cho hai đường
-(`overview.ContractGate` trên DuckDB, `engines/trino.py::TrinoGate`). `decide_core` không đổi.
+(`overview.ReadGuard` trên DuckDB, `engines/trino.py::TrinoGate`). `decide_core` không đổi.
 
 Mỗi lô B, cổng gọi theo thứ tự:
 

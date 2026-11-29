@@ -1,4 +1,4 @@
-# Cấu hình ContractGate cho một bộ dữ liệu không phải TPC-H (test M13, SPEC §20): cửa hàng bán lẻ.
+# Cấu hình ReadGuard cho một bộ dữ liệu không phải TPC-H (test M13, SPEC §20): cửa hàng bán lẻ.
 tables:
   customers:
     key: [customer_id]

@@ -5,7 +5,7 @@ giả thuyết) mà không sửa SQL của báo cáo. Nên mỗi biến thể l�
 đúng cột như bảng gốc; báo cáo chạy với `SET search_path = '<schema>,main'` (`engines/duck.py`), SQL giữ nguyên.
 View tính từ trạng thái tăng dần (`incremental.py`), nên luôn phản ánh lô mới nhất.
 
-Trong luồng: `ContractGate.__init__` tạo bốn view cố định (`create_static_views`); `ContractGate.ensure_hyp_views`
+Trong luồng: `ReadGuard.__init__` tạo bốn view cố định (`create_static_views`); `ReadGuard.ensure_hyp_views`
 tạo view giả thuyết khi có sự cố; `decide_core` hỏi kết quả trên từng biến thể theo tên.
 
 | Biến thể | Schema | Nghĩa |
@@ -122,7 +122,7 @@ def create_variant(con, schema: str, sqls: dict[str, str]) -> None:
 
 def create_static_views(con) -> None:
     """Tạo bốn biến thể không phụ thuộc sự cố: full và ba khung nhìn sạch. Là view nên tạo một lần (trong
-    `ContractGate.__init__`), lô nào cũng đúng. Chỉ bảng giám sát khác nhau giữa các biến thể."""
+    `ReadGuard.__init__`), lô nào cũng đúng. Chỉ bảng giám sát khác nhau giữa các biến thể."""
     T = S.MONITORED_TABLE
     create_variant(con, "v_full", {})
     create_variant(con, "v_revert", {T: revert_select()})
@@ -191,7 +191,7 @@ def create_scoped_clean(con, variant: str, columns: list[str]) -> str:
 
 
 def clean_schema_for(con, variant: str, columns: list[str]) -> str:
-    """Schema của khung nhìn sạch `variant` cho báo cáo đọc sự cố ở `columns` (`ContractGate.decide` gọi).
+    """Schema của khung nhìn sạch `variant` cho báo cáo đọc sự cố ở `columns` (`ReadGuard.decide` gọi).
 
     Có sự kiện nghi lỗi ở cột giám sát khác (sự cố khác đang mở, hoặc đã được người vận hành xác nhận hợp lệ) thì
     dùng khung nhìn theo phạm vi `v_<variant>__<cột>`, để báo cáo không mất oan những dòng đó; không có thì dùng

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_macros.html" as M with context %}
-{% block title %}{{ "Xác nhận" if action == "accept" else "Mở lại" }} {{ iid }} · ContractGate{% endblock %}
+{% block title %}{{ "Xác nhận" if action == "accept" else "Mở lại" }} {{ iid }} · ReadGuard{% endblock %}
 {% block body %}
 <p><a href="/su-co/{{ quote(iid) }}">← Sự cố {{ iid }}</a></p>
 {% if action == "accept" %}

@@ -1,6 +1,6 @@
-# ContractGate (`cg`)
+# ReadGuard (`cg`)
 
-Sau mỗi lô dữ liệu, ContractGate quyết định mỗi báo cáo SQL hiển thị gì khi một cột của bảng nguồn bị drift ngữ
+Sau mỗi lô dữ liệu, ReadGuard quyết định mỗi báo cáo SQL hiển thị gì khi một cột của bảng nguồn bị drift ngữ
 nghĩa (kiểu không đổi, nghĩa của giá trị đổi). Nó không sửa dữ liệu nguồn; nó chỉ chọn mỗi báo cáo đọc phiên bản
 dữ liệu nào.
 
@@ -33,12 +33,12 @@ import pyarrow as pa
 
 from cg import config, schema
 from cg.detect.rules import RulesDetector
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.reports.registry import Report
 from cg.state.incremental import init_state
 
-# 1. Cấu hình: bảng nguồn, khóa, cột giám sát và luật của nó. Thường đặt trong file contractgate.yaml
-#    và nạp bằng config.load("contractgate.yaml").
+# 1. Cấu hình: bảng nguồn, khóa, cột giám sát và luật của nó. Thường đặt trong file readguard.yaml
+#    và nạp bằng config.load("readguard.yaml").
 schema.use(
     config.from_dict(
         {
@@ -98,7 +98,7 @@ reports = [
 ]
 
 # 5. Mỗi lô: ingest rồi decide.
-gate = ContractGate(con, RulesDetector())
+gate = ReadGuard(con, RulesDetector())
 state = gate.ingest(0, None)
 decisions = gate.decide(0, state, reports)
 assert {d.mode for d in decisions.values()} == {"full"}
@@ -120,29 +120,29 @@ assert (
 
 ## Ba thứ một nơi triển khai cần
 
-1. **`contractgate.yaml`**: bảng nguồn, bảng tĩnh, cột giám sát và luật (`new_value`, `unit`, `null_spike`). Mẫu đầy
+1. **`readguard.yaml`**: bảng nguồn, bảng tĩnh, cột giám sát và luật (`new_value`, `unit`, `null_spike`). Mẫu đầy
    đủ ở docstring của `config.py`.
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, …). Kiểm trước khi
-   triển khai: `python -m cg contract check --config contractgate.yaml --reports 'reports/*.yaml'`.
+   triển khai: `python -m cg contract check --config readguard.yaml --reports 'reports/*.yaml'`.
 3. **Nhật ký CDC**: mỗi bảng nguồn một bảng `dirty_<bảng>_log`. Trên Iceberg, mỗi lô gắn tag `b<B>` sau khi ghi xong.
 
 ### Bộ phát hiện
 
-`detector:` trong `contractgate.yaml` (hoặc `python -m cg serve --detector …`):
+`detector:` trong `readguard.yaml` (hoặc `python -m cg serve --detector …`):
 
 | Giá trị | Ý nghĩa |
 |---|---|
-| `rules` (mặc định) | luật thống kê so với lô 0, chạy trong ContractGate (`cg/detect/rules.py`) |
+| `rules` (mặc định) | luật thống kê so với lô 0, chạy trong ReadGuard (`cg/detect/rules.py`) |
 | `gx` | cùng luật đó, bước "sự kiện nào vi phạm" chạy bằng expectation của Great Expectations (`cg/detect/gx.py`); cần `cg[gx]`, kết quả giống hệt `rules` |
 | `external` | hệ thống khác ghi sự cố và sự kiện nghi lỗi lên Iceberg |
 
-Trong Python: `ContractGate(con, GXDetector())` (`from cg.detect.gx import GXDetector`) thay cho `RulesDetector()`.
+Trong Python: `ReadGuard(con, GXDetector())` (`from cg.detect.gx import GXDetector`) thay cho `RulesDetector()`.
 
 ## Chạy dịch vụ trên Trino + Iceberg
 
 ```bash
 export CG_NAMESPACE=<namespace Iceberg>
-python -m cg serve --config contractgate.yaml --reports 'reports/*.yaml' --web-port 8090
+python -m cg serve --config readguard.yaml --reports 'reports/*.yaml' --web-port 8090
 ```
 
 | Biến môi trường | Mặc định | Nghĩa |
@@ -154,7 +154,7 @@ python -m cg serve --config contractgate.yaml --reports 'reports/*.yaml' --web-p
 | `CG_ICEBERG_REST` | `http://localhost:18181` | catalog Iceberg REST |
 | `CG_S3_ENDPOINT`, `CG_S3_KEY`, `CG_S3_SECRET`, `CG_S3_REGION` | MinIO của demo | kho đối tượng |
 | `CG_WEB_USER`, `CG_WEB_PASSWORD` | không đặt | đặt cả hai thì trang theo dõi đòi đăng nhập HTTP Basic |
-| `CG_CONFIG`, `CG_STATE_DIR` | `contractgate.yaml`, `cg_state` | file cấu hình, thư mục sổ sách cục bộ |
+| `CG_CONFIG`, `CG_STATE_DIR` | `readguard.yaml`, `cg_state` | file cấu hình, thư mục sổ sách cục bộ |
 
 Giá trị mặc định là của bộ demo. Khi triển khai thật phải đặt khóa S3, mật khẩu Trino và đăng nhập trang theo dõi.
 

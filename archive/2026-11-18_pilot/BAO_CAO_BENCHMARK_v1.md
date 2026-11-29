@@ -1,4 +1,4 @@
-# Báo cáo benchmark ContractGate: cách ly theo từng báo cáo ở tầng đọc
+# Báo cáo benchmark ReadGuard: cách ly theo từng báo cáo ở tầng đọc
 
 > Sinh tự động bằng `python -m cg report` từ `runs/`. **Mẫu cố định:** mọi mục, bảng, hàng, cột luôn có mặt theo cùng thứ tự qua mọi lần đo; ô chưa có dữ liệu ghi `—`. Số dạng `trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: `SPEC.md`; quyết định: `DECISIONS.md`.
 

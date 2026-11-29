@@ -18,7 +18,7 @@ from cg import config, schema
 from cg.cli import main
 from cg.detect.rules import RulesDetector
 from cg.ops import actions as A
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.state.incremental import init_state
 
 ROOT = CFG.parents[3]
@@ -68,7 +68,7 @@ def _shop(det, store_dir):
             {t: f"(SELECT * FROM dirty_{t}_log WHERE _batch_id = 0)" for t in schema.LOGGED_TABLES},
         )
         store = A.DuckActions(store_dir / "actions.duckdb")
-        gate = ContractGate(con, det, actions=store)
+        gate = ReadGuard(con, det, actions=store)
         out = {}
         for B in range(LAST + 1):
             st = gate.ingest(B, None if B == 0 else shop.batch(B))
@@ -151,7 +151,7 @@ def test_cg_chay_duoc_khi_khong_co_gx(monkeypatch, capsys):
         [
             "serve",
             "--config",
-            str(ROOT / "bench" / "contractgate.yaml"),
+            str(ROOT / "bench" / "readguard.yaml"),
             "--reports",
             str(ROOT / "bench" / "reports" / "*.yaml"),
             "--detector",

@@ -20,6 +20,6 @@ cat <<MSG
 Trino:        http://localhost:${TRINO_PORT}        (python -m demo load-trino / serve-trino)
 Iceberg REST: http://localhost:${ICEBERG_REST_PORT}
 MinIO:        http://localhost:${MINIO_CONSOLE_PORT}  (${MINIO_USER} / mật khẩu trong .env)
-Superset:     http://localhost:${SUPERSET_PORT}/superset/dashboard/contractgate/  (admin / mật khẩu trong .env)
-ContractGate: http://localhost:${CG_WEB_PORT}/   (trang theo dõi; dịch vụ xử lý namespace ${CG_SVC_NS})
+Superset:     http://localhost:${SUPERSET_PORT}/superset/dashboard/readguard/  (admin / mật khẩu trong .env)
+ReadGuard: http://localhost:${CG_WEB_PORT}/   (trang theo dõi; dịch vụ xử lý namespace ${CG_SVC_NS})
 MSG

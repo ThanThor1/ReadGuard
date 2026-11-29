@@ -7,7 +7,7 @@ import pytest
 
 from cg import config, schema
 
-TPCH = Path(__file__).resolve().parents[2] / "bench" / "contractgate.yaml"
+TPCH = Path(__file__).resolve().parents[2] / "bench" / "readguard.yaml"
 # Nạp ngay khi pytest đọc thư mục này: vài file test dùng cấu hình ở mức module (khi được import).
 schema.use(config.load(TPCH))
 

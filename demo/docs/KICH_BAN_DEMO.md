@@ -1,12 +1,12 @@
-# Kịch bản demo 5 phút: ContractGate trên Iceberg + Trino + Superset (M7)
+# Kịch bản demo 5 phút: ReadGuard trên Iceberg + Trino + Superset (M7)
 
 Hai màn, mỗi màn một dashboard. Số liệu trong kịch bản lấy từ lần chạy thật (seed 0, SF 0.1, 30 lô). Thời gian chờ
 đo trong buổi diễn tập ngày 2026-11-07.
 
 | Màn | Cấu hình | Namespace | Dashboard |
 |---|---|---|---|
-| 1 (chính) | `base_unit`: giá `l_extendedprice` × 1000 ở lô 10–14, nguồn sửa ở lô F = 20 | `cg_unit` | http://localhost:18088/superset/dashboard/contractgate-man1/ |
-| 2 | `base_new_value`: cờ trả hàng `'X'` thay cho `'R'` ở lô 10–14, F = 20, **ngưỡng của demo** | `cg` | http://localhost:18088/superset/dashboard/contractgate-man2/ |
+| 1 (chính) | `base_unit`: giá `l_extendedprice` × 1000 ở lô 10–14, nguồn sửa ở lô F = 20 | `cg_unit` | http://localhost:18088/superset/dashboard/readguard-man1/ |
+| 2 | `base_new_value`: cờ trả hàng `'X'` thay cho `'R'` ở lô 10–14, F = 20, **ngưỡng của demo** | `cg` | http://localhost:18088/superset/dashboard/readguard-man2/ |
 
 > **Ngưỡng ở màn 2 là cấu hình của demo, không phải của benchmark.** Benchmark dùng `threshold = 0` cho mọi báo cáo.
 > Màn 2 nới `rev_total`, `nonreturned_lines`, `return_rate` lên 0.01 (`demo/nguong_demo_man2.yaml`) để
@@ -30,11 +30,11 @@ CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9
 CG_M7_NS=cg      $PY -m demo serve-trino $M2 --reset --until 11
 # Người xem không chuyên (ví dụ giáo viên): bảng trạng thái chỉ 6 báo cáo một con số, tên và chế độ tiếng Việt.
 BC="rev_total:Doanh thu thuần,q6:Doanh thu đơn ưu đãi (1994),return_rate:Tỉ lệ trả hàng,returned_qty:Số lượng hàng bị trả,line_count:Số dòng đơn hàng,avg_discount:Mức chiết khấu trung bình"
-$PY demo/deploy/superset/build_dashboard.py --ns cg_unit --slug contractgate-man1 --bao-cao "$BC" \
-    --title "ContractGate · Màn 1: đổi đơn vị giá (base_unit)" --charts rev_total_band,rev_total_zoom \
+$PY demo/deploy/superset/build_dashboard.py --ns cg_unit --slug readguard-man1 --bao-cao "$BC" \
+    --title "ReadGuard · Màn 1: đổi đơn vị giá (base_unit)" --charts rev_total_band,rev_total_zoom \
     --note "$(.venv-cg/bin/python -c 'import sys; sys.path.insert(0, "demo/docs/anh"); import chup_man_hinh as c; print(c.NOTE_MAN1)')"
-$PY demo/deploy/superset/build_dashboard.py --ns cg --slug contractgate-man2 --bao-cao "$BC" \
-    --title "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)" --q1
+$PY demo/deploy/superset/build_dashboard.py --ns cg --slug readguard-man2 --bao-cao "$BC" \
+    --title "ReadGuard · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)" --q1
 ```
 
 Mở hai dashboard trong hai tab. Mở một terminal đã đặt `PY`, `M1`, `M2`.
@@ -48,7 +48,7 @@ báo cáo, tên tiếng Việt:
 PY=.venv-cg/bin/python
 M1="--run archive/2026-11-18_pilot/runs/base_unit/seed=0 --no-compare --clean-variants revert_event --actions"
 CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9   # --actions: ghi sự cố cho trang quản trị
-cd demo/deploy && docker compose stop contractgate && cd ../..   # nhường cổng 18090 (dịch vụ của màn 3 cũ)
+cd demo/deploy && docker compose stop readguard && cd ../..   # nhường cổng 18090 (dịch vụ của màn 3 cũ)
 setsid nohup demo/deploy/trang_quan_tri_man1.sh > /dev/null 2>&1 &  # trang quản trị: http://localhost:18090/
 ```
 
@@ -101,10 +101,10 @@ circuit breaker từng nhánh, đáp án; thêm **dải xanh nhạt** là khoả
 
 ## Màn 3 (M12): trang theo dõi và "Xác nhận không phải lỗi"
 
-Dịch vụ ContractGate và trang theo dõi chạy chung một container (`contractgate` trong `demo/deploy/docker-compose.yml`),
+Dịch vụ ReadGuard và trang theo dõi chạy chung một container (`readguard` trong `demo/deploy/docker-compose.yml`),
 xử lý namespace riêng `cg_svc` (biến `CG_SVC_NS` trong `.env`), nên không đụng `cg`, `cg_unit` của màn 1, 2. Như một hệ
 thống thật (SPEC §20.3): chỉ nạp nhật ký CDC và bảng tĩnh (`--logs-only`), dịch vụ tự chạy bộ phát hiện bằng luật với
-cấu hình `bench/contractgate.yaml` (không dùng oracle, không có đáp án).
+cấu hình `bench/readguard.yaml` (không dùng oracle, không có đáp án).
 
 **Chuẩn bị** (container dựng cùng các container khác bằng `demo/deploy/khoi_dong.sh`):
 
@@ -112,7 +112,7 @@ cấu hình `bench/contractgate.yaml` (không dùng oracle, không có đáp án
 PY=.venv-cg/bin/python
 export CG_NAMESPACE=cg_svc
 $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --until 12 --logs-only   # dịch vụ tự xử lý lô 0–12
-docker logs -f cg-m7-contractgate-1                                          # đợi dòng "lô 12; clean 6, full 10; …"
+docker logs -f cg-m7-readguard-1                                          # đợi dòng "lô 12; clean 6, full 10; …"
 ```
 
 Mở <http://localhost:18090/> (cổng `CG_WEB_PORT`). Trang tự tải lại mỗi 30 giây.
@@ -137,10 +137,10 @@ Lệnh tương đương không cần web: `$PY -m cg incident accept l_returnfla
 **Làm lại từ đầu** (xóa sổ sách của dịch vụ, nạp lại dữ liệu, xóa nhật ký thao tác):
 
 ```bash
-cd demo/deploy && docker compose rm -sf contractgate && docker volume rm cg-m7_cgstate && cd ../..
+cd demo/deploy && docker compose rm -sf readguard && docker volume rm cg-m7_cgstate && cd ../..
 CG_NAMESPACE=cg_svc $PY -c "from cg.ops.iceberg import drop; drop()"
 CG_NAMESPACE=cg_svc $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --until 12 --reset --logs-only
-cd demo/deploy && docker compose up -d contractgate
+cd demo/deploy && docker compose up -d readguard
 ```
 
 Lưu ý: `--reset` của `load-trino` chỉ xóa bảng đầu vào; dịch vụ phải bắt đầu với sổ sách trống (bước đầu) và chạy

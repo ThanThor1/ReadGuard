@@ -1,4 +1,4 @@
-"""Dịch vụ ContractGate chạy liên tục (SPEC §19.5): `python -m cg serve`.
+"""Dịch vụ ReadGuard chạy liên tục (SPEC §19.5): `python -m cg serve`.
 
 Vòng lặp: có lô mới đã nạp vào Iceberg thì xử lý (`engines/trino.py::TrinoGate.serve_batch`, cùng năm bước như M7,
 chỉ chạy những gì sản phẩm cần), đầu mỗi lô áp dụng thao tác đang chờ của người vận hành; hết lô thì chờ `poll` giây

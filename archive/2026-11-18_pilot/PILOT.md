@@ -610,7 +610,7 @@ Chạy `base_new_value` và `base_unit`, seed 0, SF 0.1, 30 lô (namespace `cg` 
 | T2 | **Đạt**: 0 lệch. (a) Trong vòng chạy, mọi kết quả Trino mà `results.parquet` cũng có, ở **mọi** lô: 1 412 kết quả (new_value), 1 292 (unit). (b) `cg check-trino` ở B ∈ {5, 12, 15, 20, 30}, mọi biến thể × 16 báo cáo, so với SQL tham chiếu chạy trên DuckDB: new_value 9 biến thể (full, truth, revert, drop, revert_event, 4 giả thuyết) → 720 kết quả; unit 7 biến thể → 560 kết quả. |
 | T3 | **Đạt**: chế độ và `read_batch` của gate_revert_event trên Trino giống `trace.parquet` ở 496/496 cặp (báo cáo, lô) mỗi cấu hình. |
 | T4 | Đo ở SF 0.1 (dưới). SF 1: **không chạy, vì không đủ RAM** (dưới). |
-| T5 | **Đạt**: dashboard "ContractGate" hiện đủ ba phần, không lỗi; ảnh bản đầu (lô 9, 12, 20, 25) đã thay bằng ảnh của hai màn demo (mục "M7: hoàn thiện"). |
+| T5 | **Đạt**: dashboard "ReadGuard" hiện đủ ba phần, không lỗi; ảnh bản đầu (lô 9, 12, 20, 25) đã thay bằng ảnh của hai màn demo (mục "M7: hoàn thiện"). |
 
 Test integration (`pytest -m integration tests/integration`, 5 lô đầu, namespace `cg_test`): 2 đạt.
 
@@ -639,7 +639,7 @@ treo một lần vì hết RAM ở SF 0.1 (dưới), nên không thử.
 
 **RAM:** stack M7 lúc nghỉ dùng khoảng 5,4 GiB: Trino 3,79, REST catalog 0,64, MinIO 0,48, Superset 0,43, catalog-db
 0,03. Lúc chạy kiểm, RAM khả dụng của máy thấp nhất 3,1–3,9 GB. Ngoài stack, máy còn VS Code, trình duyệt, stack
-`contractgate-demo` cũ và một stack khác.
+`readguard-demo` cũ và một stack khác.
 
 **Bất thường đã gặp, đã sửa, rồi đi tiếp:**
 
@@ -699,7 +699,7 @@ sự cố: 21 lô.
 | Ghi `report_results` | 71 | 0.02 | 65 | 0.02 | 65 | 0.02 | 64 | 0.02 |
 | **Tổng một lô** | **8 411** | **2.75** | **4 428** | **1.26** | **11 192** | **3.02** | **4 467** | **1.24** |
 
-- Lô không có sự cố: ContractGate tốn thêm khoảng 25% so với chỉ chạy báo cáo, chủ yếu do ghi đè
+- Lô không có sự cố: ReadGuard tốn thêm khoảng 25% so với chỉ chạy báo cáo, chủ yếu do ghi đè
   `revert_event_lineitem` (0.2 lần full).
 - Lô có sự cố: gấp 2,75–3,0 lần, gần hết do các giả thuyết. Mỗi giả thuyết là một view dựng lại trạng thái từ log bằng
   hàm cửa sổ; new_value có 4 giả thuyết, unit có 2. Báo cáo trên `revert_event` rẻ (0.04–0.2 lần) vì chỉ đọc một bảng

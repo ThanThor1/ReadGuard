@@ -1,7 +1,7 @@
-# Chỉ dùng cho image ContractGate (demo/deploy/contractgate/Dockerfile, ngữ cảnh = gốc repo).
+# Chỉ dùng cho image ReadGuard (demo/deploy/readguard/Dockerfile, ngữ cảnh = gốc repo).
 *
 !cg/
 !bench/reports/
-!bench/contractgate.yaml
+!bench/readguard.yaml
 cg/**/__pycache__
 cg/cg.egg-info

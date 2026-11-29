@@ -1,4 +1,4 @@
-# Cấu hình ContractGate cho bộ dữ liệu TPC-H của benchmark (SPEC §4, §20). Sinh từ các hằng số của cg/schema.py
+# Cấu hình ReadGuard cho bộ dữ liệu TPC-H của benchmark (SPEC §4, §20). Sinh từ các hằng số của cg/schema.py
 # trước M13; giữ đúng thứ tự bảng, cột, cột giám sát (thứ tự đánh _lsn ở lô 0 và thứ tự cờ _sus_*).
 tables:   # bảng nguồn có nhật ký CDC; thứ tự đánh _lsn ở lô 0: orders trước, lineitem sau
   orders:

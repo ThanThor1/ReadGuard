@@ -4,7 +4,7 @@
 `_batch_id = 0` ở cả hai luồng (giống hệt nhau), rồi bị xóa khỏi `main` để không báo cáo nào đọc nhầm bảng
 gốc thay cho khung nhìn. Các bảng tĩnh (`part`, `partsupp`, …) nằm lại `main`.
 
-Trạng thái của luồng bẩn (cái ContractGate thấy) dựng bằng `cg.state.incremental.init_state`, như ở hệ thống thật;
+Trạng thái của luồng bẩn (cái ReadGuard thấy) dựng bằng `cg.state.incremental.init_state`, như ở hệ thống thật;
 file này chỉ thêm phần mà benchmark có: luồng sạch (đáp án), nhật ký giả lập CDC và bảng nhãn thật.
 """
 
@@ -22,7 +22,7 @@ from cg.state.incremental import init_current, init_tracking
 
 LOT0_TABLES = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
 _AUTO = object()
-# Nhãn thật do bộ chèn drift ghi (§4.3, §5.3): chỉ benchmark có, ContractGate không đọc.
+# Nhãn thật do bộ chèn drift ghi (§4.3, §5.3): chỉ benchmark có, ReadGuard không đọc.
 TRUTH_COLS: list[tuple[str, str]] = [
     ("table_name", "VARCHAR"),
     ("_lsn", "BIGINT"),
@@ -93,11 +93,11 @@ def load_initial(con, sf: float, cache_dir=_AUTO) -> InitialInfo:
         cur = S.cur_table("clean", table)
         con.execute(S.ddl(cur, S.cur_cols("clean", table)))
         con.execute(f"INSERT INTO {cur} SELECT {cols} FROM main.{table}")
-        # Luồng bẩn: trạng thái hiện tại của ContractGate. Gọi từng bảng, xen với luồng sạch, thay vì init_state một
+        # Luồng bẩn: trạng thái hiện tại của ReadGuard. Gọi từng bảng, xen với luồng sạch, thay vì init_state một
         # lần: thứ tự tạo bảng đổi cách DuckDB lưu dòng, làm đổi chữ số cuối của AVG trên số thực (DECISIONS.md).
         init_current(con, table, f"main.{table}")
 
-    # Luồng bẩn: lastclean, replay, suspect_events của ContractGate ở lô 0.
+    # Luồng bẩn: lastclean, replay, suspect_events của ReadGuard ở lô 0.
     init_tracking(con, "main.lineitem")
     con.execute(S.ddl("truth_events", TRUTH_COLS))
 

@@ -16,8 +16,8 @@ from cg.reports import contract
 from cg.reports.registry import Report, from_dict, load_reports
 
 ROOT = Path(__file__).resolve().parents[2]
-TPCH = ROOT / "bench" / "contractgate.yaml"
-SHOP = ROOT / "tests" / "cg" / "shop" / "contractgate.yaml"
+TPCH = ROOT / "bench" / "readguard.yaml"
+SHOP = ROOT / "tests" / "cg" / "shop" / "readguard.yaml"
 
 
 # ---- 14.1 hợp đồng báo cáo -------------------------------------------------------------------------------------
@@ -75,11 +75,11 @@ def test_hop_dong_cua_benchmark_va_cua_hang_hop_le(capsys):
         ({"sql": "SELEC FROM"}, "SQL không phân tích được"),
         (
             {"sql": "SELECT COUNT(*) FROM ghost"},
-            "SQL đọc bảng `ghost` không có trong contractgate.yaml",
+            "SQL đọc bảng `ghost` không có trong readguard.yaml",
         ),
         (
             {"sql": "SELECT SUM(nope) FROM sales"},
-            "SQL đọc cột `nope` không có trong contractgate.yaml",
+            "SQL đọc cột `nope` không có trong readguard.yaml",
         ),
         (
             {"hypothesis_overrides": {"sales.channel": ["keep"]}},

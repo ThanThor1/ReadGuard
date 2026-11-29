@@ -1817,7 +1817,7 @@ def write_report(runs: Path, out: Path) -> Path:
     d = Data(runs)
     ids = [c.id for c in variants()]
     head = (
-        "# Báo cáo benchmark ContractGate (v2): cách ly theo từng báo cáo ở tầng đọc\n\n"
+        "# Báo cáo benchmark ReadGuard (v2): cách ly theo từng báo cáo ở tầng đọc\n\n"
         "> Sinh tự động bằng `python -m bench report` từ `runs/`. **Mẫu cố định:** mọi mục, bảng, hàng, cột "
         "luôn có mặt theo cùng thứ tự qua mọi lần đo; ô chưa có dữ liệu ghi `—`. Số dạng "
         "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: "

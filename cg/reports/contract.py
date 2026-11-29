@@ -1,7 +1,7 @@
 """Kiểm một bộ hợp đồng báo cáo (SPEC §21.1): `python -m cg contract check --config … --reports '<mẫu>'`.
 
 Hợp đồng báo cáo là file YAML của báo cáo (`reports/registry.py`). Lệnh này bắt lỗi trước khi triển khai, thay vì để
-cổng gặp lỗi giữa chừng: trường sai kiểu, SQL không phân tích được, báo cáo đọc cột không có trong `contractgate.yaml`,
+cổng gặp lỗi giữa chừng: trường sai kiểu, SQL không phân tích được, báo cáo đọc cột không có trong `readguard.yaml`,
 `hypothesis_overrides` nêu tên giả thuyết không bao giờ được sinh ra, ngưỡng âm. Mọi lỗi in bằng tiếng Việt; có lỗi
 thì mã thoát khác 0.
 
@@ -111,7 +111,7 @@ def check_fields(d) -> list[str]:
 
 
 def check_against(d: dict, cfg: Config) -> list[str]:
-    """Lỗi khi đối chiếu hợp đồng với `contractgate.yaml`: SQL, cột lineage đọc, tên giả thuyết."""
+    """Lỗi khi đối chiếu hợp đồng với `readguard.yaml`: SQL, cột lineage đọc, tên giả thuyết."""
     err = []
     sql = d.get("sql")
     if isinstance(sql, str):
@@ -122,9 +122,7 @@ def check_against(d: dict, cfg: Config) -> list[str]:
         ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
         known = {t.lower() for t in cfg.tables} | {t.lower() for t in cfg.static_tables}
         for t in sorted({t.name.lower() for t in tree.find_all(exp.Table)} - ctes - known):
-            err.append(
-                f"SQL đọc bảng `{t}` không có trong contractgate.yaml (tables, static_tables)"
-            )
+            err.append(f"SQL đọc bảng `{t}` không có trong readguard.yaml (tables, static_tables)")
         if not err:
             schema = {t: dict(cols) for t, cols in cfg.tables.items()}
             try:
@@ -134,12 +132,12 @@ def check_against(d: dict, cfg: Config) -> list[str]:
                 m = _UNKNOWN_COL.search(msg)
                 if m:
                     col = m.group(1) or m.group(2)
-                    return err + [f"SQL đọc cột `{col}` không có trong contractgate.yaml"]
+                    return err + [f"SQL đọc cột `{col}` không có trong readguard.yaml"]
                 return err + [f"không xác định được cột báo cáo đọc (lineage): {msg}"]
             cols = {t.lower(): {c.lower() for c, _ in cs} for t, cs in cfg.tables.items()}
             for t, c in sorted(read):
                 if t in cols and c not in cols[t]:
-                    err.append(f"SQL đọc cột `{t}.{c}` không có trong contractgate.yaml")
+                    err.append(f"SQL đọc cột `{t}.{c}` không có trong readguard.yaml")
     rules = {f"{cfg.monitored_table}.{m.column}": m.rule for m in cfg.monitors}
     for key, names in (d.get("hypothesis_overrides") or {}).items():
         if key not in rules:

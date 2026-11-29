@@ -2,7 +2,7 @@
 
 Mục đích: benchmark (mục 2d của báo cáo) cho thấy với lỗi giá trị lạ (`new_value`) loại dòng (`drop`) sai ít hơn hoàn
 tác theo sự kiện ở nhiều cặp hơn, còn với lỗi đổi đơn vị (`unit`) thì ngược lại. Cấu hình (`clean_policy` trong
-`contractgate.yaml`) nói kiểu lỗi nào dùng khung nhìn nào; hợp đồng báo cáo (`clean_variant`) được ưu tiên hơn.
+`readguard.yaml`) nói kiểu lỗi nào dùng khung nhìn nào; hợp đồng báo cáo (`clean_variant`) được ưu tiên hơn.
 
 Một báo cáo đọc nhiều sự cố khác kiểu mà chính sách chỉ tới hai khung nhìn khác nhau: dùng khung nhìn mặc định của
 sản phẩm (`revert_event`), cách đơn giản nhất (DECISIONS.md, M14). Mỗi khung nhìn sạch là một schema áp cho mọi cột

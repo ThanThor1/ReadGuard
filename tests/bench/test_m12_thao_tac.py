@@ -12,7 +12,7 @@ from bench.configs import base_new_value
 from bench.overview import simulate_batch
 from bench.sim import Simulation
 from cg.ops import actions as A
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 
 LAST = 18
 INC = "l_returnflag@10"
@@ -23,7 +23,7 @@ def _run(cfg, reports, store=None, path=None):
     out = {}
     with Simulation(cfg, 0, cache_dir=None) as sim:
         if store is not None:
-            sim.gate = ContractGate(sim.con, sim.detector, actions=store)
+            sim.gate = ReadGuard(sim.con, sim.detector, actions=store)
         for B in range(LAST + 1):
             st = simulate_batch(sim, B)
             if store is not None and B == 12:
@@ -36,7 +36,7 @@ def _run(cfg, reports, store=None, path=None):
                 A.request(store, INC, "accept", "Lan", "bấm lại")  # bấm hai lần
             if B == 14:
                 # Khởi động lại: cổng mới, nơi lưu mở lại từ file, cùng dữ liệu.
-                sim.gate = ContractGate(sim.con, sim.detector, actions=A.DuckActions(path))
+                sim.gate = ReadGuard(sim.con, sim.detector, actions=A.DuckActions(path))
                 store = sim.gate.ops.store
             if B == 16:
                 A.request(store, INC, "reopen", "Minh", "xác nhận nhầm")

@@ -7,7 +7,7 @@
     incident list                            nhật ký thao tác
     contract check --config … --reports …    kiểm hợp đồng báo cáo (M14, SPEC §21.1); có lỗi thì mã thoát 1
 
-`serve` cần file cấu hình `contractgate.yaml` (`--config`, hoặc biến CG_CONFIG): bảng, cột giám sát, bộ phát hiện
+`serve` cần file cấu hình `readguard.yaml` (`--config`, hoặc biến CG_CONFIG): bảng, cột giám sát, bộ phát hiện
 (SPEC §20). Thao tác lưu ở bảng Iceberg `incident_actions` (biến môi trường như `engines/trino.py`); `--store <file.duckdb>`
 dùng một file DuckDB thay vì Iceberg. Trang web gọi đúng các hàm mà lệnh ở đây gọi (`cg/ops/actions.py`).
 """
@@ -129,15 +129,15 @@ def _contract(a) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="python -m cg", description="ContractGate")
+    p = argparse.ArgumentParser(prog="python -m cg", description="ReadGuard")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("serve", help="Dịch vụ: xử lý từng lô mới trên Trino + Iceberg")
     s.add_argument("--reports", required=True, help="mẫu đường dẫn file YAML báo cáo")
     s.add_argument(
         "--config",
-        default=os.environ.get("CG_CONFIG", "contractgate.yaml"),
-        help="file cấu hình: bảng, cột giám sát, bộ phát hiện (mặc định CG_CONFIG hoặc ./contractgate.yaml)",
+        default=os.environ.get("CG_CONFIG", "readguard.yaml"),
+        help="file cấu hình: bảng, cột giám sát, bộ phát hiện (mặc định CG_CONFIG hoặc ./readguard.yaml)",
     )
     s.add_argument(
         "--detector",
@@ -187,8 +187,8 @@ def build_parser() -> argparse.ArgumentParser:
     ck = csub.add_parser("check", help="Kiểm kiểu trường, SQL, cột lineage, tên giả thuyết, ngưỡng")
     ck.add_argument(
         "--config",
-        default=os.environ.get("CG_CONFIG", "contractgate.yaml"),
-        help="file cấu hình contractgate.yaml",
+        default=os.environ.get("CG_CONFIG", "readguard.yaml"),
+        help="file cấu hình readguard.yaml",
     )
     ck.add_argument("--reports", required=True, help="mẫu đường dẫn file YAML báo cáo")
     ck.set_defaults(fn=_contract)

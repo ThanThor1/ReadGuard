@@ -1,8 +1,8 @@
 """Benchmark trong một trang. Đọc `cg/overview.py` trước (sản phẩm), rồi file này (cách đánh giá sản phẩm).
 
-Để biết ContractGate tốt tới đâu cần đáp án, mà dữ liệu thật không có. Benchmark tự sinh dữ liệu (SPEC §5): mỗi lần
-chạy sinh hai luồng cùng seed, luồng sạch (đáp án) và luồng bẩn (có drift chèn vào). ContractGate chỉ thấy luồng bẩn,
-như thấy dữ liệu thật; báo cáo chạy trên luồng sạch cho đáp án `truth`. Rồi so ContractGate với các cách làm hiện có
+Để biết ReadGuard tốt tới đâu cần đáp án, mà dữ liệu thật không có. Benchmark tự sinh dữ liệu (SPEC §5): mỗi lần
+chạy sinh hai luồng cùng seed, luồng sạch (đáp án) và luồng bẩn (có drift chèn vào). ReadGuard chỉ thấy luồng bẩn,
+như thấy dữ liệu thật; báo cáo chạy trên luồng sạch cho đáp án `truth`. Rồi so ReadGuard với các cách làm hiện có
 (không làm gì, cảnh báo, circuit breaker, …) trên cùng log.
 
 Bốn tầng, tương ứng các hàm dưới đây:

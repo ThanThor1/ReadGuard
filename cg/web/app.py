@@ -1,4 +1,4 @@
-"""Trang theo dõi ContractGate (SPEC §19.5): FastAPI + Jinja, render phía server, không JavaScript, tự tải lại 30 giây.
+"""Trang theo dõi ReadGuard (SPEC §19.5): FastAPI + Jinja, render phía server, không JavaScript, tự tải lại 30 giây.
 
     /                         trang chính: tổng quan, sự cố, 16 báo cáo, lịch sử theo lô
     /su-co/<mã>               chi tiết một sự cố
@@ -85,7 +85,7 @@ def _empty_results() -> pd.DataFrame:
 
 def make_app(source) -> FastAPI:
     """Ứng dụng web trên một nguồn dữ liệu (`IcebergSource`, hoặc nguồn giả trong test)."""
-    app = FastAPI(title="ContractGate", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="ReadGuard", docs_url=None, redoc_url=None, openapi_url=None)
 
     user, password = os.environ.get("CG_WEB_USER"), os.environ.get("CG_WEB_PASSWORD")
     if user and password:
@@ -98,7 +98,7 @@ def make_app(source) -> FastAPI:
                 return Response(
                     "Cần đăng nhập.",
                     status_code=401,
-                    headers={"WWW-Authenticate": 'Basic realm="ContractGate"'},
+                    headers={"WWW-Authenticate": 'Basic realm="ReadGuard"'},
                 )
             return await call_next(request)
 

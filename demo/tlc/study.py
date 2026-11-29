@@ -1,12 +1,12 @@
 """Nghiên cứu trường hợp NYC TLC (M15, SPEC §22): dữ liệu thật đi qua sản phẩm, không có đáp án, không chèn lỗi.
 
-Mỗi lô (một tuần chuyến đi) đi qua đúng đường của sản phẩm: `cg.overview.ContractGate` với `RulesDetector`, cấu hình
-`demo/tlc/contractgate.yaml`, tám hợp đồng báo cáo `demo/tlc/reports/`. Ghi lại theo từng lô: sự cố bộ phát hiện mở,
+Mỗi lô (một tuần chuyến đi) đi qua đúng đường của sản phẩm: `cg.overview.ReadGuard` với `RulesDetector`, cấu hình
+`demo/tlc/readguard.yaml`, tám hợp đồng báo cáo `demo/tlc/reports/`. Ghi lại theo từng lô: sự cố bộ phát hiện mở,
 chế độ và nhãn của từng báo cáo, và số mỗi cách làm đang hiện.
 
 Ba cách làm được so trên cùng danh sách sự cố (sau thao tác của người vận hành):
 
-    cổng        quyết định của ContractGate
+    cổng        quyết định của ReadGuard
     cb_branch   báo cáo đọc cột của sự cố đang mở giữ kết quả của lần làm mới trước khi sự cố mở
     wap_table   báo cáo đọc bảng có sự cố đang mở giữ kết quả của lần làm mới trước khi sự cố mở
 
@@ -36,12 +36,12 @@ from cg.gate.deviation import deviation_rows
 from cg.gate.lineage import columns_read, tables_read
 from cg.ops import actions as A
 from cg.ops.signature import flagged_values
-from cg.overview import ContractGate
+from cg.overview import ReadGuard
 from cg.reports.registry import Report, load_reports
 from cg.state.incremental import init_state
 from demo.tlc import data as D
 
-CONFIG = D.TLC_DIR / "contractgate.yaml"
+CONFIG = D.TLC_DIR / "readguard.yaml"
 REPORTS = str(D.TLC_DIR / "reports" / "*.yaml")
 STRATEGIES = ("gate", "cb_branch", "wap_table")
 ACTOR = "Người vận hành"
@@ -113,7 +113,7 @@ def _run(
     events = D.load_events(con, sample, log, schema.names(T))
     init_state(con, {T: f"(SELECT * FROM {log} WHERE _batch_id = 0)"})
     store = A.DuckActions(tmp / "actions.duckdb") if delay is not None else None
-    gate = ContractGate(con, RulesDetector(), actions=store)
+    gate = ReadGuard(con, RulesDetector(), actions=store)
     reports = load_contracts(tau)
     sch = schema.sqlglot_schema(con)
     reads = {r.id: columns_read(r.sql, sch) for r in reports}
