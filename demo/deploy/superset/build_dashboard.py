@@ -30,6 +30,43 @@ MODE_LEGEND = (
     "- 🟥 **warn**: hiện số mới kèm cảnh báo."
 )
 
+# Cùng chú thích, gọi chế độ bằng tiếng Việt (tùy chọn --bao-cao, cho người xem không chuyên).
+MODE_LEGEND_VI = (
+    "**Ý nghĩa cột Chế độ**\n\n"
+    "- ⬜ **Bình thường**: số mới nhất; báo cáo không dính tới dữ liệu lỗi.\n"
+    "- 🟦 **Số mới, kèm khoảng**: có lỗi, nhưng hiểu dữ liệu lỗi theo cách nào thì kết quả cũng gần như nhau, nên vẫn "
+    "hiện số mới, kèm khoảng giá trị có thể.\n"
+    "- 🟩 **Đã làm sạch**: biết chắc dòng nào lỗi, hiện số sau khi bỏ tác động của các dòng đó.\n"
+    "- 🟧 **Giữ số cũ**: không chắc dòng nào lỗi, hiện số của lô trước khi lỗi xảy ra.\n"
+    "- 🟥 **Cảnh báo**: chủ báo cáo chọn xem số mới kèm cảnh báo."
+)
+
+# Chế độ ghi bằng tiếng Việt cho người xem không chuyên (tùy chọn --bao-cao).
+MODE_VI = {
+    "full": "Bình thường",
+    "pass": "Số mới, kèm khoảng",
+    "clean": "Đã làm sạch",
+    "pin": "Giữ số cũ",
+    "warn": "Cảnh báo",
+}
+
+
+def status_sql(names: dict[str, str]) -> str:
+    """Bảng trạng thái chỉ gồm các báo cáo trong `names` (mã → tên hiển thị), theo thứ tự đó, chế độ tiếng Việt."""
+    ids = ", ".join(f"'{k}'" for k in names)
+    ten = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in names.items())
+    thu_tu = " ".join(f"WHEN '{k}' THEN {i}" for i, k in enumerate(names))
+    mode = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in MODE_VI.items())
+    return (
+        STATUS_SQL.replace(
+            "SELECT r.report_id,",
+            f"SELECT CASE r.report_id {ten} END AS report_id, "
+            f"CASE r.report_id {thu_tu} END AS thu_tu,",
+        ).replace("r.mode, r.read_batch", f"CASE r.mode {mode} END AS mode, r.read_batch", 1)
+        + f"\n  AND r.report_id IN ({ids})"
+    )
+
+
 STATUS_SQL = """SELECT r.report_id, r.mode, r.read_batch, r.batch, r.label,
   CASE r.mode WHEN 'full' THEN '⬜' WHEN 'pass' THEN '🟦' WHEN 'clean' THEN '🟩' WHEN 'pin' THEN '🟧'
        ELSE '🟥' END AS mau,
@@ -290,6 +327,12 @@ def main() -> None:
         "--note", default="", help="chú thích Markdown đặt ngay dưới biểu đồ đường đầu tiên"
     )
     ap.add_argument(
+        "--bao-cao",
+        default="",
+        help="chỉ hiện các báo cáo này trong bảng trạng thái, dạng 'mã:Tên hiển thị,…' (cho người xem không chuyên; "
+        "nên chọn báo cáo ra một con số). Mặc định: cả 16 báo cáo, tên kỹ thuật.",
+    )
+    ap.add_argument(
         "--log-reports",
         default="",
         help="báo cáo vẽ trục log (cách bằng dấu phẩy; auto: khi 'không làm gì' lệch đáp án quá 10 lần "
@@ -317,7 +360,10 @@ def main() -> None:
     for d in old:
         api.req("DELETE", f"/api/v1/dashboard/{d['id']}")
 
-    ds_status = dataset(api, db_id, ns, pre + "trạng thái lô mới nhất", STATUS_SQL)
+    names = dict(x.split(":", 1) for x in a.bao_cao.split(",") if x) if a.bao_cao else {}
+    ds_status = dataset(
+        api, db_id, ns, pre + "trạng thái lô mới nhất", status_sql(names) if names else STATUS_SQL
+    )
     ds_now = dataset(api, db_id, ns, pre + "lô hiện tại", NOW_SQL)
     ds_cmp = dataset(api, db_id, ns, pre + "so sánh theo lô", COMPARE_SQL)
 
@@ -353,7 +399,7 @@ def main() -> None:
     )
     c_status = chart(
         api,
-        pre + "Trạng thái 16 báo cáo ở lô mới nhất",
+        pre + ("Các báo cáo trên dashboard" if names else "Trạng thái 16 báo cáo ở lô mới nhất"),
         "handlebars",
         ds_status,
         {
@@ -367,8 +413,11 @@ def main() -> None:
                 "batch",
                 "label",
             ],
-            "order_by_cols": [json.dumps(["report_id", True])],
-            "handlebarsTemplate": STATUS_HBS,
+            "order_by_cols": [json.dumps(["thu_tu" if names else "report_id", True])],
+            # Tên tiếng Việt: chữ thường thay cho phông mã.
+            "handlebarsTemplate": STATUS_HBS.replace("<code>", "").replace("</code>", "")
+            if names
+            else STATUS_HBS,
             "styleTemplate": "",
         },
     )
@@ -441,7 +490,7 @@ def main() -> None:
             key = f"{'MARKDOWN' if cid in ('md', 'note') else 'CHART'}-{i}-{j}"
             pos[rid]["children"].append(key)
             if cid in ("md", "note"):
-                code = MODE_LEGEND if cid == "md" else a.note
+                code = (MODE_LEGEND_VI if names else MODE_LEGEND) if cid == "md" else a.note
                 pos[key] = {
                     "type": "MARKDOWN",
                     "id": key,

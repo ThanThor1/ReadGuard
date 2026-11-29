@@ -28,10 +28,12 @@ M2="--run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --no-compare --dem
 # Màn 1 dừng ở lô 9, màn 2 dừng ở lô 11 (55 s và 130 s)
 CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9
 CG_M7_NS=cg      $PY -m demo serve-trino $M2 --reset --until 11
-$PY demo/deploy/superset/build_dashboard.py --ns cg_unit --slug contractgate-man1 \
+# Người xem không chuyên (ví dụ giáo viên): bảng trạng thái chỉ 6 báo cáo một con số, tên và chế độ tiếng Việt.
+BC="rev_total:Doanh thu thuần,q6:Doanh thu đơn ưu đãi (1994),return_rate:Tỉ lệ trả hàng,returned_qty:Số lượng hàng bị trả,line_count:Số dòng đơn hàng,avg_discount:Mức chiết khấu trung bình"
+$PY demo/deploy/superset/build_dashboard.py --ns cg_unit --slug contractgate-man1 --bao-cao "$BC" \
     --title "ContractGate · Màn 1: đổi đơn vị giá (base_unit)" --charts rev_total_band,rev_total_zoom \
     --note "$(.venv-cg/bin/python -c 'import sys; sys.path.insert(0, "demo/docs/anh"); import chup_man_hinh as c; print(c.NOTE_MAN1)')"
-$PY demo/deploy/superset/build_dashboard.py --ns cg --slug contractgate-man2 \
+$PY demo/deploy/superset/build_dashboard.py --ns cg --slug contractgate-man2 --bao-cao "$BC" \
     --title "ContractGate · Màn 2: cờ trả hàng lạ (base_new_value, ngưỡng của demo)" --q1
 ```
 
