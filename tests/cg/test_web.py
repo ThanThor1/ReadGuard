@@ -138,7 +138,7 @@ def test_trang_chinh(web):
         "Sự cố đang mở",
         "lineitem.l_returnflag",
         "giá trị lạ 'X'",
-        "Đọc cột lỗi · lệch 50% &gt; 0% · hoàn tác 22 dòng · phần dư 0",
+        "Đọc cột lỗi · lệch 50% &gt; 0% · bỏ qua sự kiện của 22 dòng nghi lỗi · phần dư 0",
         "Không đọc cột lỗi",
         "#FFE7D1",
         "Xác nhận không phải lỗi",

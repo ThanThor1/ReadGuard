@@ -251,7 +251,9 @@ def test_khong_co_clean_policy_thi_hoan_tac_theo_su_kien(story):
     _, dec = out[6]
     assert dec["total_amount"].mode == "clean"
     assert dec["total_amount"].clean_variant == "revert_event"
-    assert dec["total_amount"].label.startswith("Số theo dữ liệu trước sự cố: đã hoàn tác ")
+    assert dec["total_amount"].label.startswith(
+        "Số trên dữ liệu hiện tại, bỏ qua các sự kiện nghi lỗi "
+    )
 
 
 def test_clean_policy_gia_tri_la_loai_dong(story_policy):
@@ -260,7 +262,7 @@ def test_clean_policy_gia_tri_la_loai_dong(story_policy):
     _, dec = out[4]
     assert dec["web_share"].mode == "clean"
     assert dec["web_share"].clean_variant == "drop"
-    assert dec["web_share"].label.startswith("Đã loại ")
+    assert dec["web_share"].label.startswith("Số trên dữ liệu hiện tại, loại hẳn ")
     _, dec6 = out[6]
     assert (
         dec6["total_amount"].mode == "clean"

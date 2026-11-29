@@ -59,7 +59,8 @@ def test_sum_don_vi_1000_liet_ke_tung_cach_hieu():
     d = _dec(rep, {"full": FULL, "div:1000": DIV, "keep": FULL}, 0.01)
     assert d.mode == "clean"
     assert d.label == (
-        "Số theo dữ liệu trước sự cố: đã hoàn tác 319 dòng nghi lỗi ở price. Theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, bỏ qua các sự kiện nghi lỗi ở price (319 dòng): dòng bị cập nhật giữ giá trị trước sự kiện, dòng mới chưa được tính. "
+        "Nếu không bỏ qua mà hiểu các dòng đó theo từng cách: "
         "nếu các dòng nghi lỗi bị ghi dư 1.000 lần: 15.146.692 · "
         "nếu các dòng nghi lỗi là đúng: 210.734.908."
     )
@@ -84,7 +85,7 @@ def test_pass_liet_ke_va_giu_hau_to_khong_bao_dam():
     d = _dec(rep, {"full": 1000.5, "div:1000": 1.5, "keep": 1000.5}, 1.0)
     assert d.mode == "pass" and d.range_guaranteed is False
     assert d.label == (
-        "Dữ liệu có giá trị nghi lỗi ở price; kết quả theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, gồm cả 319 dòng nghi lỗi ở price: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Kết quả theo từng cách hiểu: "
         "nếu các dòng nghi lỗi bị ghi dư 1.000 lần: 1,5 · nếu các dòng nghi lỗi là đúng: 1.000,5"
         + NOT_GUARANTEED
     )
@@ -102,7 +103,8 @@ def test_clean_loai_dong():
     rep = Report("doanh_thu", "shop", "scalar", SUM_PRICE)
     d = _dec(rep, {"full": FULL, "div:1000": DIV, "keep": FULL}, 0.0, view="drop")
     assert d.label == (
-        "Đã loại 319 dòng nghi lỗi ở price khỏi phép tính. Theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, loại hẳn 319 dòng nghi lỗi ở price khỏi phép tính. "
+        "Nếu giữ lại và hiểu các dòng đó theo từng cách: "
         "nếu các dòng nghi lỗi bị ghi dư 1.000 lần: 15.146.692 · nếu các dòng nghi lỗi là đúng: 210.734.908."
     )
 
@@ -115,7 +117,7 @@ def test_gia_tri_la_them_muc_giu_nguyen():
     d = _dec(rep, {"full": 100, "as:A": 130, "as:B": 100, "drop": 100}, 0.0, (NEWV,), n=30)
     assert d.mode == "clean"
     assert d.label.endswith(
-        "Theo từng cách hiểu: nếu giá trị lạ thật ra là A: 130 · nếu giá trị lạ thật ra là B: 100 · "
+        "theo từng cách: nếu giá trị lạ thật ra là A: 130 · nếu giá trị lạ thật ra là B: 100 · "
         "nếu không tính các dòng nghi lỗi: 100 · nếu giữ nguyên dữ liệu hiện có: 100."
     )
 
@@ -130,7 +132,7 @@ def test_hypothesis_overrides_chi_liet_ke_cach_hieu_con_lai():
     )
     d = _dec(rep, {"full": 100, "as:A": 130, "as:B": 100, "drop": 100}, 0.0, (NEWV,), n=30)
     assert d.label.endswith(
-        "Theo từng cách hiểu: nếu giá trị lạ thật ra là A: 130 · nếu giữ nguyên dữ liệu hiện có: 100."
+        "theo từng cách: nếu giá trị lạ thật ra là A: 130 · nếu giữ nguyên dữ liệu hiện có: 100."
     )
 
 
@@ -182,8 +184,8 @@ def test_grouped_giu_nhan_cu():
     }
     d = _dec(rep, res, 0.0)
     assert d.label == (
-        "Số theo dữ liệu trước sự cố: đã hoàn tác 319 dòng nghi lỗi ở price. "
-        "Nếu tính theo các cách hiểu khác: [min theo từng ô; max theo từng ô]."
+        "Số trên dữ liệu hiện tại, bỏ qua các sự kiện nghi lỗi ở price (319 dòng): dòng bị cập nhật giữ giá trị trước sự kiện, dòng mới chưa được tính. "
+        "Nếu không bỏ qua mà hiểu các dòng đó theo từng cách, kết quả nằm trong [min theo từng ô; max theo từng ô]."
     )
 
 
@@ -195,7 +197,7 @@ def test_scalar_hai_cot_so_giu_nhan_cu():
         "keep": [{"v": FULL, "q": 5}],
     }
     d = _dec(rep, res, 0.0)
-    assert d.label.endswith("Nếu tính theo các cách hiểu khác: [min theo từng ô; max theo từng ô].")
+    assert d.label.endswith("theo từng cách, kết quả nằm trong [min theo từng ô; max theo từng ô].")
 
 
 def test_tap_rong_nghia_van_liet_ke():
@@ -205,7 +207,8 @@ def test_tap_rong_nghia_van_liet_ke():
     d = _dec(rep, {"full": FULL, "div:1": FULL, "keep": FULL}, 0.0, (one,))
     assert d.mode == "clean" and d.reason == "no_alternative_hypothesis"
     assert d.label == (
-        "Số theo dữ liệu trước sự cố: đã hoàn tác 319 dòng nghi lỗi ở price. Theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, bỏ qua các sự kiện nghi lỗi ở price (319 dòng): dòng bị cập nhật giữ giá trị trước sự kiện, dòng mới chưa được tính. "
+        "Nếu không bỏ qua mà hiểu các dòng đó theo từng cách: "
         "nếu các dòng nghi lỗi bị ghi dư 1 lần: 210.734.908 · nếu các dòng nghi lỗi là đúng: 210.734.908."
         " · Không có cách hiểu thay thế (hệ số ước = 1)"
     )

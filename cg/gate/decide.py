@@ -94,31 +94,72 @@ def _range_text(env, rep) -> str | None:
 
 
 def clean_label(view: str, n: int, cols: str, rng: str | None, detail: str | None = None) -> str:
-    """Nhãn chế độ clean (§21.3): nói rõ cách làm sạch, kèm khoảng theo các cách hiểu khi có. Có `detail` (danh sách
-    kết quả theo từng cách hiểu, §21.9) thì in danh sách đó thay cho khoảng."""
+    """Nhãn chế độ clean (§21.10): số tính trên dữ liệu nào (bỏ qua sự kiện nghi lỗi, loại dòng, hoàn tác theo cột),
+    rồi kết quả nếu không làm thế mà hiểu các dòng nghi lỗi theo từng cách (`detail`, §21.9) hoặc khoảng (`rng`)."""
     if view == "drop":
-        text = f"Đã loại {n} dòng nghi lỗi ở {cols} khỏi phép tính."
-        if detail:
-            return text + f" Theo từng cách hiểu: {detail}."
-        return text + (f" Khoảng theo các cách hiểu: {rng}." if rng else "")
-    how = " (hoàn tác theo cột)" if view == "revert" else ""
-    text = f"Số theo dữ liệu trước sự cố{how}: đã hoàn tác {n} dòng nghi lỗi ở {cols}."
-    if detail:
-        return text + f" Theo từng cách hiểu: {detail}."
-    return text + (f" Nếu tính theo các cách hiểu khác: {rng}." if rng else "")
-
-
-def pass_label(cols: str, rng: str | None, guaranteed: bool, detail: str | None = None) -> str:
-    """Nhãn chế độ pass (§21.3): khoảng là khoảng độ nhạy; không bảo đảm bao trọn thì thêm hậu tố. Có `detail`
-    (§21.9) thì in kết quả theo từng cách hiểu thay cho khoảng, hậu tố giữ nguyên."""
-    suffix = "" if guaranteed else NOT_GUARANTEED
-    if detail:
-        return (
-            f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả theo từng cách hiểu: {detail}" + suffix
+        so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
+        head = f"Số trên dữ liệu hiện tại, loại hẳn {so} ở {cols} khỏi phép tính."
+        lead = "Nếu giữ lại và hiểu các dòng đó theo từng cách"
+    elif view == "revert":
+        so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
+        head = f"Số trên dữ liệu hiện tại, trả cột {cols} của {so} về giá trị trước đó (hoàn tác theo cột)."
+        lead = "Nếu không hoàn tác mà hiểu các dòng đó theo từng cách"
+    else:
+        so = f" ({n} dòng)" if n else ""
+        head = (
+            f"Số trên dữ liệu hiện tại, bỏ qua các sự kiện nghi lỗi ở {cols}{so}: dòng bị cập nhật giữ giá trị trước "
+            "sự kiện, dòng mới chưa được tính."
         )
+        lead = "Nếu không bỏ qua mà hiểu các dòng đó theo từng cách"
+    if detail:
+        return f"{head} {lead}: {detail}."
+    if rng:
+        return f"{head} {lead}, kết quả nằm trong {rng}."
+    return head
+
+
+def pass_label(
+    cols: str, rng: str | None, guaranteed: bool, detail: str | None = None, n: int = 0
+) -> str:
+    """Nhãn chế độ pass (§21.10): số trên dữ liệu hiện tại, GỒM CẢ dòng nghi lỗi, vì mọi cách hiểu các dòng đó cho kết
+    quả lệch không quá mức cho phép; kèm kết quả theo từng cách hiểu hoặc khoảng; không bảo đảm bao trọn thì hậu tố."""
+    suffix = "" if guaranteed else NOT_GUARANTEED
+    so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
+    head = (
+        f"Số trên dữ liệu hiện tại, gồm cả {so} ở {cols}: mọi cách hiểu các dòng đó cho kết quả lệch không quá "
+        "mức cho phép."
+    )
+    if detail:
+        return f"{head} Kết quả theo từng cách hiểu: {detail}" + suffix
     if rng is None:
-        return f"Dữ liệu có giá trị nghi lỗi ở {cols}; kết quả không đổi qua các cách hiểu"
-    return f"Dữ liệu có giá trị nghi lỗi ở {cols}; khoảng độ nhạy {rng}" + suffix
+        return head
+    return f"{head} Khoảng độ nhạy: {rng}" + suffix
+
+
+def warn_label(cols: str, n: int, why: str) -> str:
+    """Nhãn chế độ warn (§21.10): số trên dữ liệu hiện tại, chưa xử lý dòng nghi lỗi, và vì sao."""
+    so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
+    return f"Số trên dữ liệu hiện tại, chưa xử lý {so} ở {cols}, vì {why}."
+
+
+def pin_label(rb: int, cols: str, why: list[str]) -> str:
+    """Nhãn chế độ pin (§21.10): số của lô sạch cuối, và vì sao chưa hiện số mới."""
+    lydo = "; ".join(dict.fromkeys(why)) or "không đủ điều kiện bỏ qua sự kiện nghi lỗi"
+    return f"Số của lô {rb}, lô cuối trước khi sự cố ở {cols} bắt đầu. Chưa hiện số mới vì {lydo}."
+
+
+def _pin_why(hit: list[Incident], stats: dict) -> list[str]:
+    """Điều kiện clean (§8.4) nào không đạt, theo từng sự cố, bằng lời."""
+    out = []
+    for i in hit:
+        widespread, _, residual = _stat(stats, i)
+        if i.certainty not in ("exact", "high"):
+            out.append("không xác định chắc dòng nào lỗi")
+        elif widespread:
+            out.append("lỗi lan ra hơn nửa số dòng")
+        elif residual:
+            out.append(f"bộ phát hiện còn sót {residual} dòng lỗi")
+    return out
 
 
 def _only_number(rep, rows: list[dict] | None) -> str | None:
@@ -244,7 +285,8 @@ def decide_core(
         too_wide = w is not None and not dv.le(w, mrr)
     reason = RANGE_TOO_WIDE if too_wide else ""
     if dv.le(max_dev, tau) and not too_wide:
-        label = pass_label(cols, rng, guaranteed, detail())
+        n_sus = sum(_stat(stats, i)[1] for i in hit)
+        label = pass_label(cols, rng, guaranteed, detail(), n_sus)
         return Decision(
             rep.id, B, "pass", B, max_dev, rmin, rmax, label, ids, range_guaranteed=guaranteed
         )
@@ -252,7 +294,12 @@ def decide_core(
     # 3. warn: chủ báo cáo chọn chỉ cảnh báo, hoặc đã giữ quá hạn.
     expired = max_hold is not None and held_since is not None and B - held_since >= max_hold
     if rep.owner_mode == "warn" or expired:
-        label = f"Cảnh báo: {cols} có giá trị nghi lỗi"
+        why = (
+            "chủ báo cáo chọn chỉ cảnh báo"
+            if rep.owner_mode == "warn"
+            else f"đã giữ số cũ {B - held_since} lô, quá hạn giữ"
+        )
+        label = warn_label(cols, sum(_stat(stats, i)[1] for i in hit), why)
         return Decision(
             rep.id,
             B,
@@ -277,7 +324,7 @@ def decide_core(
 
     # 5. pin: còn lại thì hiện kết quả ở lô sạch cuối cùng, trước sự cố sớm nhất.
     rb = min(i.start_batch for i in hit) - 1
-    label = f"Đang hiển thị số liệu đến lô {rb}"
+    label = pin_label(rb, cols, _pin_why(hit, stats))
     return Decision(
         rep.id, B, "pin", rb, max_dev, None, None, label, ids, reason, range_guaranteed=guaranteed
     )
@@ -308,7 +355,12 @@ def _no_alternative(
     )
     expired = max_hold is not None and held_since is not None and B - held_since >= max_hold
     if rep.owner_mode == "warn" or expired:
-        label = f"Cảnh báo: {cols} có giá trị nghi lỗi · {why}"
+        vi = (
+            "chủ báo cáo chọn chỉ cảnh báo"
+            if rep.owner_mode == "warn"
+            else f"đã giữ số cũ {B - held_since} lô, quá hạn giữ"
+        )
+        label = f"{warn_label(cols, sum(_stat(stats, i)[1] for i in hit), vi)} · {why}"
         return Decision(rep.id, B, "warn", B, max_dev, None, None, label, ids, NO_ALTERNATIVE)
     marked = all(_stat(stats, i)[1] > 0 for i in hit)
     if marked and all(_clean_allowed(i, stats) for i in hit):
@@ -318,7 +370,8 @@ def _no_alternative(
             rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE, view
         )
     rb = min(i.start_batch for i in hit) - 1
-    label = f"{why} · đang hiển thị số liệu đến lô {rb}"
+    why_pin = [why[0].lower() + why[1:]] + (_pin_why(hit, stats) if marked else [])
+    label = pin_label(rb, cols, why_pin)
     return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids, NO_ALTERNATIVE)
 
 

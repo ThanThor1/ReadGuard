@@ -19,15 +19,15 @@ import pandas as pd
 from cg.ops import actions as A
 from cg.ops.signature import DRIFT_TEXT
 
-# Chế độ → (tên cho người đọc, màu nền, màu chữ)
+# Chế độ → (tên hiển thị, màu nền, màu chữ). Tên giữ nguyên tiếng Anh như trong SPEC (§21.10); nghĩa ở nhãn.
 MODES = {
-    "full": ("Bình thường", "#E9ECEF", "#374151"),
-    "pass": ("Số mới + khoảng", "#DDEFEA", "#1F6B5F"),
-    "clean": ("Hoàn tác", "#FFE7D1", "#9A4A12"),
-    "pin": ("Giữ số cũ", "#E8E3F3", "#5B4391"),
-    "warn": ("Cảnh báo", "#E9ECEF", "#374151"),
+    "full": ("full", "#E9ECEF", "#374151"),
+    "pass": ("pass", "#DDEFEA", "#1F6B5F"),
+    "clean": ("clean", "#FFE7D1", "#9A4A12"),
+    "pin": ("pin", "#E8E3F3", "#5B4391"),
+    "warn": ("warn", "#FDE2E2", "#991B1B"),
 }
-BOXES = ["full", "pass", "clean", "pin"]
+BOXES = ["full", "pass", "clean", "pin", "warn"]
 RECENT = 10  # "đã đóng gần đây": trong 10 lô
 SPIKE = 3.0  # bộ đếm bất thường: lô mới nhất gấp 3 lần trung vị các lô trước (kể từ lô hiệu lực)
 SPIKE_MIN = 10  # và ít nhất 10 dòng
@@ -51,10 +51,10 @@ def reason(r, any_incident: bool) -> str:
             " (hệ số ước = 1)" if "hệ số ước = 1" in (r.get("label") or "") else ""
         )
         if r["mode"] == "pin":
-            return f"{why} · giữ số lô {int(r['read_batch'])}"
+            return f"{why} · chưa hiện số mới, giữ số lô {int(r['read_batch'])}"
         if r["mode"] == "clean":
-            return f"{why} · hoàn tác {int(r['n_suspect'] or 0)} dòng"
-        return f"{why} · chủ báo cáo chọn chỉ cảnh báo"
+            return f"{why} · bỏ qua sự kiện của {int(r['n_suspect'] or 0)} dòng nghi lỗi"
+        return f"{why} · số chưa xử lý, kèm cảnh báo"
     if r["mode"] == "full":
         if ids(r.get("accepted_incidents")):
             return "Cột lỗi đã được xác nhận hợp lệ"
@@ -63,18 +63,19 @@ def reason(r, any_incident: bool) -> str:
     has = dev is not None and not pd.isna(dev) and tau is not None and not pd.isna(tau)
     if r["mode"] == "pass":
         return (
-            f"Đọc cột lỗi · lệch tối đa {pct(dev)} ≤ mức cho phép {pct(tau)}"
+            f"Đọc cột lỗi · mọi cách hiểu lệch tối đa {pct(dev)} ≤ mức cho phép {pct(tau)} · số gồm cả dòng nghi lỗi"
             if has
             else "Đọc cột lỗi"
         )
     if r["mode"] == "clean":
         head = f"Đọc cột lỗi · lệch {pct(dev)} > {pct(tau)}" if has else "Đọc cột lỗi"
         return (
-            f"{head} · hoàn tác {int(r['n_suspect'] or 0)} dòng · phần dư {int(r['residual'] or 0)}"
+            f"{head} · bỏ qua sự kiện của {int(r['n_suspect'] or 0)} dòng nghi lỗi · phần dư "
+            f"{int(r['residual'] or 0)}"
         )
     if r["mode"] == "pin":
-        return f"Không xác định được dòng lỗi · giữ số lô {int(r['read_batch'])}"
-    return "Đọc cột lỗi · chủ báo cáo chọn chỉ cảnh báo"
+        return f"Đọc cột lỗi · chưa hiện số mới, giữ số lô {int(r['read_batch'])}"
+    return "Đọc cột lỗi · số chưa xử lý, kèm cảnh báo"
 
 
 @dataclass

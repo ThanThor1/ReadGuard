@@ -36,7 +36,8 @@ def test_he_so_1_khong_danh_dau_dong_nao_ra_pin():
     d = decide(REP, unit(1.0, "low"), {"l_extendedprice@11": (False, 0, 0)})
     assert (d.mode, d.read_batch, d.reason) == ("pin", 10, NO_ALTERNATIVE)
     assert (
-        d.label == "Không có cách hiểu thay thế (hệ số ước = 1) · đang hiển thị số liệu đến lô 10"
+        d.label == "Số của lô 10, lô cuối trước khi sự cố ở l_extendedprice bắt đầu. "
+        "Chưa hiện số mới vì không có cách hiểu thay thế (hệ số ước = 1)."
     )
 
 

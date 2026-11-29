@@ -206,7 +206,7 @@ def test_nhan_pass_thuong():
     d = _dec("net_revenue", 0.05)
     assert d.mode == "pass" and d.range_guaranteed is True
     assert d.label == (
-        "Dữ liệu có giá trị nghi lỗi ở status; kết quả theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, gồm cả 60 dòng nghi lỗi ở status: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Kết quả theo từng cách hiểu: "
         "nếu giá trị lạ thật ra là COMPLETED: 864.000.000 · nếu giá trị lạ thật ra là CANCELLED: 864.000.000 · "
         "nếu giá trị lạ thật ra là REFUNDED: 846.000.000 · nếu không tính các dòng nghi lỗi: 846.000.000 · "
         "nếu giữ nguyên dữ liệu hiện có: 864.000.000"
@@ -219,7 +219,9 @@ def test_nhan_pass_khong_bao_dam_co_hau_to():
     d = _dec("refund_rate", 0.6)
     assert d.mode == "pass" and d.range_guaranteed is False
     assert d.label == (
-        "Dữ liệu có giá trị nghi lỗi ở status; kết quả theo từng cách hiểu: " + RR + NOT_GUARANTEED
+        "Số trên dữ liệu hiện tại, gồm cả 60 dòng nghi lỗi ở status: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Kết quả theo từng cách hiểu: "
+        + RR
+        + NOT_GUARANTEED
     )
     assert NOT_GUARANTEED == " (giả định mọi dòng lỗi cùng một nghĩa)"
 
@@ -228,9 +230,8 @@ def test_nhan_clean_hoan_tac():
     d = _dec("refund_rate", 0.0)
     assert d.mode == "clean" and d.clean_variant == "revert_event"
     assert d.label == (
-        "Số theo dữ liệu trước sự cố: đã hoàn tác 60 dòng nghi lỗi ở status. Theo từng cách hiểu: "
-        + RR
-        + "."
+        "Số trên dữ liệu hiện tại, bỏ qua các sự kiện nghi lỗi ở status (60 dòng): dòng bị cập nhật giữ giá trị trước sự kiện, dòng mới chưa được tính. "
+        "Nếu không bỏ qua mà hiểu các dòng đó theo từng cách: " + RR + "."
     )
 
 
@@ -238,7 +239,8 @@ def test_nhan_clean_loai_dong():
     d = _dec("refund_rate", 0.0, view="drop")
     assert d.mode == "clean" and d.clean_variant == "drop"
     assert d.label == (
-        "Đã loại 60 dòng nghi lỗi ở status khỏi phép tính. Theo từng cách hiểu: " + RR + "."
+        "Số trên dữ liệu hiện tại, loại hẳn 60 dòng nghi lỗi ở status khỏi phép tính. "
+        "Nếu giữ lại và hiểu các dòng đó theo từng cách: " + RR + "."
     )
 
 
