@@ -92,6 +92,7 @@ def _serve_trino(a) -> int:
         a.production,
         Path(a.demo_config) if a.demo_config else None,
         a.clean_variants.split(",") if a.clean_variants else None,
+        a.actions,
     )
     print(
         f"Đã xử lý tới lô {max(s['batches'], default=-1)}; so khớp {s['n_checked']} kết quả, lệch "
@@ -210,6 +211,11 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument(
         "--clean-variants",
         help="khung nhìn sạch đối chứng khi không --production, ví dụ revert (mặc định revert,drop)",
+    )
+    st.add_argument(
+        "--actions",
+        action="store_true",
+        help="bật nơi lưu thao tác của người vận hành: trang theo dõi đọc được sự cố và nút xác nhận tác động lên màn này",
     )
     st.set_defaults(fn=_serve_trino)
 

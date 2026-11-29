@@ -8,6 +8,7 @@ chạy lại thì làm tiếp từ lô chưa xử lý.
 
 from __future__ import annotations
 
+import gc
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -68,6 +69,9 @@ def serve(
             done = gate.state.last()
             if once or (until is not None and done >= until):
                 return done
+            # Mỗi lần hỏi lô mới đều nạp bảng Iceberg: dọn các hệ thống tệp S3 cũ (vòng tham chiếu), nếu không dịch vụ
+            # chạy lâu sẽ hết số file được mở (DECISIONS.md 2026-11-29).
+            gc.collect()
             time.sleep(poll)
     finally:
         gate.close()

@@ -15,6 +15,7 @@ trang mở như trước (chỉ nên dùng trong mạng nội bộ).
 from __future__ import annotations
 
 import base64
+import gc
 import hmac
 import json
 import os
@@ -51,10 +52,22 @@ class IcebergSource:
         return self.cat.load_table(ident).scan().to_pandas()
 
     def results(self) -> pd.DataFrame:
-        return self._df("report_results")
+        return chon_bao_cao(self._df("report_results"))
 
     def incidents(self) -> pd.DataFrame:
         return self._df("gate_incidents")
+
+
+def chon_bao_cao(df: pd.DataFrame, spec: str | None = None) -> pd.DataFrame:
+    """Tùy chọn CG_WEB_REPORTS = 'mã:Tên hiển thị,…': trang chỉ hiện các báo cáo này, dưới tên hiển thị (cho người xem
+    không chuyên, khớp với dashboard). Không đặt thì giữ nguyên mọi báo cáo."""
+    spec = os.environ.get("CG_WEB_REPORTS", "") if spec is None else spec
+    names = dict(x.split(":", 1) for x in spec.split(",") if ":" in x)
+    if not names or df.empty:
+        return df
+    out = df[df.report_id.isin(names)].copy()
+    out["report_id"] = out.report_id.map(names)
+    return out
 
 
 def _empty_results() -> pd.DataFrame:
@@ -91,7 +104,12 @@ def make_app(source) -> FastAPI:
 
     def load():
         res = source.results()
-        return (res if len(res) else _empty_results()), source.incidents(), source.store.read()
+        out = (res if len(res) else _empty_results()), source.incidents(), source.store.read()
+        # Mỗi lần nạp bảng, pyiceberg tạo một hệ thống tệp S3 mới (eventfd, socket) nằm trong vòng tham chiếu, chỉ được
+        # giải phóng khi bộ dọn rác chạy đủ thế hệ; trang tự tải lại nên không dọn thì tiến trình hết số file được mở
+        # ("Too many open files", DECISIONS.md 2026-11-29).
+        gc.collect()
+        return out
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request):

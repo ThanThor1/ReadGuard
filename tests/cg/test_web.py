@@ -345,3 +345,16 @@ def test_thieu_extra_bao_cach_cai(monkeypatch, capsys):
     monkeypatch.setattr(cli, "_incident", boom)
     assert cli.main(["incident", "list"]) == 2
     assert "cg[trino]" in capsys.readouterr().out
+
+
+def test_chon_bao_cao_cho_nguoi_xem_khong_chuyen():
+    """CG_WEB_REPORTS: chỉ các báo cáo được chọn, dưới tên hiển thị; không đặt thì giữ nguyên."""
+    from cg.web.app import chon_bao_cao
+
+    df = pd.DataFrame(
+        {"report_id": ["rev_total", "q1", "line_count"], "mode": ["clean", "clean", "full"]}
+    )
+    out = chon_bao_cao(df, "rev_total:Doanh thu thuần,line_count:Số dòng đơn hàng")
+    assert list(out.report_id) == ["Doanh thu thuần", "Số dòng đơn hàng"]
+    assert list(out["mode"]) == ["clean", "full"]
+    assert chon_bao_cao(df, "").equals(df)

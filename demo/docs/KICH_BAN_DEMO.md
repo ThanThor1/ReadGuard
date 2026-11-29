@@ -39,6 +39,23 @@ $PY demo/deploy/superset/build_dashboard.py --ns cg --slug contractgate-man2 --b
 
 Mở hai dashboard trong hai tab. Mở một terminal đã đặt `PY`, `M1`, `M2`.
 
+## Bản rút gọn cho người xem không chuyên (2026-11-29): chỉ màn 1 + trang quản trị cùng sự cố
+
+Dashboard màn 1 (người ra quyết định) và trang quản trị (data engineer) cùng theo dõi một sự cố giá × 1000, cùng 6
+báo cáo, tên tiếng Việt:
+
+```bash
+PY=.venv-cg/bin/python
+M1="--run archive/2026-11-18_pilot/runs/base_unit/seed=0 --no-compare --clean-variants revert_event --actions"
+CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9   # --actions: ghi sự cố cho trang quản trị
+cd demo/deploy && docker compose stop contractgate && cd ../..   # nhường cổng 18090 (dịch vụ của màn 3 cũ)
+setsid nohup demo/deploy/trang_quan_tri_man1.sh > /dev/null 2>&1 &  # trang quản trị: http://localhost:18090/
+```
+
+Rồi đi từng lô bằng các lệnh `serve-trino $M1 --next` / `--until N` như bảng dưới; cả hai màn hình đổi cùng lúc.
+Nút "Xác nhận không phải lỗi" trên trang quản trị tác động lên chính màn 1 từ lô kế tiếp. Dừng trang quản trị:
+`pkill -f "[#] trang_quan_tri_man1"`.
+
 ## Màn 1 (khoảng 3 phút): đổi đơn vị giá, biểu đồ `rev_total`
 
 Dashboard màn 1 có bảng trạng thái và hai biểu đồ `rev_total`. Biểu đồ trái có bốn đường: cổng, không làm gì,

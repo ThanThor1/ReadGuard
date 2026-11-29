@@ -8,7 +8,7 @@
 <div class="warnbox">
 <p><b>{{ c.warning }}</b></p>
 {% if c.reports %}<p>Báo cáo sẽ về bình thường từ lô {{ c.N }}:</p>
-<ul>{% for r in c.reports %}<li><code>{{ r }}</code></li>{% endfor %}</ul>
+<ul>{% for r in c.reports %}<li>{% if r.isascii() %}<code>{{ r }}</code>{% else %}{{ r }}{% endif %}</li>{% endfor %}</ul>
 {% else %}<p>Hiện không có báo cáo nào đang bị sự cố này ảnh hưởng.</p>{% endif %}
 </div>
 {% else %}

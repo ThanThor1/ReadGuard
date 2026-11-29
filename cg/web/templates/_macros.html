@@ -10,7 +10,7 @@
 {% for b in batches %}<th class="b{% if b in marks %} mark{% endif %}" title="{{ marks.get(b, [])|join('; ') }}">{{ b }}</th>{% endfor %}
 </tr></thead>
 <tbody>
-{% for rid in rows %}<tr><td style="padding:2px 8px;white-space:nowrap"><code>{{ rid }}</code></td>
+{% for rid in rows %}<tr><td style="padding:2px 8px;white-space:nowrap">{% if rid.isascii() %}<code>{{ rid }}</code>{% else %}{{ rid }}{% endif %}</td>
 {% for b in batches %}{% set c = cells.get(rid, {}).get(b) %}{% if c %}<td class="c" style="background:{{ c.info[1] }}" title="Lô {{ b }} · {{ c.info[0] }} · {{ c.reason }}"></td>{% else %}<td class="c"></td>{% endif %}{% endfor %}
 </tr>{% endfor %}
 </tbody>

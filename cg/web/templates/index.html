@@ -24,7 +24,7 @@
 <thead><tr><th>Báo cáo</th><th>Chế độ</th><th>Lý do</th><th>Đang hiện số tới lô</th></tr></thead>
 <tbody>
 {% for r in p.reports %}<tr>
-<td><code>{{ r.report_id }}</code></td>
+<td>{% if r.report_id.isascii() %}<code>{{ r.report_id }}</code>{% else %}{{ r.report_id }}{% endif %}</td>
 <td>{{ M.tag(r.mode) }}</td>
 <td>{{ r.reason }}{% if r.label %}<div class="label">{{ r.label }}</div>{% endif %}</td>
 <td>{{ r.read_batch }}</td>

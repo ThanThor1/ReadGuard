@@ -61,6 +61,7 @@ def serve_trino(
     production: bool = False,
     demo_config: Path | None = None,
     clean_variants: list[str] | None = None,
+    actions: bool = False,
 ) -> dict:
     """Xử lý các lô đã nạp mà chưa xử lý. Trả tóm tắt (so khớp, thời gian).
 
@@ -75,7 +76,15 @@ def serve_trino(
     reports, overridden = _reports(cfg, demo_config)
     # Sổ sách và nhật ký theo namespace (test integration dùng namespace riêng).
     out_dir = m7_dir(run) / ns()
-    gate = TrinoGate(reports, out_dir / "serve_state.duckdb", reset)
+    # `actions`: bật nơi lưu thao tác của người vận hành (bảng Iceberg incident_actions) để trang theo dõi đọc được sự
+    # cố (gate_incidents) và nút "Xác nhận không phải lỗi" tác động lên chính màn này. Không có thao tác nào thì
+    # quyết định không đổi (SPEC §19, M12).
+    store = None
+    if actions:
+        from cg.ops.iceberg import IcebergActions
+
+        store = IcebergActions()
+    gate = TrinoGate(reports, out_dir / "serve_state.duckdb", reset, actions=store)
     cb = _CircuitBreaker(out_dir / "demo_state.duckdb", reset)
     if reset:
         for t in DEMO_TABLES:
