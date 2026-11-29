@@ -22,14 +22,12 @@ import urllib.parse
 import urllib.request
 
 MODE_LEGEND = (
-    "**Chế độ hiển thị** (SPEC §21.10)\n\n"
-    "- ⬜ **full**: báo cáo không đọc cột của sự cố nào: số trên dữ liệu hiện tại.\n"
-    "- 🟦 **pass**: báo cáo đọc cột lỗi, nhưng mọi cách hiểu các dòng nghi lỗi cho kết quả lệch không quá mức cho "
-    "phép: số trên dữ liệu hiện tại, gồm cả dòng nghi lỗi, kèm kết quả theo từng cách hiểu.\n"
-    "- 🟩 **clean**: biết chắc sự kiện nào nghi lỗi: số trên dữ liệu hiện tại nhưng bỏ qua các sự kiện đó (dòng bị "
-    "cập nhật giữ giá trị trước sự kiện, dòng mới chưa được tính).\n"
-    "- 🟧 **pin**: không bỏ qua chắc chắn được: số của lô cuối trước khi sự cố bắt đầu; nhãn ghi vì sao.\n"
-    "- 🟥 **warn**: số trên dữ liệu hiện tại, chưa xử lý, kèm cảnh báo (chủ báo cáo chọn, hoặc đã giữ quá hạn)."
+    "**Chế độ** (rê chuột vào cột Ghi chú để xem nhãn đầy đủ)\n\n"
+    "- ⬜ **full**: không dính tới cột lỗi, số mới nhất.\n"
+    "- 🟦 **pass**: dính cột lỗi nhưng kết quả gần như không đổi, vẫn hiện số mới.\n"
+    "- 🟩 **clean**: bỏ qua các sự kiện nghi lỗi rồi mới tính.\n"
+    "- 🟧 **pin**: chưa bỏ qua chắc chắn được, giữ số của lô trước sự cố.\n"
+    "- 🟥 **warn**: hiện số chưa xử lý, kèm cảnh báo."
 )
 
 
@@ -52,17 +50,27 @@ STATUS_SQL = """SELECT r.report_id, r.mode, r.read_batch, r.batch, r.label,
   CASE r.mode WHEN 'full' THEN '⬜' WHEN 'pass' THEN '🟦' WHEN 'clean' THEN '🟩' WHEN 'pin' THEN '🟧'
        ELSE '🟥' END AS mau,
   CASE WHEN r.value IS NULL THEN '—' WHEN abs(r.value) >= 1000 THEN format('%,.0f', r.value)
-       ELSE format('%.4f', r.value) END AS value_txt
+       ELSE format('%.4f', r.value) END AS value_txt,
+  -- Ghi chú ngắn cho người xem dashboard (nhãn đầy đủ hiện khi rê chuột, và ở trang theo dõi). Cùng nghĩa §21.10.
+  CASE r.mode
+    WHEN 'full' THEN CASE WHEN coalesce(r.accepted_incidents, '') NOT IN ('', '[]')
+                          THEN 'Đã được xác nhận hợp lệ' ELSE '' END
+    WHEN 'clean' THEN 'Bỏ qua sự kiện của ' || format('%,d', coalesce(r.n_suspect, 0)) || ' dòng nghi lỗi'
+    WHEN 'pass' THEN 'Gồm ' || format('%,d', coalesce(r.n_suspect, 0))
+                     || ' dòng nghi lỗi; mọi cách hiểu lệch ≤ ' || format('%.0f', 100 * coalesce(r.tau, 0)) || '%'
+    WHEN 'pin' THEN 'Giữ số của lô ' || CAST(r.read_batch AS varchar)
+    WHEN 'warn' THEN 'Số chưa xử lý, kèm cảnh báo'
+  END AS ghi_chu
 FROM {ns}.report_results r
 WHERE r.batch = (SELECT max(batch) FROM {ns}.report_results)"""
 
 # Chỉ dùng thẻ mà bộ lọc HTML mặc định của Superset cho phép (không <style>, không class): màu theo chế độ là ô
 # vuông màu (emoji) đứng trước tên chế độ.
 STATUS_HBS = """<table>
-<thead><tr><th>Báo cáo&emsp;</th><th>Giá trị&emsp;</th><th>Chế độ&emsp;</th><th>Đang đọc lô&emsp;</th><th>Nhãn</th></tr>
+<thead><tr><th>Báo cáo&emsp;</th><th>Giá trị&emsp;</th><th>Chế độ&emsp;</th><th>Lô số liệu&emsp;</th><th>Ghi chú (rê chuột để xem đầy đủ)</th></tr>
 </thead><tbody>
 {{#each data}}<tr><td><code>{{this.report_id}}</code>&emsp;</td><td>{{this.value_txt}}&emsp;</td>
-<td>{{this.mau}} <b>{{this.mode}}</b>&emsp;</td><td>{{this.read_batch}}&emsp;</td><td>{{this.label}}</td></tr>
+<td>{{this.mau}} <b>{{this.mode}}</b>&emsp;</td><td>{{this.read_batch}}&emsp;</td><td title="{{this.label}}">{{this.ghi_chu}}</td></tr>
 {{/each}}</tbody></table>"""
 
 NOW_SQL = """SELECT b.lo, i.column_name, i.drift_type, i.certainty, i.n_suspect_cur
@@ -393,6 +401,7 @@ def main() -> None:
                 "read_batch",
                 "batch",
                 "label",
+                "ghi_chu",
             ],
             "order_by_cols": [json.dumps(["thu_tu" if names else "report_id", True])],
             # Tên tiếng Việt: chữ thường thay cho phông mã.
