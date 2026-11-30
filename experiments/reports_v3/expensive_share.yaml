@@ -1,0 +1,8 @@
+id: expensive_share
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT AVG(CASE WHEN l_extendedprice > 50000 THEN 1.0 ELSE 0 END) AS v FROM lineitem

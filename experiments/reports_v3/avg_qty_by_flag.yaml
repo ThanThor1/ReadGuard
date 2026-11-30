@@ -1,0 +1,9 @@
+id: avg_qty_by_flag
+dashboard: returns
+kind: grouped
+keys:
+- l_returnflag
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT l_returnflag, AVG(l_quantity) AS v FROM lineitem GROUP BY 1

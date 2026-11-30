@@ -1,0 +1,8 @@
+id: avg_qty
+dashboard: ops
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT AVG(l_quantity) AS v FROM lineitem

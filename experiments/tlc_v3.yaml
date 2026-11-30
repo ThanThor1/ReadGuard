@@ -1,0 +1,24 @@
+# Cấu hình TLC của thực nghiệm v3 (E): cấu hình v2 (demo/tlc/readguard.yaml) cộng luật đổi đơn vị cho fare_amount.
+tables:
+  trips:
+    key: [trip_id]
+    columns:
+      trip_id: BIGINT              # khóa tự đánh: năm-tháng × 10^7 + số thứ tự dòng trong file (demo/tlc/data.py)
+      VendorID: BIGINT             # mã hãng cung cấp thiết bị ghi chuyến
+      tpep_pickup_datetime: TIMESTAMP
+      passenger_count: BIGINT
+      trip_distance: DOUBLE
+      RatecodeID: BIGINT           # mã biểu giá (1 chuẩn, 2 JFK, 3 Newark, …)
+      PULocationID: BIGINT
+      payment_type: BIGINT         # 1 thẻ, 2 tiền mặt, …
+      fare_amount: DOUBLE
+      tip_amount: DOUBLE
+      total_amount: DOUBLE
+monitor:
+  table: trips
+  columns:
+    VendorID: {rule: new_value}
+    payment_type: {rule: new_value}
+    RatecodeID: {rule: null_spike}
+    fare_amount: {rule: unit, per: trip_distance, group: PULocationID}
+detector: rules

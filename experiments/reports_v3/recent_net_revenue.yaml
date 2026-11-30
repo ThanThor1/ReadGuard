@@ -1,0 +1,10 @@
+id: recent_net_revenue
+dashboard: pricing
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT SUM(li.l_extendedprice * (1 - li.l_discount)) AS v FROM orders o JOIN
+  lineitem li ON o.o_orderkey = li.l_orderkey WHERE o.o_orderdate > DATE '1998-08-02'
+group: doanh_thu_chiet_khau

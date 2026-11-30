@@ -1,0 +1,10 @@
+id: qty_by_shipmode_not_a
+dashboard: ops
+kind: grouped
+keys:
+- l_shipmode
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT l_shipmode, SUM(l_quantity) AS v FROM lineitem WHERE l_returnflag <> 'A'
+  GROUP BY 1

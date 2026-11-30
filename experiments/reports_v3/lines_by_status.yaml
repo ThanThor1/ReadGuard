@@ -1,0 +1,9 @@
+id: lines_by_status
+dashboard: ops
+kind: grouped
+keys:
+- l_linestatus
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT l_linestatus, COUNT(*) AS v FROM lineitem GROUP BY 1

@@ -1,0 +1,10 @@
+id: recent_return_rate
+dashboard: returns
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT AVG(CASE WHEN l_returnflag = 'R' THEN 1.0 ELSE 0 END) AS v FROM lineitem
+  WHERE l_shipdate >= DATE '1995-07-01' AND l_linestatus = 'F'
+group: tra_hang

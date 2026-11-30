@@ -1,0 +1,10 @@
+id: recent_returns_by_flag
+dashboard: returns
+kind: grouped
+keys:
+- l_returnflag
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT l_returnflag, COUNT(*) AS v FROM lineitem WHERE l_returnflag <> 'N' AND
+  l_shipdate >= DATE '1995-07-01' GROUP BY 1

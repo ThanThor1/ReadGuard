@@ -1,0 +1,8 @@
+id: qty_priced_lines
+dashboard: ops
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT SUM(l_quantity) AS v FROM lineitem WHERE l_extendedprice > 1000
