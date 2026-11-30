@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 import traceback
 from pathlib import Path
@@ -17,6 +18,13 @@ from rgx.scenario import Scen
 def paths(results: Path, sc: Scen, seed: int) -> dict[str, Path]:
     d = Path(results) / "runs" / sc.id
     return {k: d / f"seed={seed}.{k}.parquet" for k in ("pairs", "variants", "batches")}
+
+
+def ben_vung(tmp: Path, dich: Path) -> None:
+    """Đổi tên sau khi dữ liệu đã nằm trên đĩa, để tắt máy đột ngột không để lại file rỗng mang tên file đã xong."""
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    tmp.rename(dich)
 
 
 def run_one(sc: Scen, seed: int, results: Path) -> Path:
@@ -40,7 +48,7 @@ def run_one(sc: Scen, seed: int, results: Path) -> Path:
     for key, frame in (("variants", var), ("batches", bl), ("pairs", df)):
         tmp = p[key].with_suffix(".tmp")
         frame.to_parquet(tmp, index=False, compression="zstd")
-        tmp.rename(p[key])
+        ben_vung(tmp, p[key])
     return p["pairs"]
 
 

@@ -53,7 +53,8 @@ def e8() -> list[Scen]:
     return [replace(MAIN[t], p=p) for t in ("new_value", "unit", "null") for p in E8_P]
 
 
-EXPERIMENTS = {"E1": e1, "E5": e5, "E6": e6, "E7": e7, "E8": e8}
+# E7 bỏ (2026-11-30, CHANGES.md); `e7()` giữ lại để bật lại được.
+EXPERIMENTS = {"E1": e1, "E5": e5, "E6": e6, "E8": e8}
 
 
 def all_configs() -> list[Scen]:

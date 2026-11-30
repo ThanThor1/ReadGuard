@@ -22,6 +22,7 @@ from bench.run import simulate_batch
 from bench.sim import Simulation
 from cg.engines.duck import run_report
 from rgx.gen import ExpGenerator
+from rgx.runner import ben_vung
 from rgx.scenario import MAIN, config
 
 N_BATCHES_AFTER = 7  # lô S … S + 7: 5 lô lỗi, lô nguồn sửa, 2 lô sau
@@ -121,7 +122,9 @@ def measure(sf: float, n_reports: int, seed: int, out: Path) -> Path:
         "batches": batches,
     }
     out.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(rec), encoding="utf-8")
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rec), encoding="utf-8")
+    ben_vung(tmp, target)
     return target
 
 

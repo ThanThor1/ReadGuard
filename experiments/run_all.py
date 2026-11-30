@@ -141,7 +141,7 @@ def main() -> None:
     ap.add_argument("--profile", choices=["quick", "full"], required=True)
     ap.add_argument("--jobs", type=int, default=5)
     ap.add_argument(
-        "--only", default="", help="chỉ chạy các bước: precheck,sim,cost,metrics,tables,figures"
+        "--only", default="", help="chỉ chạy các bước: precheck,sim,cost,tlc,metrics,tables,figures"
     )
     a = ap.parse_args()
     quick = a.profile == "quick"
@@ -150,7 +150,9 @@ def main() -> None:
     results.mkdir(exist_ok=True)
     logf = results / "run_all.log"
     steps = (
-        a.only.split(",") if a.only else ["precheck", "sim", "cost", "metrics", "tables", "figures"]
+        a.only.split(",")
+        if a.only
+        else ["precheck", "sim", "cost", "tlc", "metrics", "tables", "figures"]
     )
     seeds = plan.SEEDS_QUICK if quick else plan.SEEDS_FULL
     os.environ.setdefault("CG_DUCKDB_THREADS", "2")
@@ -180,6 +182,10 @@ def main() -> None:
         os.environ.pop("CG_DUCKDB_THREADS", None)  # E4 chạy tuần tự, DuckDB dùng mọi lõi
         cost_all(a.profile, results, logf)
         os.environ["CG_DUCKDB_THREADS"] = "2"
+    if "tlc" in steps and not quick:  # E9 (P2): dữ liệu thật, chỉ ở profile full
+        from rgx import tlc
+
+        tlc.run_all(results, lambda m: log(m, logf))
     if "metrics" in steps:
         metrics_all(results, a.jobs, logf)
     if "tables" in steps:
