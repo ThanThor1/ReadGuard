@@ -1,0 +1,8 @@
+id: avg_discount_zero
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT AVG(COALESCE(l_discount, 0)) AS v FROM lineitem

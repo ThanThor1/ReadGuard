@@ -1,0 +1,9 @@
+id: shipped_since_1995
+dashboard: returns
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT COUNT(*) AS v FROM lineitem WHERE l_shipdate >= DATE '1995-07-01' AND
+  l_linestatus = 'F'

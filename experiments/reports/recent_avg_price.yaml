@@ -1,0 +1,9 @@
+id: recent_avg_price
+dashboard: sales
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT AVG(li.l_extendedprice) AS v FROM orders o JOIN lineitem li ON o.o_orderkey
+  = li.l_orderkey WHERE o.o_orderdate > DATE '1998-08-02'

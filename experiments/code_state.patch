@@ -1,0 +1,732 @@
+diff --git a/bench/replay.py b/bench/replay.py
+index 2cd079a..8ac92f1 100644
+--- a/bench/replay.py
++++ b/bench/replay.py
+@@ -109,8 +109,21 @@ class RunLog:
+         self.open: dict[int, list[Incident]] = {}
+         self.stats: dict[int, dict[str, IncidentStats]] = {}
+         has = {c: c in inc.columns for c in ("residual", "residual_drop", "residual_event")}
++        self.closed: list[Incident] = []  # sự cố đã đóng (dòng có end_batch), cho lô an toàn của chế độ pin
+         for r in inc.itertuples(index=False):
+             if not pd.isna(r.end_batch):
++                self.closed.append(
++                    Incident(
++                        r.incident_id,
++                        S.MONITORED_TABLE,
++                        r.column,
++                        r.drift_type,
++                        int(r.start_batch),
++                        int(r.end_batch),
++                        r.certainty,
++                        json.loads(r.params_json),
++                    )
++                )
+                 continue
+             i = Incident(
+                 r.incident_id,
+@@ -431,6 +444,7 @@ class Replayer:
+             hyps,
+             max_hold=None,
+             clean_view=view,
++            history=[j for j in log.closed if j.end_batch <= b],
+         )
+         env = (json.loads(dec.range_min), json.loads(dec.range_max)) if dec.range_min else None
+         d = (dec.mode, dec.read_batch, env, dec.range_guaranteed)
+diff --git a/cg/engines/trino.py b/cg/engines/trino.py
+index 13fd8f8..81431d1 100644
+--- a/cg/engines/trino.py
++++ b/cg/engines/trino.py
+@@ -286,6 +286,39 @@ def incidents_at(cat, b: int) -> tuple[list[Incident], dict[str, IncidentStats]]
+     return incs, stats
+ 
+ 
++def closed_incidents(cat, b: int, open_ids: set[str]) -> list[Incident]:
++    """Sự cố đã đóng tính tới lô b, suy từ bảng `incidents` (mỗi lô một dòng cho mỗi sự cố đang mở).
++
++    Mục đích: chế độ pin cần biết sự cố đã đóng để chọn lô an toàn (`gate/decide.py::safe_batch`), cùng nghĩa với
++    `detector.closed` của đường DuckDB: sự cố có dòng ở các lô start..last thì `end_batch = last + 1` (lô đóng,
++    dữ liệu đã sạch). Sự cố còn mở ở lô b (`open_ids`) không tính; bảng chưa có thì rỗng."""
++    from pyiceberg.expressions import LessThan
++
++    ident = f"{ns()}.incidents"
++    if b <= 0 or not cat.table_exists(ident):
++        return []
++    a = cat.load_table(ident).scan(row_filter=LessThan("batch", b)).to_arrow().to_pylist()
++    last: dict[str, dict] = {}
++    for r in a:
++        cur = last.get(r["incident_id"])
++        if cur is None or r["batch"] > cur["batch"]:
++            last[r["incident_id"]] = r
++    return [
++        Incident(
++            iid,
++            S.MONITORED_TABLE,
++            r["column_name"],
++            r["drift_type"],
++            r["start_batch"],
++            r["batch"] + 1,
++            r["certainty"],
++            json.loads(r["params_json"]),
++        )
++        for iid, r in sorted(last.items())
++        if iid not in open_ids
++    ]
++
++
+ # ---- Trino ------------------------------------------------------------------------------------------------------
+ def create_views(cur, b: int, variants: dict[str, dict[str, str]], made: set[str]) -> None:
+     """Mỗi biến thể một schema: một view cho mỗi bảng nguồn (SQL cho trước, hoặc trạng thái hiện tại ở lô b, tính
+@@ -467,6 +500,11 @@ class TrinoGate:
+         # Khung nhìn sạch của từng báo cáo theo hợp đồng báo cáo và clean_policy (§21.2); không có chính sách thì
+         # mọi báo cáo dùng revert_event như trước M14.
+         policy = S.config().clean_policy
++        history: list[Incident] = []
++        if detected:
++            history = closed_incidents(self.cat, b, {i.incident_id for i in detected})
++            if self.ops is not None:
++                history = self.ops.history(history)
+         views = {
+             rep.id: clean_view(
+                 rep, [i for i in incs if (i.table, i.column) in self.reads[rep.id]], policy
+@@ -526,6 +564,7 @@ class TrinoGate:
+                 stats={k: v.for_view(views[rep.id]) for k, v in stats.items()},
+                 max_hold=None,
+                 clean_view=views[rep.id],
++                history=history,
+             )
+             if view is not None:
+                 d = self.ops.annotate(view, d, self.reads[rep.id])
+diff --git a/cg/gate/decide.py b/cg/gate/decide.py
+index d081f74..f462986 100644
+--- a/cg/gate/decide.py
++++ b/cg/gate/decide.py
+@@ -142,10 +142,69 @@ def warn_label(cols: str, n: int, why: str) -> str:
+     return f"Số trên dữ liệu hiện tại, chưa xử lý {so} ở {cols}, vì {why}."
+ 
+ 
+-def pin_label(rb: int, cols: str, why: list[str]) -> str:
+-    """Nhãn chế độ pin (§21.10): số của lô sạch cuối, và vì sao chưa hiện số mới."""
++def pin_label(rb: int, cols: str, why: list[str], still_open: str = "") -> str:
++    """Nhãn chế độ pin (§21.10): số của lô sạch cuối, và vì sao chưa hiện số mới.
++
++    `cols`: cột của sự cố quyết định lô `rb` (có thể đã đóng). `still_open`: cột của các sự cố khác vẫn đang mở
++    (rỗng nếu không có), ghi thêm "sự cố ở ... vẫn đang mở" để người đọc biết vì sao số chưa được thả."""
+     lydo = "; ".join(dict.fromkeys(why)) or "không đủ điều kiện bỏ qua sự kiện nghi lỗi"
+-    return f"Số của lô {rb}, lô cuối trước khi sự cố ở {cols} bắt đầu. Chưa hiện số mới vì {lydo}."
++    mo = f"; sự cố ở {still_open} vẫn đang mở" if still_open else ""
++    return (
++        f"Số của lô {rb}, lô cuối trước khi sự cố ở {cols} bắt đầu{mo}. Chưa hiện số mới vì {lydo}."
++    )
++
++
++def _safe_batch(
++    hit: list[Incident], history: list[Incident] | None, read_cols: set[tuple[str, str]]
++) -> tuple[int, list[Incident]]:
++    """Lô an toàn và các sự cố quyết định nó (xem `safe_batch`)."""
++    past = [
++        j
++        for j in history or []
++        if j.end_batch is not None
++        and j.end_batch > j.start_batch
++        and (j.table, j.column) in read_cols
++    ]
++    rb = min(i.start_batch for i in hit) - 1
++    while True:
++        new = rb
++        for j in past:
++            # Sự cố j sai ở các lô start..end-1 (ở lô end dữ liệu đã sạch, DECISIONS.md): ảnh chụp lô `new` còn lỗi.
++            if j.start_batch <= new < j.end_batch:
++                new = j.start_batch - 1
++        if new == rb:
++            break
++        rb = new
++    cause = [i for i in (*hit, *past) if i.start_batch == rb + 1]
++    return rb, cause
++
++
++def safe_batch(
++    hit: list[Incident], history: list[Incident] | None, read_cols: set[tuple[str, str]]
++) -> int:
++    """Lô mà chế độ pin hiển thị: lô sạch cuối trước sự cố sớm nhất *từng* ảnh hưởng báo cáo trong chuỗi hiện tại.
++
++    Mục đích: lấy `min(start_batch) - 1` trên sự cố đang mở thì sai khi một sự cố đã đóng mà sự cố khác vẫn mở:
++    ví dụ A trên cột a mở lô 10, đóng lô 15; B trên cột b mở lô 13, còn mở. Từ lô 15 chỉ còn B, công thức cũ cho lô
++    12, nhưng ảnh chụp lô 12 còn giá trị lỗi của A (A sai ở lô 10..14). Hàm lặp tới điểm bất động: bắt đầu từ lô
++    trước sự cố mở sớm nhất; nếu lô đó còn nằm trong khoảng sai của một sự cố đã đóng thì lùi về trước sự cố ấy.
++    Kết quả ví dụ trên: lô 9, giữ tới khi B đóng. Tính lại ở mỗi lô, không lưu trạng thái giữa các lô.
++
++    Vào:
++    - `hit`: sự cố đang mở mà báo cáo đọc (không rỗng);
++    - `history`: các sự cố đã đóng (có `end_batch`), đã bỏ những sự cố người vận hành xác nhận là hợp lệ
++      (`ops/override.py::Overrides.history`); None nghĩa là không có;
++    - `read_cols`: tập (bảng, cột) báo cáo đọc; sự cố đã đóng ở cột khác không tính.
++    Ra: số lô. Với một sự cố duy nhất kết quả đúng bằng `start_batch - 1` như trước.
++    """
++    return _safe_batch(hit, history, read_cols)[0]
++
++
++def _pin_label_for(rb: int, cause: list[Incident], hit: list[Incident], why: list[str]) -> str:
++    """Nhãn pin nêu đúng sự cố quyết định lô `rb`; các sự cố mở khác (cột không trùng) ghi là vẫn đang mở."""
++    cause_cols = sorted({i.column for i in cause})
++    others = sorted({i.column for i in hit} - set(cause_cols))
++    return pin_label(rb, ", ".join(cause_cols), why, ", ".join(others))
+ 
+ 
+ def _pin_why(hit: list[Incident], stats: dict) -> list[str]:
+@@ -209,6 +268,7 @@ def decide_core(
+     with_envelope: bool = True,
+     max_hold: int | None = N_MAX_HOLD,
+     clean_view: str = "revert_event",
++    history: list[Incident] | None = None,
+ ) -> Decision:
+     """Luật §8.4: báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
+ 
+@@ -223,7 +283,9 @@ def decide_core(
+     - `held_since`, `max_hold`: hạn giữ (benchmark áp hạn giữ ở replay, nên thường là None);
+     - `hyp_filter`, `hyps`, `dev`, `with_envelope`: chỗ cắm cho benchmark (bỏ giả thuyết đúng, ghi nhớ độ lệch);
+     - `clean_view`: khung nhìn sạch mà chế độ clean sẽ hiện (`gate/policy.py`, §21.2); `stats` phải là phần dư của
+-      đúng khung nhìn đó. Chỉ đổi nhãn và `Decision.clean_variant`.
++      đúng khung nhìn đó. Chỉ đổi nhãn và `Decision.clean_variant`;
++    - `history`: sự cố đã đóng, đã bỏ sự cố được xác nhận hợp lệ; chỉ chế độ pin dùng, để chọn lô an toàn (`safe_batch`).
++      None = không có lịch sử, kết quả như khi chỉ xét sự cố đang mở.
+     Ra: `Decision`.
+     """
+     stats = stats or {}
+@@ -274,6 +336,8 @@ def decide_core(
+             rng,
+             clean_view,
+             detail,
++            history,
++            read,
+         )
+         d.range_guaranteed = guaranteed
+         return d
+@@ -323,8 +387,8 @@ def decide_core(
+         )
+ 
+     # 5. pin: còn lại thì hiện kết quả ở lô sạch cuối cùng, trước sự cố sớm nhất.
+-    rb = min(i.start_batch for i in hit) - 1
+-    label = pin_label(rb, cols, _pin_why(hit, stats))
++    rb, cause = _safe_batch(hit, history, read)
++    label = _pin_label_for(rb, cause, hit, _pin_why(hit, stats))
+     return Decision(
+         rep.id, B, "pin", rb, max_dev, None, None, label, ids, reason, range_guaranteed=guaranteed
+     )
+@@ -346,6 +410,8 @@ def _no_alternative(
+     rng,
+     view,
+     detail=lambda: None,
++    history=None,
++    read=frozenset(),
+ ):
+     """Nhánh sau phép thử pass khi tập giả thuyết rỗng nghĩa: như khi phép thử thất bại (warn → clean → pin), cộng một
+     điều kiện: chỉ clean khi khung nhìn sạch thật sự loại được dòng nghi lỗi (bộ phát hiện có đánh dấu dòng), không thì
+@@ -369,9 +435,9 @@ def _no_alternative(
+         return Decision(
+             rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE, view
+         )
+-    rb = min(i.start_batch for i in hit) - 1
++    rb, cause = _safe_batch(hit, history, read)
+     why_pin = [why[0].lower() + why[1:]] + (_pin_why(hit, stats) if marked else [])
+-    label = pin_label(rb, cols, why_pin)
++    label = _pin_label_for(rb, cause, hit, why_pin)
+     return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids, NO_ALTERNATIVE)
+ 
+ 
+diff --git a/cg/ops/override.py b/cg/ops/override.py
+index a9633ce..ad41f29 100644
+--- a/cg/ops/override.py
++++ b/cg/ops/override.py
+@@ -28,6 +28,7 @@ from cg.ops.actions import Accepted, accepted_at, apply_pending
+ from cg.ops.signature import DRIFT_TEXT, Signature, flagged_values, signature_of
+ 
+ LABEL_BATCHES = 5  # K: số lô giữ nhãn "kiểm tra SQL" kể từ lô hiệu lực
++IGNORED = "_cg_ignored"  # bộ nhớ của cổng: mã sự cố đã từng bị bỏ qua vì được xác nhận hợp lệ (để lọc lịch sử pin)
+ DERIVED = "_cg_derived"  # bộ nhớ của cổng: sự cố dẫn xuất (giá trị lạ mới trên cột đã xác nhận) bắt đầu từ lô nào
+ 
+ 
+@@ -112,8 +113,33 @@ class Overrides:
+                 out.append(d)
+                 st[d.incident_id] = stats[inc.incident_id]
+                 derived[d.incident_id] = new
++        self._remember_ignored(list(ignored))
+         return GateView(B, out, st, dict(self.accepted), ignored, cols, derived)
+ 
++    def _remember_ignored(self, ids: list[str]) -> None:
++        """Ghi nhớ các sự cố vừa bị bỏ qua (nằm trong trạng thái của cổng, còn sau khởi động lại)."""
++        if not ids:
++            return
++        con = self.con
++        con.execute(f"CREATE TABLE IF NOT EXISTS {IGNORED} (incident_id VARCHAR)")
++        have = {r[0] for r in con.execute(f"SELECT incident_id FROM {IGNORED}").fetchall()}
++        for i in ids:
++            if i not in have:
++                con.execute(f"INSERT INTO {IGNORED} VALUES (?)", [i])
++
++    def history(self, closed: list[Incident]) -> list[Incident]:
++        """Lịch sử sự cố đã đóng cho chế độ pin (`gate/decide.py::safe_batch`): bỏ những sự cố người vận hành đã xác
++        nhận là hợp lệ (từng bị `view` bỏ qua), vì dữ liệu đó không lỗi nên không bắt pin lùi lô.
++
++        `closed`: sự cố đã đóng của bộ phát hiện. Không có thao tác nào thì trả đúng `closed`."""
++        if not closed or self.store is None:
++            return closed
++        try:
++            ign = {r[0] for r in self.con.execute(f"SELECT incident_id FROM {IGNORED}").fetchall()}
++        except Exception:  # bảng chưa tạo: chưa từng xác nhận gì
++            return closed
++        return [j for j in closed if j.incident_id not in ign]
++
+     def _derived_start(self, base: str, B: int, active: bool) -> int:
+         """Lô bắt đầu của sự cố dẫn xuất từ `base` (nhớ trong trạng thái của cổng, còn sau khởi động lại)."""
+         con = self.con
+diff --git a/cg/overview.py b/cg/overview.py
+index 1d5c542..2b85a29 100644
+--- a/cg/overview.py
++++ b/cg/overview.py
+@@ -163,6 +163,7 @@ class ReadGuard:
+             # gate/hypotheses.py + state/views.py: mỗi cách hiểu giá trị nghi lỗi là một biến thể
+             self.ensure_hyp_views(inc)
+         policy = S.config().clean_policy
++        history = self.ops.history(self.detector.closed) if self.ops else self.detector.closed
+         out = {}
+         for rep in reports:
+             # gate/policy.py: khung nhìn sạch của báo cáo (theo kiểu lỗi của các sự cố nó đọc)
+@@ -186,6 +187,7 @@ class ReadGuard:
+                 schema,
+                 stats=stats,
+                 clean_view=view,
++                history=history,
+             )
+             if st.view is not None:
+                 # ops/override.py: nhãn "kiểm tra SQL" sau khi xác nhận
+diff --git a/cg/web/app.py b/cg/web/app.py
+index 8d2dc5c..a50cfc3 100644
+--- a/cg/web/app.py
++++ b/cg/web/app.py
+@@ -31,7 +31,9 @@ from cg.ops import actions as A
+ from cg.web import view as V
+ 
+ TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+-TEMPLATES.env.globals.update(MODES=V.MODES, BOXES=V.BOXES, quote=quote, ids=V.ids)
++TEMPLATES.env.globals.update(
++    MODES=V.MODES, BOXES=V.BOXES, MODE_HELP=V.MODE_HELP, quote=quote, ids=V.ids
++)
+ 
+ 
+ class IcebergSource:
+diff --git a/cg/web/templates/_macros.html b/cg/web/templates/_macros.html
+index 02219a5..ebbd375 100644
+--- a/cg/web/templates/_macros.html
++++ b/cg/web/templates/_macros.html
+@@ -1,35 +1,50 @@
+ {% macro tag(mode) -%}
+ {%- set m = MODES[mode] -%}
+-<span class="tag" style="background:{{ m[1] }};color:{{ m[2] }}">{{ m[0] }}</span>
++<span class="tag" title="{{ MODE_HELP[mode] }}" style="background:{{ m[1] }};color:{{ m[2] }}">{{ m[0] }}</span>
++{%- endmacro %}
++
++{% macro name(rid) -%}
++{% if rid.isascii() %}<code>{{ rid }}</code>{% else %}{{ rid }}{% endif %}
++{%- endmacro %}
++
++{% macro legend() -%}
++<ul class="legend">
++{% for m in BOXES %}<li>{{ tag(m) }} {{ MODE_HELP[m] }}</li>{% endfor %}
++</ul>
+ {%- endmacro %}
+ 
+ {% macro grid(rows, cells, batches, marks) -%}
+-<div class="scroll">
++<div class="tablewrap" style="padding:8px">
+ <table class="grid">
+ <thead><tr><th>Báo cáo</th>
+ {% for b in batches %}<th class="b{% if b in marks %} mark{% endif %}" title="{{ marks.get(b, [])|join('; ') }}">{{ b }}</th>{% endfor %}
+ </tr></thead>
+ <tbody>
+-{% for rid in rows %}<tr><td style="padding:2px 8px;white-space:nowrap">{% if rid.isascii() %}<code>{{ rid }}</code>{% else %}{{ rid }}{% endif %}</td>
++{% for rid in rows %}<tr><td class="name">{{ name(rid) }}</td>
+ {% for b in batches %}{% set c = cells.get(rid, {}).get(b) %}{% if c %}<td class="c" style="background:{{ c.info[1] }}" title="Lô {{ b }} · {{ c.info[0] }} · {{ c.reason }}"></td>{% else %}<td class="c"></td>{% endif %}{% endfor %}
+ </tr>{% endfor %}
+ </tbody>
+ </table>
+ </div>
+-<p class="legend label">{% for m in BOXES %}<span>{{ tag(m) }}</span>{% endfor %} · Cột tô vàng: lô bắt đầu sự cố (▲), lô xác nhận (✓) hoặc mở lại (↺); rê chuột để xem.</p>
++<p class="hint" style="margin-top:8px">Mỗi ô là một báo cáo ở một lô; màu theo chế độ, rê chuột để xem lý do. Cột tô vàng: lô bắt đầu sự cố (▲), lô xác nhận (✓) hoặc mở lại (↺).</p>
++{{ legend() }}
++{%- endmacro %}
++
++{% macro values(vs) -%}
++{% for v in vs %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}
+ {%- endmacro %}
+ 
+ {% macro card(c) -%}
+ <div class="card {{ c.status }}">
+-  <h3><a href="/su-co/{{ quote(c.incident_id) }}">{% if c.table %}{{ c.table }}.{% endif %}{{ c.column }}</a> · {{ c.drift }}</h3>
+-  <div class="meta">Mã {{ c.incident_id }}{% if c.values %} · giá trị lạ {% for v in c.values %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</div>
++  <h3><a href="/su-co/{{ quote(c.incident_id) }}">{% if c.table %}{{ c.table }}.{% endif %}{{ c.column }}</a></h3>
++  <div class="drift">{{ c.drift }}{% if c.values %} · giá trị lạ {{ values(c.values) }}{% endif %}</div>
+   {% if c.status == "open" %}
+-  <div>Từ lô {{ c.start }}{% if c.n_suspect is not none %} · {{ c.n_suspect }} dòng nghi lỗi{% endif %} · {{ c.n_reports }} báo cáo bị ảnh hưởng</div>
++  <div>Từ lô {{ c.start }}{% if c.n_suspect is not none %} · <b>{{ c.n_suspect }}</b> dòng nghi lỗi{% endif %} · <b>{{ c.n_reports }}</b> báo cáo bị ảnh hưởng</div>
+   {% elif c.status == "accepted" %}
+-  <div><b>Đã xác nhận không phải lỗi</b> từ lô {{ c.accepted.since }} · bởi {{ c.accepted.actor }}</div>
++  <div><b>✓ Đã xác nhận không phải lỗi</b> từ lô {{ c.accepted.since }} · bởi {{ c.accepted.actor }}</div>
+   <div class="meta">Lý do: {{ c.accepted.reason }}</div>
+   {% if c.match_count is not none %}
+-  <div class="meta">Từ lô {{ c.accepted.since }}: {{ c.match_count }} dòng mang giá trị đã xác nhận {% for v in c.values %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %} (chỉ để thông tin)</div>
++  <div class="meta">Từ lô {{ c.accepted.since }}: {{ c.match_count }} dòng mang giá trị đã xác nhận {{ values(c.values) }} (chỉ để thông tin)</div>
+   <div>Từ lô {{ c.accepted.since }}: <b>{{ c.since_count }}</b> dòng nghi lỗi khác</div>
+   {% else %}
+   <div>Từ lô {{ c.accepted.since }} có thêm {{ c.since_count }} dòng nghi lỗi</div>
+@@ -40,7 +55,11 @@
+   <div>Đóng ở lô {{ c.closed_at }}: dữ liệu đã sạch (tự động)</div>
+   {% endif %}
+   {% for p in c.pending %}<div class="pending">Đang chờ áp dụng ở lô kế tiếp: {{ "xác nhận" if p.action == "accept" else "mở lại" }} bởi {{ p.actor }}</div>{% endfor %}
++  <div class="meta">Mã {{ c.incident_id }}</div>
++  <div class="actions">
++  <a class="btn light" href="/su-co/{{ quote(c.incident_id) }}">Xem chi tiết</a>
+   {% if c.status == "open" %}<a class="btn" href="/su-co/{{ quote(c.incident_id) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
+   {% if c.status == "accepted" %}<a class="btn light" href="/su-co/{{ quote(c.incident_id) }}/mo-lai">Mở lại</a>{% endif %}
++  </div>
+ </div>
+ {%- endmacro %}
+diff --git a/cg/web/templates/base.html b/cg/web/templates/base.html
+index 20c5f98..1a9db6a 100644
+--- a/cg/web/templates/base.html
++++ b/cg/web/templates/base.html
+@@ -6,49 +6,101 @@
+ {% if refresh %}<meta http-equiv="refresh" content="30">{% endif %}
+ <title>{% block title %}ReadGuard{% endblock %}</title>
+ <style>
+-  :root { --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --bg:#f8fafc; --card:#ffffff; --warn:#b91c1c; }
+-  * { box-sizing: border-box; }
+-  body { margin:0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+-  header { background:#111827; color:#f9fafb; padding:10px 20px; display:flex; gap:16px; align-items:baseline; }
+-  header a { color:#f9fafb; text-decoration:none; font-weight:600; }
+-  header .sub { color:#9ca3af; font-size:13px; }
+-  main { padding:16px 20px 40px; max-width:1500px; margin:0 auto; }
+-  h2 { font-size:16px; margin:22px 0 8px; }
+-  a { color:#1d4ed8; }
+-  .band { display:flex; flex-wrap:wrap; gap:10px; }
+-  .stat { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; min-width:120px; }
+-  .stat .n { font-size:24px; font-weight:700; }
+-  .stat .l { color:var(--muted); font-size:12px; }
+-  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; white-space:nowrap; }
+-  .cards { display:flex; flex-wrap:wrap; gap:10px; }
+-  .card { background:var(--card); border:1px solid var(--line); border-left:4px solid #9A4A12; border-radius:8px; padding:10px 14px; width:360px; }
+-  .card.accepted { border-left-color:#1F6B5F; }
+-  .card.resolved { border-left-color:#9ca3af; }
+-  .card h3 { margin:0 0 4px; font-size:15px; }
++  :root {
++    --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --bg:#f3f4f6; --card:#ffffff; --soft:#f9fafb;
++    --brand:#1f6b5f; --brand-ink:#ffffff; --link:#1d4ed8;
++    --bad:#b91c1c; --bad-bg:#fef2f2; --bad-line:#fecaca;
++    --ok:#166534; --ok-bg:#f0fdf4; --ok-line:#bbf7d0;
++    --warn-bg:#fffbeb; --warn-line:#fde68a; --warn-ink:#92400e;
++    --radius:12px; --shadow:0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
++  }
++  @media (prefers-color-scheme: dark) {
++    :root {
++      --ink:#f3f4f6; --muted:#9ca3af; --line:#374151; --bg:#0f172a; --card:#1e293b; --soft:#273449;
++      --brand:#34d399; --brand-ink:#052e22; --link:#93c5fd;
++      --bad:#fca5a5; --bad-bg:#3b1d1d; --bad-line:#7f1d1d;
++      --ok:#86efac; --ok-bg:#14301f; --ok-line:#166534;
++      --warn-bg:#3a2e12; --warn-line:#854d0e; --warn-ink:#fcd34d;
++      --shadow:none;
++    }
++  }
++  * { box-sizing:border-box; }
++  body { margin:0; font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
++  a { color:var(--link); }
++  code { font-size:13px; }
++  header.top { background:var(--card); border-bottom:1px solid var(--line); box-shadow:var(--shadow); }
++  header.top .in { max-width:1200px; margin:0 auto; padding:12px 20px; display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; }
++  header.top .logo { font-weight:700; font-size:18px; color:var(--ink); text-decoration:none; display:flex; align-items:center; gap:8px; }
++  header.top .logo i { width:26px; height:26px; border-radius:7px; background:var(--brand); color:var(--brand-ink); display:inline-flex; align-items:center; justify-content:center; font-style:normal; font-size:15px; }
++  header.top .sub { color:var(--muted); font-size:13px; margin-left:auto; }
++  main { padding:20px 20px 56px; max-width:1200px; margin:0 auto; }
++  h1 { font-size:22px; margin:6px 0 4px; }
++  h2 { font-size:17px; margin:30px 0 4px; }
++  .hint { color:var(--muted); font-size:13px; margin:0 0 10px; }
++  .crumb { margin:0 0 6px; font-size:14px; }
++  .banner { display:flex; gap:14px; align-items:center; padding:16px 20px; border-radius:var(--radius); border:1px solid; box-shadow:var(--shadow); }
++  .banner .ico { font-size:26px; line-height:1; }
++  .banner b { font-size:17px; display:block; }
++  .banner.bad { background:var(--bad-bg); border-color:var(--bad-line); color:var(--bad); }
++  .banner.ok { background:var(--ok-bg); border-color:var(--ok-line); color:var(--ok); }
++  .band { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:16px; }
++  .stat { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 16px; box-shadow:var(--shadow); }
++  .stat .n { font-size:28px; font-weight:700; line-height:1.15; }
++  .stat .l { font-size:13px; font-weight:600; }
++  .stat .d { font-size:12px; opacity:.85; margin-top:2px; }
++  .tag { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
++  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:12px; }
++  .card { background:var(--card); border:1px solid var(--line); border-top:4px solid #9A4A12; border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow); display:flex; flex-direction:column; gap:4px; }
++  .card.accepted { border-top-color:#1F6B5F; }
++  .card.resolved { border-top-color:#9ca3af; }
++  .card h3 { margin:0; font-size:16px; }
++  .card h3 a { color:var(--ink); text-decoration:none; }
++  .card h3 a:hover { text-decoration:underline; }
++  .card .drift { font-size:13px; color:var(--muted); }
+   .card .meta { color:var(--muted); font-size:13px; }
+-  .alarm { background:#fee2e2; color:var(--warn); border:1px solid #fecaca; border-radius:6px; padding:6px 8px; margin-top:6px; font-weight:600; }
+-  .pending { background:#fef9c3; border:1px solid #fde68a; border-radius:6px; padding:4px 8px; margin-top:6px; font-size:13px; }
+-  .btn { display:inline-block; margin-top:8px; padding:5px 12px; border-radius:6px; border:1px solid #1f2937; background:#1f2937; color:#fff; text-decoration:none; font-size:13px; cursor:pointer; }
+-  .btn.light { background:#fff; color:#1f2937; }
+-  table { border-collapse:collapse; background:var(--card); }
+-  th, td { border-bottom:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; }
+-  th { font-size:12px; color:var(--muted); font-weight:600; }
+-  .label { color:var(--muted); font-size:12px; }
+-  .grid td { padding:0; border:1px solid #fff; }
++  .card .actions { margin-top:auto; padding-top:10px; display:flex; gap:8px; flex-wrap:wrap; }
++  .alarm { background:var(--bad-bg); color:var(--bad); border:1px solid var(--bad-line); border-radius:8px; padding:8px 10px; margin-top:6px; font-weight:600; font-size:14px; }
++  .pending { background:var(--warn-bg); color:var(--warn-ink); border:1px solid var(--warn-line); border-radius:8px; padding:6px 10px; margin-top:6px; font-size:13px; }
++  .btn { display:inline-block; padding:8px 16px; border-radius:8px; border:1px solid var(--brand); background:var(--brand); color:var(--brand-ink); text-decoration:none; font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
++  .btn:hover { filter:brightness(1.08); }
++  .btn.light { background:transparent; color:var(--ink); border-color:var(--line); }
++  .btn.light:hover { background:var(--soft); }
++  .btn:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline:3px solid #60a5fa; outline-offset:2px; }
++  .tablewrap { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); overflow-x:auto; }
++  table { border-collapse:collapse; width:100%; }
++  th, td { border-bottom:1px solid var(--line); padding:9px 12px; text-align:left; vertical-align:top; }
++  tr:last-child td { border-bottom:0; }
++  th { font-size:12px; color:var(--muted); font-weight:600; background:var(--soft); white-space:nowrap; }
++  tr.hit td { background:var(--warn-bg); }
++  .kv th { width:220px; background:transparent; font-size:13px; }
++  .label { color:var(--muted); font-size:13px; }
++  .empty { color:var(--muted); background:var(--card); border:1px dashed var(--line); border-radius:var(--radius); padding:14px 16px; }
++  details { margin-top:10px; }
++  summary { cursor:pointer; font-weight:600; padding:8px 0; }
++  .grid { width:auto; }
++  .grid td { padding:0; border:1px solid var(--card); }
+   .grid td.c { width:22px; height:20px; }
++  .grid td.name { padding:2px 10px; white-space:nowrap; border:0; }
+   .grid th.b { font-size:11px; text-align:center; padding:2px 0; width:22px; }
+   .grid th.mark { background:#fde68a; color:#111; }
+-  .legend span { margin-right:10px; }
+-  form .field { margin:10px 0; }
+-  form label { display:block; font-weight:600; margin-bottom:3px; }
+-  form input, form textarea { width:100%; max-width:520px; padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font:inherit; }
+-  .err { color:var(--warn); font-size:13px; margin-left:4px; }
+-  .warnbox { background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:10px 14px; max-width:720px; }
+-  .scroll { overflow-x:auto; }
++  .legend { display:flex; flex-wrap:wrap; gap:8px 18px; margin:10px 0 0; }
++  .legend li { list-style:none; font-size:13px; }
++  .legend ul { display:contents; }
++  form .field { margin:16px 0; }
++  form label { display:block; font-weight:600; margin-bottom:4px; }
++  form input, form textarea { width:100%; max-width:560px; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--card); color:var(--ink); }
++  form .btnrow { display:flex; gap:8px; margin-top:18px; flex-wrap:wrap; }
++  .err { color:var(--bad); font-size:13px; display:block; margin-top:3px; }
++  .warnbox { background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--ink); border-radius:var(--radius); padding:12px 18px; max-width:720px; }
++  .formcard { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:6px 22px 18px; max-width:760px; box-shadow:var(--shadow); margin-top:14px; }
++  @media (max-width:560px) { main { padding:14px 12px 40px; } .cards { grid-template-columns:1fr; } .kv th { width:120px; } }
+ </style>
+ </head>
+ <body>
+-<header><a href="/">ReadGuard</a><span class="sub">Trang theo dõi · chỉ xem, tự tải lại mỗi 30 giây</span></header>
++<header class="top"><div class="in">
++  <a class="logo" href="/"><i>🛡</i>ReadGuard</a>
++  <span class="sub">Trang quản trị · tự tải lại mỗi 30 giây</span>
++</div></header>
+ <main>
+ {% block body %}{% endblock %}
+ </main>
+diff --git a/cg/web/templates/form.html b/cg/web/templates/form.html
+index 70bfced..a91377b 100644
+--- a/cg/web/templates/form.html
++++ b/cg/web/templates/form.html
+@@ -2,34 +2,38 @@
+ {% import "_macros.html" as M with context %}
+ {% block title %}{{ "Xác nhận" if action == "accept" else "Mở lại" }} {{ iid }} · ReadGuard{% endblock %}
+ {% block body %}
+-<p><a href="/su-co/{{ quote(iid) }}">← Sự cố {{ iid }}</a></p>
++<p class="crumb"><a href="/su-co/{{ quote(iid) }}">← Sự cố {{ iid }}</a></p>
+ {% if action == "accept" %}
+-<h2>Xác nhận không phải lỗi: {{ iid }}</h2>
++<h1>Xác nhận không phải lỗi</h1>
++<p class="hint">Sự cố {{ iid }}. Dùng khi thay đổi này là hợp lệ (ví dụ nguồn thêm giá trị mới có chủ đích).</p>
+ <div class="warnbox">
+ <p><b>{{ c.warning }}</b></p>
+ {% if c.reports %}<p>Báo cáo sẽ về bình thường từ lô {{ c.N }}:</p>
+-<ul>{% for r in c.reports %}<li>{% if r.isascii() %}<code>{{ r }}</code>{% else %}{{ r }}{% endif %}</li>{% endfor %}</ul>
++<ul>{% for r in c.reports %}<li>{{ M.name(r) }}</li>{% endfor %}</ul>
+ {% else %}<p>Hiện không có báo cáo nào đang bị sự cố này ảnh hưởng.</p>{% endif %}
+ </div>
+ {% else %}
+-<h2>Mở lại: {{ iid }}</h2>
++<h1>Mở lại sự cố</h1>
++<p class="hint">Sự cố {{ iid }}.</p>
+ <div class="warnbox">
+ <p><b>Từ lô {{ c.N }}, lỗi này được xử lý lại như trước khi xác nhận</b>{% if accepted %} (đang xác nhận từ lô {{ accepted.since }} bởi {{ accepted.actor }}: {{ accepted.reason }}){% endif %}. Quyết định của các lô đã qua không đổi.</p>
+ </div>
+ {% endif %}
+-{% if errors.form %}<p class="alarm">{{ errors.form }}</p>{% endif %}
+-<form method="post">
++{% if errors.form %}<p class="alarm">{{ errors.form }} <a href="/su-co/{{ quote(iid) }}/{{ 'xac-nhan' if action == 'accept' else 'mo-lai' }}">Tải lại trang</a></p>{% endif %}
++<form method="post" class="formcard">
+   {% if action == "accept" %}<input type="hidden" name="seen_batch" value="{{ c.B }}"><input type="hidden" name="seen_values" value="{{ c.seen_values }}">{% endif %}
+   <div class="field">
+     <label for="actor">Tên người {{ "xác nhận" if action == "accept" else "mở lại" }}</label>
+-    <input id="actor" name="actor" value="{{ actor }}" required>{% if errors.actor %}<span class="err">{{ errors.actor }}</span>{% endif %}
++    <input id="actor" name="actor" value="{{ actor }}" placeholder="Ví dụ: Lan" autocomplete="name" required>{% if errors.actor %}<span class="err">{{ errors.actor }}</span>{% endif %}
+   </div>
+   <div class="field">
+     <label for="reason">Lý do (bắt buộc)</label>
+-    <textarea id="reason" name="reason" rows="3" required>{{ reason }}</textarea>{% if errors.reason %}<span class="err">{{ errors.reason }}</span>{% endif %}
++    <textarea id="reason" name="reason" rows="3" placeholder="Vì sao bạn quyết định như vậy? Ghi lại để người sau hiểu." required>{{ reason }}</textarea>{% if errors.reason %}<span class="err">{{ errors.reason }}</span>{% endif %}
+   </div>
+-  <button class="btn" type="submit">{{ "Xác nhận không phải lỗi" if action == "accept" else "Mở lại" }}</button>
+-  <a class="btn light" href="/su-co/{{ quote(iid) }}">Hủy</a>
++  <div class="btnrow">
++    <button class="btn" type="submit">{{ "Xác nhận không phải lỗi" if action == "accept" else "Mở lại" }}</button>
++    <a class="btn light" href="/su-co/{{ quote(iid) }}">Hủy</a>
++  </div>
++  <p class="hint" style="margin-top:14px">Thao tác có hiệu lực từ lô kế tiếp mà dịch vụ xử lý (dự kiến lô {{ c.N }}); bấm lại lần nữa không tạo thêm bản ghi.</p>
+ </form>
+-<p class="label">Thao tác có hiệu lực từ lô kế tiếp mà dịch vụ xử lý (dự kiến lô {{ c.N }}); bấm lại lần nữa không tạo thêm bản ghi.</p>
+ {% endblock %}
+diff --git a/cg/web/templates/incident.html b/cg/web/templates/incident.html
+index 74bd307..1cdf0f7 100644
+--- a/cg/web/templates/incident.html
++++ b/cg/web/templates/incident.html
+@@ -3,29 +3,32 @@
+ {% set refresh = true %}
+ {% block title %}Sự cố {{ iid }} · ReadGuard{% endblock %}
+ {% block body %}
+-<p><a href="/">← Trang chính</a></p>
+-<h2>Sự cố {{ iid }}</h2>
++<p class="crumb"><a href="/">← Trang chính</a></p>
++<h1>Sự cố {% if d.info %}{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}{% endif %}</h1>
++<p class="hint">Mã {{ iid }}</p>
+ {% if d.info %}
+-<table>
++<div class="tablewrap"><table class="kv">
+ <tr><th>Bảng.cột</th><td>{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}</td></tr>
+ <tr><th>Kiểu lỗi</th><td>{{ d.drift }} (chắc chắn: {{ d.info.certainty }})</td></tr>
+-{% if d.vals %}<tr><th>Giá trị lạ</th><td>{% for v in d.vals %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
++{% if d.vals %}<tr><th>Giá trị lạ</th><td>{{ M.values(d.vals) }}</td></tr>{% endif %}
+ <tr><th>Từ lô</th><td>{{ d.info.start_batch }}</td></tr>
+ <tr><th>Thấy lần cuối ở lô</th><td>{{ d.info.batch }}{% if d.info.batch < d.B and not d.accepted %} (đã đóng ở lô {{ d.info.batch + 1 }}){% endif %}</td></tr>
+ <tr><th>Dòng nghi lỗi hiện tại</th><td>{{ d.info.n_suspect_cur if d.info.n_suspect_cur == d.info.n_suspect_cur else "—" }}</td></tr>
+-<tr><th>Trạng thái</th><td>{% if d.accepted %}<b>Đã xác nhận không phải lỗi</b> từ lô {{ d.accepted.since }} bởi {{ d.accepted.actor }}: {{ d.accepted.reason }}{% elif d.info.batch == d.B %}Đang mở{% else %}Đã đóng (dữ liệu đã sạch){% endif %}</td></tr>
+-</table>
+-{% else %}<p class="label">Không tìm thấy sự cố này trong gate_incidents.</p>{% endif %}
++<tr><th>Trạng thái</th><td>{% if d.accepted %}<b>Đã xác nhận không phải lỗi</b> từ lô {{ d.accepted.since }} bởi {{ d.accepted.actor }}: {{ d.accepted.reason }}{% elif d.info.batch == d.B %}<b>Đang mở</b>{% else %}Đã đóng (dữ liệu đã sạch){% endif %}</td></tr>
++</table></div>
++{% else %}<div class="empty">Không tìm thấy sự cố này trong gate_incidents.</div>{% endif %}
+ {% for p in d.pending %}<div class="pending">Đang chờ áp dụng ở lô kế tiếp: {{ "xác nhận" if p.action == "accept" else "mở lại" }} bởi {{ p.actor }}</div>{% endfor %}
++<p>
+ {% if d.accepted %}<a class="btn light" href="/su-co/{{ quote(iid) }}/mo-lai">Mở lại</a>
+ {% elif d.info and d.info.batch == d.B %}<a class="btn" href="/su-co/{{ quote(iid) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
++</p>
+ 
+ <h2>Báo cáo bị ảnh hưởng, chế độ qua từng lô</h2>
+-{% if d.reports %}{{ M.grid(d.reports, d.grid, d.batches, d.marks) }}{% else %}<p class="label">Không có báo cáo nào đọc cột này.</p>{% endif %}
++{% if d.reports %}{{ M.grid(d.reports, d.grid, d.batches, d.marks) }}{% else %}<div class="empty">Không có báo cáo nào đọc cột này.</div>{% endif %}
+ 
+ <h2>Nhật ký thao tác</h2>
+ {% if d.log %}
+-<table>
++<div class="tablewrap"><table>
+ <thead><tr><th>Thời điểm yêu cầu (UTC)</th><th>Sự cố</th><th>Thao tác</th><th>Người</th><th>Lý do</th><th>Hiệu lực</th></tr></thead>
+ <tbody>
+ {% for a in d.log %}<tr>
+@@ -35,6 +38,6 @@
+ <td>{% if a.effective_batch is not none %}từ lô {{ a.effective_batch }} ({{ {"applied": "đã áp dụng", "noop": "không đổi gì", "unknown_incident": "không tìm thấy sự cố"}[a.outcome] }}){% else %}—{% endif %}</td>
+ </tr>{% endfor %}
+ </tbody>
+-</table>
+-{% else %}<p class="label">Chưa có thao tác nào.</p>{% endif %}
++</table></div>
++{% else %}<div class="empty">Chưa có thao tác nào.</div>{% endif %}
+ {% endblock %}
+diff --git a/cg/web/templates/index.html b/cg/web/templates/index.html
+index 263e051..ee9c4c8 100644
+--- a/cg/web/templates/index.html
++++ b/cg/web/templates/index.html
+@@ -1,37 +1,52 @@
+ {% extends "base.html" %}
+ {% import "_macros.html" as M with context %}
+ {% set refresh = true %}
++{% set hit = p.reports|selectattr("hit")|list %}
++{% set rest = p.reports|rejectattr("hit")|list %}
+ {% block body %}
++{% if p.open_cards %}
++<div class="banner bad"><span class="ico">⚠</span><div><b>Có {{ p.open_cards|length }} sự cố đang mở, {{ hit|length }} báo cáo bị ảnh hưởng</b>
++Xem từng sự cố bên dưới: nếu đó là thay đổi hợp lệ, bấm "Xác nhận không phải lỗi".</div></div>
++{% else %}
++<div class="banner ok"><span class="ico">✓</span><div><b>Mọi thứ bình thường</b>Không có sự cố đang mở, các báo cáo đang hiện số mới nhất.</div></div>
++{% endif %}
++
+ <div class="band">
+   <div class="stat"><div class="n">{{ p.batch if p.batch >= 0 else "—" }}</div><div class="l">Lô hiện tại</div></div>
+   <div class="stat"><div class="n">{{ p.open_cards|length }}</div><div class="l">Sự cố đang mở</div></div>
+   {% for m in BOXES %}{% set i = MODES[m] %}
+-  <div class="stat" style="background:{{ i[1] }};color:{{ i[2] }}"><div class="n">{{ p.counts[m] }}</div><div class="l" style="color:{{ i[2] }}">{{ i[0] }}</div></div>
++  <div class="stat" style="background:{{ i[1] }};color:{{ i[2] }}"><div class="n">{{ p.counts[m] }}</div><div class="l">Báo cáo {{ i[0] }}</div><div class="d">{{ MODE_HELP[m] }}</div></div>
+   {% endfor %}
+-  {% if p.counts["warn"] %}<div class="stat"><div class="n">{{ p.counts["warn"] }}</div><div class="l">Cảnh báo</div></div>{% endif %}
+ </div>
+ 
+ <h2>Sự cố đang mở</h2>
++<p class="hint">Dữ liệu nguồn có thay đổi lạ. Báo cáo dính cột đó được xử lý tự động cho tới khi bạn quyết định.</p>
+ {% if p.open_cards %}<div class="cards">{% for c in p.open_cards %}{{ M.card(c) }}{% endfor %}</div>
+-{% else %}<p class="label">Không có sự cố đang mở.</p>{% endif %}
++{% else %}<div class="empty">Không có sự cố đang mở.</div>{% endif %}
+ 
+-<h2>Đã đóng gần đây</h2>
++<h2>Đã xử lý / đã đóng gần đây</h2>
+ {% if p.closed_cards %}<div class="cards">{% for c in p.closed_cards %}{{ M.card(c) }}{% endfor %}</div>
+-{% else %}<p class="label">Chưa có.</p>{% endif %}
++{% else %}<div class="empty">Chưa có.</div>{% endif %}
+ 
+ <h2>Báo cáo ở lô {{ p.batch }}</h2>
+-<table>
+-<thead><tr><th>Báo cáo</th><th>Chế độ</th><th>Lý do</th><th>Đang hiện số tới lô</th></tr></thead>
+-<tbody>
+-{% for r in p.reports %}<tr>
+-<td>{% if r.report_id.isascii() %}<code>{{ r.report_id }}</code>{% else %}{{ r.report_id }}{% endif %}</td>
++<p class="hint">Báo cáo bị ảnh hưởng nằm trên cùng, tô vàng. Rê chuột lên nhãn chế độ để xem nghĩa.</p>
++{% macro rows(rs) %}{% for r in rs %}<tr{% if r.hit %} class="hit"{% endif %}>
++<td>{{ M.name(r.report_id) }}</td>
+ <td>{{ M.tag(r.mode) }}</td>
+ <td>{{ r.reason }}{% if r.label %}<div class="label">{{ r.label }}</div>{% endif %}</td>
+ <td>{{ r.read_batch }}</td>
+-</tr>{% endfor %}
+-</tbody>
+-</table>
++</tr>{% endfor %}{% endmacro %}
++{% set head %}<thead><tr><th>Báo cáo</th><th>Chế độ</th><th>Lý do</th><th>Đang hiện số tới lô</th></tr></thead>{% endset %}
++{% if hit %}
++<div class="tablewrap"><table>{{ head }}<tbody>{{ rows(hit) }}</tbody></table></div>
++{% if rest %}<details><summary>Báo cáo không bị ảnh hưởng ({{ rest|length }})</summary>
++<div class="tablewrap"><table>{{ head }}<tbody>{{ rows(rest) }}</tbody></table></div></details>{% endif %}
++{% else %}
++<div class="tablewrap"><table>{{ head }}<tbody>{{ rows(rest) }}</tbody></table></div>
++{% endif %}
+ 
+ <h2>Lịch sử theo lô</h2>
++<details><summary>Xem lưới chế độ của từng báo cáo qua các lô</summary>
+ {{ M.grid(p.reports|map(attribute="report_id")|list, p.grid, p.batches, p.marks) }}
++</details>
+ {% endblock %}
+diff --git a/cg/web/view.py b/cg/web/view.py
+index 3cd26b5..d931eb8 100644
+--- a/cg/web/view.py
++++ b/cg/web/view.py
+@@ -28,6 +28,14 @@ MODES = {
+     "warn": ("warn", "#FDE2E2", "#991B1B"),
+ }
+ BOXES = ["full", "pass", "clean", "pin", "warn"]
++# Nghĩa của từng chế độ bằng lời thường (hiện ở chú giải, ô tổng quan, và khi rê chuột).
++MODE_HELP = {
++    "full": "Không dính cột lỗi: hiện số mới nhất.",
++    "pass": "Dính cột lỗi nhưng kết quả gần như không đổi: vẫn hiện số mới.",
++    "clean": "Đã bỏ qua các dòng nghi lỗi rồi mới tính số.",
++    "pin": "Chưa chắc chắn: tạm giữ số của lô trước sự cố.",
++    "warn": "Hiện số chưa xử lý, kèm cảnh báo.",
++}
+ RECENT = 10  # "đã đóng gần đây": trong 10 lô
+ SPIKE = 3.0  # bộ đếm bất thường: lô mới nhất gấp 3 lần trung vị các lô trước (kể từ lô hiệu lực)
+ SPIKE_MIN = 10  # và ít nhất 10 dòng

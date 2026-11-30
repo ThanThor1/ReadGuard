@@ -1,0 +1,8 @@
+id: qty_total
+dashboard: ops
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT SUM(l_quantity) AS v FROM lineitem

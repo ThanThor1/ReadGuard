@@ -1,0 +1,11 @@
+id: top3_priority_recent_gross
+dashboard: sales
+kind: topk
+keys:
+- o_orderpriority
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT o.o_orderpriority, SUM(li.l_extendedprice) AS v FROM orders o JOIN lineitem
+  li ON o.o_orderkey = li.l_orderkey WHERE o.o_orderdate > DATE '1998-08-02' GROUP
+  BY 1 ORDER BY 2 DESC, 1 LIMIT 3

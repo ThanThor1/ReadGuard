@@ -132,6 +132,22 @@ class StreamGenerator:
             if dirty is not None and not S.same_value(clean[col], dirty[col]):
                 emit("lineitem", "u", clean, {**dirty, col: clean[col]})
 
+    # ---- cập nhật một dòng hàng ---------------------------------------------------------------
+    def _update_line(self, b: int, op: Op, state: dict, emit) -> None:
+        """Thao tác `return` hoặc `price` trên một dòng hàng. Tách riêng để thực nghiệm mới (experiments/rgx/gen.py)
+        thay cách chèn lỗi vào sự kiện cập nhật mà không chép lại cả vòng lặp của lô."""
+        spec = self.cfg.drift
+        if op.kind == "return":
+            clean = {**state["clean"]["lineitem"][op.key], **op.values}
+            ch = inject.inject_update(spec, b, self.rng_inj, "return", op.values)
+            emit("lineitem", "u", clean, {**state["dirty"]["lineitem"][op.key], **ch})
+            return
+        cur = state["clean"]["lineitem"][op.key]
+        new = money(cur["l_extendedprice"] * Decimal(repr(1 + op.values["u"])))
+        values = {"l_extendedprice": new}
+        ch = inject.inject_update(spec, b, self.rng_inj, "price", values)
+        emit("lineitem", "u", {**cur, **values}, {**state["dirty"]["lineitem"][op.key], **ch})
+
     # ---- một lô ------------------------------------------------------------------------------
     def batch(self, b: int) -> BatchEvents:
         cfg, spec = self.cfg, self.cfg.drift
@@ -183,18 +199,8 @@ class StreamGenerator:
             elif op.kind == "ins_line":
                 dirty = inject.inject_line_insert(spec, b, self.rng_inj, op.values)
                 emit("lineitem", "c", op.values, dirty)
-            elif op.kind == "return":
-                clean = {**state["clean"]["lineitem"][op.key], **op.values}
-                ch = inject.inject_update(spec, b, self.rng_inj, "return", op.values)
-                emit("lineitem", "u", clean, {**state["dirty"]["lineitem"][op.key], **ch})
-            elif op.kind == "price":
-                cur = state["clean"]["lineitem"][op.key]
-                new = money(cur["l_extendedprice"] * Decimal(repr(1 + op.values["u"])))
-                values = {"l_extendedprice": new}
-                ch = inject.inject_update(spec, b, self.rng_inj, "price", values)
-                emit(
-                    "lineitem", "u", {**cur, **values}, {**state["dirty"]["lineitem"][op.key], **ch}
-                )
+            elif op.kind in ("return", "price"):
+                self._update_line(b, op, state, emit)
             elif op.kind == "close":
                 emit(
                     "orders",

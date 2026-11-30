@@ -1,0 +1,14 @@
+# Ba cụm dashboard có ràng buộc đối chiếu (Bước 3). Ràng buộc đúng trên dữ liệu sạch; vi phạm khi hai vế lệch
+# tương đối quá ε trên số ĐANG HIỂN THỊ.
+#   sum:   total == tổng cột v của các nhóm trong parts
+#   ratio: value == num / den
+#   diff:  value == a - b
+sales:            # Doanh thu đơn mới
+  - {type: sum, total: recent_gross, parts: recent_gross_by_shipmode}
+  - {type: ratio, value: recent_avg_price, num: recent_gross, den: recent_lines}
+returns:          # Trả hàng gần đây
+  - {type: ratio, value: recent_return_rate, num: recent_returned_lines, den: shipped_since_1995}
+pricing:          # Chiết khấu đơn mới
+  - {type: diff, value: recent_net_revenue, a: recent_gross, b: recent_discount_amount}
+  - {type: sum, total: recent_net_revenue, parts: recent_net_by_shipmode}
+  - {type: ratio, value: recent_avg_discount_zero, num: recent_sum_discount_zero, den: recent_lines}

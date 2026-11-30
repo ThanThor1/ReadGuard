@@ -1,0 +1,8 @@
+id: net_revenue_total
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT SUM(l_extendedprice * (1 - l_discount)) AS v FROM lineitem

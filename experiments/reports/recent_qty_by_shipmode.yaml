@@ -1,0 +1,11 @@
+id: recent_qty_by_shipmode
+dashboard: sales
+kind: grouped
+keys:
+- l_shipmode
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT li.l_shipmode, SUM(li.l_quantity) AS v FROM orders o JOIN lineitem li
+  ON o.o_orderkey = li.l_orderkey WHERE o.o_orderdate > DATE '1998-08-02' GROUP BY
+  1

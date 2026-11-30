@@ -1,0 +1,8 @@
+id: gross_total
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT SUM(l_extendedprice) AS v FROM lineitem

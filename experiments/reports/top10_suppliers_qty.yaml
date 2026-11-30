@@ -1,0 +1,10 @@
+id: top10_suppliers_qty
+dashboard: ops
+kind: topk
+keys:
+- l_suppkey
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT l_suppkey, SUM(l_quantity) AS v FROM lineitem GROUP BY 1 ORDER BY 2 DESC,
+  1 LIMIT 10

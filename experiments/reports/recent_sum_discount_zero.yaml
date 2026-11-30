@@ -1,0 +1,9 @@
+id: recent_sum_discount_zero
+dashboard: pricing
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: SELECT SUM(COALESCE(li.l_discount, 0)) AS v FROM orders o JOIN lineitem li ON
+  o.o_orderkey = li.l_orderkey WHERE o.o_orderdate > DATE '1998-08-02'
