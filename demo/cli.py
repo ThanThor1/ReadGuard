@@ -109,6 +109,54 @@ def _check_trino(a) -> int:
     return 0 if not out["mismatch"] else 1
 
 
+def _pipeline_cfg(a):
+    from demo.pipeline.app import load
+
+    return load(a.config, a.sf)
+
+
+def _app(a) -> int:
+    from demo.pipeline import app
+
+    cfg = _pipeline_cfg(a)
+    if a.reset:
+        app.reset(cfg, a.seed)
+        return 0
+    app.write(cfg, a.seed, a.until, a.next, a.wait)
+    return 0
+
+
+def _compare(a) -> int:
+    from demo.pipeline.compare import update
+
+    print(f"report_compare: {update()} dòng")
+    return 0
+
+
+def _check_pipeline(a) -> int:
+    from demo.pipeline.check import check_pipeline
+
+    out = check_pipeline(_pipeline_cfg(a), a.seed)
+    lg = out["logs"]
+    static_bad = sum(v["only_sim"] + v["only_iceberg"] for v in out["static"].values())
+    print(
+        f"check-pipeline: nhật ký {lg['events_sim']} sự kiện (Iceberg {lg['events_iceberg']}), khác {lg['n_diff']}, "
+        f"thứ tự khác {lg['n_order_diff']}, _lsn trùng {lg['lsn_duplicates']}, _lsn không tăng "
+        f"{lg['lsn_not_increasing']}, bảng tĩnh khác {static_bad}; quyết định {out['pairs_compared']} cặp, khác "
+        f"{out['decision_diff']}"
+    )
+    bad = lg["n_diff"] + lg["n_order_diff"] + lg["lsn_duplicates"] + lg["lsn_not_increasing"]
+    return 0 if bad + static_bad + out["decision_diff"] == 0 else 1
+
+
+def _dieu_khien(a) -> int:
+    from demo.pipeline.web import serve
+
+    print(f"Trang điều khiển: http://localhost:{a.port}/", flush=True)
+    serve(_pipeline_cfg(a), a.seed, a.port, a.host)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m demo", description="Demo của ReadGuard")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -225,6 +273,53 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--run", required=True)
     ck.add_argument("--batches", default="5,12,15,20,30")
     ck.set_defaults(fn=_check_trino)
+
+    from demo.pipeline.app import DEFAULT_CONFIG
+
+    def pipeline_args(x):
+        x.add_argument("--config", default=str(DEFAULT_CONFIG), help="cấu hình của bộ mô phỏng")
+        x.add_argument("--seed", type=int, default=0)
+        x.add_argument("--sf", type=float, help="đổi SF của cấu hình (ví dụ 0.01 để chạy nhanh)")
+
+    ap_ = sub.add_parser(
+        "app",
+        help="Demo đủ đường ống: ứng dụng ghi luồng của bộ mô phỏng vào Postgres nguồn, mỗi lô một giao dịch",
+    )
+    pipeline_args(ap_)
+    g3 = ap_.add_mutually_exclusive_group()
+    g3.add_argument("--until", type=int, help="ghi tới lô B (mặc định: lô cuối)")
+    g3.add_argument("--next", action="store_true", help="ghi thêm đúng một lô")
+    g3.add_argument(
+        "--reset",
+        action="store_true",
+        help="xóa Postgres nguồn và namespace Iceberg (dừng cdc, readguard trước; dùng deploy/duong_ong.sh reset)",
+    )
+    ap_.add_argument(
+        "--wait",
+        action="store_true",
+        help="sau mỗi lô đợi CDC và ReadGuard, cập nhật report_compare, ghi thời gian từng chặng",
+    )
+    ap_.set_defaults(fn=_app)
+
+    cp = sub.add_parser(
+        "compare", help="Dựng lại report_compare cho dashboard của demo đủ đường ống"
+    )
+    cp.set_defaults(fn=_compare)
+
+    cpl = sub.add_parser(
+        "check-pipeline",
+        help="So nhật ký Iceberg do Debezium sinh và quyết định của dịch vụ với bộ mô phỏng và đường DuckDB",
+    )
+    pipeline_args(cpl)
+    cpl.set_defaults(fn=_check_pipeline)
+
+    dk = sub.add_parser(
+        "dieu-khien", help="Trang điều khiển của demo đủ đường ống (bấm ghi lô, xem từng chặng)"
+    )
+    pipeline_args(dk)
+    dk.add_argument("--port", type=int, default=18095)
+    dk.add_argument("--host", default="127.0.0.1", help="0.0.0.0 khi chạy trong container")
+    dk.set_defaults(fn=_dieu_khien)
     return p
 
 

@@ -69,7 +69,8 @@ bench/metrics.py, plots.py, report.py   gộp seed, biểu đồ, BAO_CAO_BENCHM
 ## Demo quanh sản phẩm
 
 ```
-demo/deploy/    docker compose: MinIO, Iceberg REST, Trino, Superset
+demo/deploy/    docker compose: MinIO, Iceberg REST, Trino, Superset, (M18) Postgres nguồn, bộ nạp CDC, dịch vụ ReadGuard
+demo/pipeline/  (M18) đủ đường ống: ứng dụng → Postgres → Debezium → Iceberg → ReadGuard → Superset
 demo/load.py    sinh lại một lần chạy của benchmark, nạp vào Iceberg, mỗi lô một snapshot
 demo/serve.py   chạy cg.engines.trino.TrinoGate từng lô, thêm bảng cho dashboard và so với DuckDB
 demo/deploy/superset/build_dashboard.py  dựng dashboard đọc report_results, report_compare
@@ -153,6 +154,13 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `demo/tlc/report.py` | Báo cáo nghiên cứu trường hợp `demo/tlc/BAO_CAO_TLC.md` (`python -m demo tlc`, M15) |
 | `demo/load.py` | Dữ liệu giả lập vào Iceberg thế nào? |
 | `demo/serve.py` | Chạy cổng trên Trino kèm bảng cho dashboard và so với DuckDB |
+| `demo/pipeline/source.py` | Postgres nguồn (M18): bảng, publication, slot; sự kiện nhật ký → câu SQL |
+| `demo/pipeline/app.py` | Ứng dụng nghiệp vụ (M18): thực hiện luồng có lỗi của bộ mô phỏng lên Postgres, mỗi lô một giao dịch |
+| `demo/pipeline/cdc.py` | Bộ nạp CDC (M18): Debezium nhúng → journal → nhật ký Iceberg, mỗi lô một snapshot gắn tag |
+| `demo/pipeline/compare.py` | Bảng `report_compare` cho dashboard của đường ống (M18); đợi một lô qua CDC và ReadGuard |
+| `demo/pipeline/check.py` | Kiểm tra cầu nối (M18): nhật ký Debezium và quyết định của dịch vụ có trùng bộ mô phỏng, DuckDB không? |
+| `demo/pipeline/ops.py` | Đặt lại đường ống và dựng dashboard từ trong container `app` (Docker Engine API qua socket) (M18) |
+| `demo/pipeline/web.py` | Trang điều khiển demo đủ đường ống (M18): bấm ghi lô, xem từng chặng |
 | `demo/check.py` | Mọi biến thể trên Trino có khớp DuckDB không? (T2) |
 | `demo/deploy/superset/build_dashboard.py` | Dashboard Superset dựng qua REST API |
 | `demo/deploy/superset/superset_config.py` | Cấu hình Superset trong container |

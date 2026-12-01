@@ -1,4 +1,6 @@
-# Hạ tầng M7 (SPEC §14): MinIO + Iceberg REST catalog + Trino + Superset. Không có Postgres nguồn, không Debezium.
+# Hạ tầng M7 (SPEC §14): MinIO + Iceberg REST catalog + Trino + Superset, cộng (M18) Postgres nguồn `source-db` và bộ
+# nạp CDC `cdc` (Debezium nhúng): dữ liệu đi Postgres → Debezium → Iceberg → dịch vụ ReadGuard → Superset.
+# `python -m demo load-trino` vẫn ghi thẳng nhật ký vào Iceberg như trước (công cụ tái lập nhanh, không qua OLTP/CDC).
 # Image, phiên bản và cấu hình chép từ demo/ (đã chạy thật, NOTES.md). Project riêng `cg-m7`, cổng riêng (.env),
 # nên chạy song song được với stack cũ `readguard-demo`.
 # Dựng: cd deploy && cp .env.example .env && ./khoi_dong.sh
@@ -98,7 +100,7 @@ services:
     mem_limit: 1200m
 
   # Dịch vụ ReadGuard + trang theo dõi (M12–M13, SPEC §19.5, §20): xử lý từng lô mới đã nạp vào namespace CG_SVC_NS
-  # (chỉ cần nhật ký CDC: `demo load-trino --logs-only`), tự chạy bộ phát hiện, đầu mỗi lô áp dụng thao tác. Namespace riêng (mặc định cg_svc) để không ghi chồng report_results của
+  # (chỉ cần nhật ký CDC: do `cdc` ghi (M18), hoặc `demo load-trino --logs-only`; không dùng cả hai cùng lúc), tự chạy bộ phát hiện, đầu mỗi lô áp dụng thao tác. Namespace riêng (mặc định cg_svc) để không ghi chồng report_results của
   # `python -m demo serve-trino` (namespace cg, cg_unit).
   readguard:
     build: {context: ../.., dockerfile: demo/deploy/readguard/Dockerfile}
@@ -116,8 +118,78 @@ services:
     # Bộ phát hiện chạy trong dịch vụ giữ một bản nhật ký và trạng thái trong DuckDB cục bộ (SF 0.1: vài trăm MB).
     mem_limit: 2g
 
+  # M18: Postgres nguồn (OLTP), KHÁC catalog-db của Iceberg. `wal_level=logical` cho Debezium. Bảng, publication và
+  # slot do ứng dụng (`python -m demo app`) tạo trước lô 0.
+  source-db:
+    image: postgres:16.14
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${SOURCE_DB_PASSWORD:-shop}
+      POSTGRES_DB: shop
+    ports: ["127.0.0.1:${SOURCE_DB_PORT:-15432}:5432"]
+    volumes: [sourcepg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shop", "-d", "shop"]
+      interval: 3s
+      retries: 30
+    mem_limit: 384m
+
+  # M18: bộ nạp CDC (demo/pipeline/cdc.py): ghi thêm vào nhật ký Iceberg của namespace mà dịch vụ ReadGuard xử lý.
+  cdc:
+    build: {context: ../.., dockerfile: demo/deploy/cdc/Dockerfile}
+    image: cg-m7-cdc:3.6.3
+    environment:
+      <<: *s3-env
+      CG_NAMESPACE: ${CG_SVC_NS:-cg_svc}
+      CG_S3_KEY: ${MINIO_USER:-minioadmin}
+      CG_S3_SECRET: ${MINIO_PASSWORD:-minioadmin}
+      CG_PG_PASSWORD: ${SOURCE_DB_PASSWORD:-shop}
+    volumes: [cdcstate:/state]
+    depends_on:
+      source-db: {condition: service_healthy}
+      iceberg-rest: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: ${CDC_MEM:-768m}
+
+  # M18: ứng dụng nghiệp vụ + trang điều khiển demo (http://localhost:18095): sinh luồng của bộ mô phỏng, ghi vào
+  # source-db. Nút "Đặt lại" dừng/bật cdc, readguard qua Docker Engine API (socket gắn vào) và xóa trạng thái của chúng
+  # (hai volume gắn vào) như duong_ong.sh reset. Chỉ dùng trên máy demo.
+  app:
+    build: {context: ../.., dockerfile: demo/deploy/app/Dockerfile}
+    image: cg-m7-app:m18
+    environment:
+      <<: *s3-env
+      CG_NAMESPACE: ${CG_SVC_NS:-cg_svc}
+      CG_S3_KEY: ${MINIO_USER:-minioadmin}
+      CG_S3_SECRET: ${MINIO_PASSWORD:-minioadmin}
+      CG_PG_PASSWORD: ${SOURCE_DB_PASSWORD:-shop}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-admin}
+      SUPERSET_PORT: ${SUPERSET_PORT:-18088}
+      CG_WEB_PORT: ${CG_WEB_PORT:-18090}
+      MINIO_CONSOLE_PORT: ${MINIO_CONSOLE_PORT:-19001}
+      COMPOSE_PROJECT: cg-m7
+      DEMO_CONFIG: ${DEMO_CONFIG:-}
+      DEMO_SEED: ${DEMO_SEED:-0}
+      DEMO_SF: ${DEMO_SF:-}
+    ports: ["127.0.0.1:${APP_PORT:-18095}:18095"]
+    volumes:
+      - appdata:/data
+      - cdcstate:/cdcstate
+      - cgstate:/cgstate
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      source-db: {condition: service_healthy}
+      iceberg-rest: {condition: service_healthy}
+    # Sinh luồng SF 0,1 (DuckDB) và COPY lô 0 cần khoảng 1 GB lúc đỉnh.
+    mem_limit: ${APP_MEM:-1536m}
+    ulimits: {nofile: {soft: 65536, hard: 65536}}
+
 volumes:
   cgstate:
+  appdata:
+  cdcstate:
+  sourcepg:
   miniodata:
   catalogpg:
   supersetdata:

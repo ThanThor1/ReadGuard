@@ -1,7 +1,17 @@
-# Chỉ dùng cho image ReadGuard (demo/deploy/readguard/Dockerfile, ngữ cảnh = gốc repo).
+# Ngữ cảnh build (gốc repo) của các image demo: readguard (cg, bench/reports, bench/readguard.yaml), cdc (thêm
+# demo/pipeline) và app (M18: cg, bench, demo, cấu hình kịch bản). Không gửi cache, kết quả chạy, dữ liệu.
 *
 !cg/
-!bench/reports/
-!bench/readguard.yaml
-cg/**/__pycache__
+!bench/
+!demo/
+!archive/2026-11-18_pilot/configs/
+**/__pycache__
+**/*.egg-info
 cg/cg.egg-info
+bench/cache
+bench/runs*
+bench/hinh_thuc_nghiem
+bench/thuc_nghiem/runs*
+demo/deploy/data
+demo/tlc/cache
+demo/docs/anh

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Dựng hạ tầng M7 rồi đợi mọi container `healthy` (SPEC §14). Chạy từ bất kỳ đâu: demo/deploy/khoi_dong.sh
+# Dựng hạ tầng M7 (cộng Postgres nguồn và bộ nạp CDC của M18) rồi đợi mọi container `healthy` (SPEC §14). Chạy từ bất kỳ đâu: demo/deploy/khoi_dong.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f .env ] || cp .env.example .env
@@ -22,4 +22,7 @@ Iceberg REST: http://localhost:${ICEBERG_REST_PORT}
 MinIO:        http://localhost:${MINIO_CONSOLE_PORT}  (${MINIO_USER} / mật khẩu trong .env)
 Superset:     http://localhost:${SUPERSET_PORT}/superset/dashboard/readguard/  (admin / mật khẩu trong .env)
 ReadGuard: http://localhost:${CG_WEB_PORT}/   (trang theo dõi; dịch vụ xử lý namespace ${CG_SVC_NS})
+Postgres nguồn: 127.0.0.1:${SOURCE_DB_PORT:-15432} (shop/shop)
+
+>>> DEMO ĐỦ ĐƯỜNG ỐNG: http://localhost:${APP_PORT:-18095}/  (bấm "Ghi lô tiếp theo")
 MSG

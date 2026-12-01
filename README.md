@@ -156,6 +156,28 @@ Kịch bản trình bày 5 phút, hai màn: [`demo/docs/KICH_BAN_DEMO.md`](demo/
 ở chế độ production và RAM: `archive/2026-11-18_pilot/PILOT.md` (mục "M7"). Cú pháp hạ tầng đã kiểm: [`demo/NOTES.md`](demo/NOTES.md).
 Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) hoặc `down -v` (xóa dữ liệu).
 
+## Demo đủ đường ống (M18): Postgres → Debezium → Iceberg → ReadGuard → Superset
+
+Mọi thành phần chạy trong `demo/deploy/docker-compose.yml`: `app` (ứng dụng bán hàng + trang điều khiển) ghi vào
+`source-db` (**Postgres 16.14**), mỗi lô một giao dịch; `cdc` (**Debezium 3.6.3** nhúng) đọc WAL và ghi thêm vào nhật ký
+**Iceberg** (MinIO + REST catalog); `readguard` (dịch vụ, bộ phát hiện bằng luật) quyết định từng báo cáo trên
+**Trino 480**; `superset` (**6.0.0**) hiện kết quả. Lỗi được chèn ngay ở nguồn: luồng là luồng có lỗi của bộ mô phỏng
+benchmark (cùng cấu hình, seed).
+
+```bash
+demo/deploy/khoi_dong.sh        # một lệnh: build (lần đầu cần mạng) và bật mọi container, đợi healthy
+```
+
+Rồi mở **http://localhost:18095/**: bấm "Đặt lại từ đầu" (lần đầu), rồi "Ghi lô tiếp theo" để thấy một lô đi qua
+Postgres → Debezium → Iceberg → ReadGuard; dashboard Superset tự dựng sau lô 0
+(http://localhost:18088/superset/dashboard/readguard-duong-ong/), trang quản trị ReadGuard ở http://localhost:18090/.
+Kịch bản mặc định `base_new_value` (SF 0,1, 31 lô; lỗi lô 10–14, nguồn sửa lô 20); đổi bằng `DEMO_CONFIG`,
+`DEMO_SEED`, `DEMO_SF` trong `demo/deploy/.env`. Tắt: `cd demo/deploy && docker compose stop`.
+
+Không dùng giao diện (từ máy, cần `.venv-cg`): `demo/deploy/duong_ong.sh reset | lo --next | lo --until 12 |
+trang-thai | dashboard | kiem-tra` (kiểm tra cầu nối với benchmark). Chi tiết và kết quả kiểm: `DECISIONS.md` mục M18,
+`demo/NOTES.md` mục M18.
+
 ## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12, SPEC §19)
 
 Container `readguard` trong `demo/deploy/` chạy dịch vụ (xử lý từng lô mới đã nạp vào namespace `cg_svc`) và trang

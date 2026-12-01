@@ -7,6 +7,10 @@ description = "Demo của ReadGuard (SPEC §14)"
 requires-python = ">=3.11"
 dependencies = ["cg[trino]", "cg-bench", "duckdb>=1.1", "pandas", "pyarrow", "pyyaml"]
 
+[project.optional-dependencies]
+# M18, demo đủ đường ống chạy từ máy (container app tự cài): ứng dụng ghi Postgres, trang điều khiển.
+pipeline = ["psycopg[binary]==3.3.6"]
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
@@ -14,7 +18,8 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 # Folder này chính là package `demo`.
 package-dir = { "demo" = "." }
-packages = ["demo", "demo.tlc"]
+packages = ["demo", "demo.tlc", "demo.pipeline"]
 
 [tool.setuptools.package-data]
 "demo.tlc" = ["readguard.yaml", "reports/*.yaml", "mau/*"]
+"demo.pipeline" = ["templates/*.html"]
