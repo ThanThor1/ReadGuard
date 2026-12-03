@@ -19,15 +19,29 @@ import pandas as pd
 from cg.ops import actions as A
 from cg.ops.signature import DRIFT_TEXT
 
-# Chế độ → (tên hiển thị, màu nền, màu chữ). Tên giữ nguyên tiếng Anh như trong SPEC (§21.10); nghĩa ở nhãn.
+# Chế độ → (tên hiển thị bằng lời thường, màu nền, màu chữ). Mã chế độ (SPEC §21.10) vẫn hiện ở phần chi tiết và khi
+# rê chuột; người vận hành đọc tên hiển thị.
 MODES = {
-    "full": ("full", "#E9ECEF", "#374151"),
-    "pass": ("pass", "#DDEFEA", "#1F6B5F"),
-    "clean": ("clean", "#FFE7D1", "#9A4A12"),
-    "pin": ("pin", "#E8E3F3", "#5B4391"),
-    "warn": ("warn", "#FDE2E2", "#991B1B"),
+    "full": ("Bình thường", "#E9ECEF", "#374151"),
+    "pass": ("Bình thường, có dữ liệu lạ", "#DDEFEA", "#1F6B5F"),
+    "clean": ("Đã loại dòng nghi lỗi", "#FFE7D1", "#9A4A12"),
+    "pin": ("Tạm giữ số cũ", "#E8E3F3", "#5B4391"),
+    "warn": ("Cần kiểm tra", "#FDE2E2", "#991B1B"),
 }
 BOXES = ["full", "pass", "clean", "pin", "warn"]
+PROTECTED = [
+    "clean",
+    "pin",
+    "warn",
+]  # chế độ mà số hiển thị khác số tính thẳng trên dữ liệu hiện tại
+# Nghĩa của từng chế độ bằng lời thường (hiện ở chú giải, ô tổng quan, và khi rê chuột).
+MODE_HELP = {
+    "full": "Không dính dữ liệu lỗi: hiện số mới nhất.",
+    "pass": "Có dòng nghi lỗi nhưng mọi cách hiểu cho cùng kết quả: vẫn hiện số mới.",
+    "clean": "Đã bỏ qua các dòng nghi lỗi rồi mới tính số.",
+    "pin": "Chưa biết chắc dòng nào sai: tạm giữ số của lô trước sự cố.",
+    "warn": "Hiện số chưa xử lý, kèm cảnh báo.",
+}
 RECENT = 10  # "đã đóng gần đây": trong 10 lô
 SPIKE = 3.0  # bộ đếm bất thường: lô mới nhất gấp 3 lần trung vị các lô trước (kể từ lô hiệu lực)
 SPIKE_MIN = 10  # và ít nhất 10 dòng
@@ -78,6 +92,23 @@ def reason(r, any_incident: bool) -> str:
     return "Đọc cột lỗi · số chưa xử lý, kèm cảnh báo"
 
 
+def plain(r, any_incident: bool) -> str:
+    """Một câu ngắn cho người vận hành: báo cáo đang hiện gì và vì sao (chi tiết kỹ thuật ở `reason`)."""
+    if r["mode"] == "full":
+        if ids(r.get("accepted_incidents")):
+            return "Thay đổi ở nguồn đã được xác nhận hợp lệ"
+        return "Không dùng cột đang có sự cố" if any_incident else "Không có sự cố"
+    if r["mode"] == "pass":
+        return "Có dòng nghi lỗi nhưng không làm đổi kết quả"
+    if r["mode"] == "clean":
+        return f"Đã bỏ {int(r.get('n_suspect') or 0):,} dòng nghi lỗi khỏi phép tính".replace(
+            ",", "."
+        )
+    if r["mode"] == "pin":
+        return f"Chưa biết chắc dòng nào sai, tạm hiện số của lô {int(r['read_batch'])}"
+    return "Số chưa xử lý, kèm cảnh báo"
+
+
 @dataclass
 class Card:
     incident_id: str
@@ -109,6 +140,7 @@ class Page:
     grid: dict[str, dict[int, dict]]
     marks: dict[int, list[str]]
     pending: list[A.Action]
+    names: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 def _table(r) -> str:
@@ -142,7 +174,12 @@ def _alarm(counts: list[int], derived_vals: list[str]) -> str:
     return ""
 
 
-def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page:
+def build(
+    res: pd.DataFrame,
+    inc: pd.DataFrame,
+    actions: list[A.Action],
+    names: dict[str, tuple[str, str]] | None = None,
+) -> Page:
     """Mọi thứ trang chính cần, từ ba bảng."""
     B = current_batch(res)
     res_b = res[res.batch == B]
@@ -233,10 +270,19 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
     reports = []
     for r in res_b.to_dict("records"):
         hit = bool(ids(r["incident_ids"])) or bool(ids(r.get("accepted_incidents")))
+        name, owner = (names or {}).get(r["report_id"], (r["report_id"], ""))
         reports.append(
-            {**r, "reason": reason(r, any_inc), "hit": hit, "mode_info": MODES[r["mode"]]}
+            {
+                **r,
+                "reason": reason(r, any_inc),
+                "plain": plain(r, any_inc),
+                "hit": hit,
+                "mode_info": MODES[r["mode"]],
+                "name": name,
+                "owner": owner,
+            }
         )
-    reports.sort(key=lambda r: (not r["hit"], r["report_id"]))
+    reports.sort(key=lambda r: (not r["hit"], r["owner"], r["name"]))
 
     counts = {m: int((res_b["mode"] == m).sum()) for m in MODES}
     batches = sorted(int(b) for b in res.batch.unique())
@@ -250,7 +296,18 @@ def build(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action]) -> Page
             "reason": reason(r, any_by_batch.get(b, False))
             + (f" · {r['label']}" if r["label"] else ""),
         }
-    return Page(B, counts, open_cards, closed, reports, batches, grid, marks(inc, actions), pend)
+    return Page(
+        B,
+        counts,
+        open_cards,
+        closed,
+        reports,
+        batches,
+        grid,
+        marks(inc, actions),
+        pend,
+        names or {},
+    )
 
 
 def _affected_acc(res_b: pd.DataFrame, accept_id: str) -> list[str]:
@@ -270,7 +327,9 @@ def marks(inc: pd.DataFrame, actions: list[A.Action]) -> dict[int, list[str]]:
     return out
 
 
-def incident_detail(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action], iid: str):
+def incident_detail(
+    res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action], iid: str, names=None
+):
     """Trang chi tiết: dòng gate_incidents mới nhất của sự cố, báo cáo bị ảnh hưởng qua các lô, nhật ký thao tác."""
     B = current_batch(res)
     rows = inc[inc.incident_id == iid] if len(inc) else inc
@@ -287,7 +346,7 @@ def incident_detail(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action
         (a for a in actions if a.incident_id == iid or a.incident_id.split("#")[0] == base),
         key=lambda a: (a.requested_at, a.effective_batch is not None),
     )
-    page = build(res, inc, actions)
+    page = build(res, inc, actions, names)
     grid = {r: page.grid.get(r, {}) for r in reps}
     return {
         "B": B,
@@ -302,6 +361,7 @@ def incident_detail(res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action
         "vals": ids(info["values_json"]) if info else [],
         "drift": DRIFT_TEXT.get(info["drift_type"], "") if info else "",
         "table": _table(info) if info else "",
+        "names": names or {},
     }
 
 

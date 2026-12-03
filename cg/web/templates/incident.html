@@ -3,29 +3,32 @@
 {% set refresh = true %}
 {% block title %}Sự cố {{ iid }} · ReadGuard{% endblock %}
 {% block body %}
-<p><a href="/">← Trang chính</a></p>
-<h2>Sự cố {{ iid }}</h2>
+<p class="crumb"><a href="/">← Trang chính</a></p>
+<h1>Sự cố {% if d.info %}{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}{% endif %}</h1>
+<p class="hint">Mã {{ iid }}</p>
 {% if d.info %}
-<table>
+<div class="tablewrap"><table class="kv">
 <tr><th>Bảng.cột</th><td>{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}</td></tr>
 <tr><th>Kiểu lỗi</th><td>{{ d.drift }} (chắc chắn: {{ d.info.certainty }})</td></tr>
-{% if d.vals %}<tr><th>Giá trị lạ</th><td>{% for v in d.vals %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
+{% if d.vals %}<tr><th>Giá trị lạ</th><td>{{ M.values(d.vals) }}</td></tr>{% endif %}
 <tr><th>Từ lô</th><td>{{ d.info.start_batch }}</td></tr>
 <tr><th>Thấy lần cuối ở lô</th><td>{{ d.info.batch }}{% if d.info.batch < d.B and not d.accepted %} (đã đóng ở lô {{ d.info.batch + 1 }}){% endif %}</td></tr>
 <tr><th>Dòng nghi lỗi hiện tại</th><td>{{ d.info.n_suspect_cur if d.info.n_suspect_cur == d.info.n_suspect_cur else "—" }}</td></tr>
-<tr><th>Trạng thái</th><td>{% if d.accepted %}<b>Đã xác nhận không phải lỗi</b> từ lô {{ d.accepted.since }} bởi {{ d.accepted.actor }}: {{ d.accepted.reason }}{% elif d.info.batch == d.B %}Đang mở{% else %}Đã đóng (dữ liệu đã sạch){% endif %}</td></tr>
-</table>
-{% else %}<p class="label">Không tìm thấy sự cố này trong gate_incidents.</p>{% endif %}
+<tr><th>Trạng thái</th><td>{% if d.accepted %}<b>Đã xác nhận không phải lỗi</b> từ lô {{ d.accepted.since }} bởi {{ d.accepted.actor }}: {{ d.accepted.reason }}{% elif d.info.batch == d.B %}<b>Đang mở</b>{% else %}Đã đóng (dữ liệu đã sạch){% endif %}</td></tr>
+</table></div>
+{% else %}<div class="empty">Không tìm thấy sự cố này trong gate_incidents.</div>{% endif %}
 {% for p in d.pending %}<div class="pending">Đang chờ áp dụng ở lô kế tiếp: {{ "xác nhận" if p.action == "accept" else "mở lại" }} bởi {{ p.actor }}</div>{% endfor %}
+<p>
 {% if d.accepted %}<a class="btn light" href="/su-co/{{ quote(iid) }}/mo-lai">Mở lại</a>
 {% elif d.info and d.info.batch == d.B %}<a class="btn" href="/su-co/{{ quote(iid) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
+</p>
 
-<h2>Báo cáo bị ảnh hưởng, chế độ qua từng lô</h2>
-{% if d.reports %}{{ M.grid(d.reports, d.grid, d.batches, d.marks) }}{% else %}<p class="label">Không có báo cáo nào đọc cột này.</p>{% endif %}
+<h2>Báo cáo bị ảnh hưởng, tình trạng qua từng lô</h2>
+{% if d.reports %}{{ M.grid(d.reports, d.grid, d.batches, d.marks, d.names) }}{% else %}<div class="empty">Không có báo cáo nào đọc cột này.</div>{% endif %}
 
 <h2>Nhật ký thao tác</h2>
 {% if d.log %}
-<table>
+<div class="tablewrap"><table>
 <thead><tr><th>Thời điểm yêu cầu (UTC)</th><th>Sự cố</th><th>Thao tác</th><th>Người</th><th>Lý do</th><th>Hiệu lực</th></tr></thead>
 <tbody>
 {% for a in d.log %}<tr>
@@ -35,6 +38,6 @@
 <td>{% if a.effective_batch is not none %}từ lô {{ a.effective_batch }} ({{ {"applied": "đã áp dụng", "noop": "không đổi gì", "unknown_incident": "không tìm thấy sự cố"}[a.outcome] }}){% else %}—{% endif %}</td>
 </tr>{% endfor %}
 </tbody>
-</table>
-{% else %}<p class="label">Chưa có thao tác nào.</p>{% endif %}
+</table></div>
+{% else %}<div class="empty">Chưa có thao tác nào.</div>{% endif %}
 {% endblock %}

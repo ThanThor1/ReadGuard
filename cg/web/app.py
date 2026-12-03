@@ -31,19 +31,28 @@ from cg.ops import actions as A
 from cg.web import view as V
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-TEMPLATES.env.globals.update(MODES=V.MODES, BOXES=V.BOXES, quote=quote, ids=V.ids)
+TEMPLATES.env.globals.update(
+    MODES=V.MODES,
+    BOXES=V.BOXES,
+    PROTECTED=V.PROTECTED,
+    MODE_HELP=V.MODE_HELP,
+    quote=quote,
+    ids=V.ids,
+)
 
 
 class IcebergSource:
     """Ba bảng trên Iceberg, namespace hiện tại (CG_NAMESPACE)."""
 
-    def __init__(self) -> None:
+    def __init__(self, reports=None) -> None:
         from cg.engines.trino import iceberg_catalog, ns
         from cg.ops.iceberg import IcebergActions
 
         self.cat = iceberg_catalog()
         self.ns = ns()
         self.store = IcebergActions(self.cat)
+        # Mã báo cáo → (tên hiển thị, phụ trách), từ `description`, `owner` của hợp đồng báo cáo (§21.1).
+        self.names = report_names(reports or [])
 
     def _df(self, name: str) -> pd.DataFrame:
         ident = f"{self.ns}.{name}"
@@ -56,6 +65,11 @@ class IcebergSource:
 
     def incidents(self) -> pd.DataFrame:
         return self._df("gate_incidents")
+
+
+def report_names(reports) -> dict[str, tuple[str, str]]:
+    """Tên hiển thị của báo cáo: `description` của hợp đồng (không có thì để mã), và người phụ trách (`owner`)."""
+    return {r.id: (r.description or r.id, r.owner or "") for r in reports}
 
 
 def chon_bao_cao(df: pd.DataFrame, spec: str | None = None) -> pd.DataFrame:
@@ -114,12 +128,15 @@ def make_app(source) -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request):
         res, inc, acts = load()
-        return TEMPLATES.TemplateResponse(request, "index.html", {"p": V.build(res, inc, acts)})
+        names = getattr(source, "names", {})
+        return TEMPLATES.TemplateResponse(
+            request, "index.html", {"p": V.build(res, inc, acts, names)}
+        )
 
     @app.get("/su-co/{iid}", response_class=HTMLResponse)
     def incident(request: Request, iid: str):
         res, inc, acts = load()
-        d = V.incident_detail(res, inc, acts, iid)
+        d = V.incident_detail(res, inc, acts, iid, getattr(source, "names", {}))
         return TEMPLATES.TemplateResponse(request, "incident.html", {"d": d, "iid": iid})
 
     def form_page(request, iid, action, errors=None, actor="", reason="", status=200):
@@ -128,6 +145,7 @@ def make_app(source) -> FastAPI:
             "iid": iid,
             "action": action,
             "c": V.confirm(res, inc, iid),
+            "names": getattr(source, "names", {}),
             "accepted": A.accepted_at(acts, V.current_batch(res)).get(iid),
             "errors": errors or {},
             "actor": actor,

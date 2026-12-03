@@ -358,3 +358,16 @@ def test_chon_bao_cao_cho_nguoi_xem_khong_chuyen():
     assert list(out.report_id) == ["Doanh thu thuần", "Số dòng đơn hàng"]
     assert list(out["mode"]) == ["clean", "full"]
     assert chon_bao_cao(df, "").equals(df)
+
+
+def test_ten_bao_cao_va_cau_giai_thich():
+    """Trang dùng tên trong hợp đồng báo cáo (description, owner) và câu giải thích bằng lời thường; mã kỹ thuật vẫn
+    còn ở phần chi tiết."""
+    names = {"return_rate": ("Tỷ lệ dòng hàng bị trả", "Phòng chăm sóc khách hàng")}
+    p = V.build(_res(), _inc(), [], names)
+    r = next(x for x in p.reports if x["report_id"] == "return_rate")
+    assert (r["name"], r["owner"]) == names["return_rate"]
+    assert r["plain"] == "Đã bỏ 22 dòng nghi lỗi khỏi phép tính"
+    assert V.MODES["clean"][0] == "Đã loại dòng nghi lỗi" and V.MODES["pin"][0] == "Tạm giữ số cũ"
+    other = next(x for x in p.reports if x["report_id"] == "line_count")
+    assert other["name"] == "line_count" and other["plain"] == "Không dùng cột đang có sự cố"

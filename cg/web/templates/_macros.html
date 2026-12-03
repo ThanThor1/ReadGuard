@@ -1,35 +1,50 @@
 {% macro tag(mode) -%}
 {%- set m = MODES[mode] -%}
-<span class="tag" style="background:{{ m[1] }};color:{{ m[2] }}">{{ m[0] }}</span>
+<span class="tag" title="{{ MODE_HELP[mode] }} (mã: {{ mode }})" style="background:{{ m[1] }};color:{{ m[2] }}">{{ m[0] }}</span>
 {%- endmacro %}
 
-{% macro grid(rows, cells, batches, marks) -%}
-<div class="scroll">
+{% macro name(rid, names={}) -%}
+{% set n = names.get(rid) %}{% if n %}<span title="Mã báo cáo: {{ rid }}">{{ n[0] }}</span>{% elif rid.isascii() %}<code>{{ rid }}</code>{% else %}{{ rid }}{% endif %}
+{%- endmacro %}
+
+{% macro legend() -%}
+<ul class="legend">
+{% for m in BOXES %}<li>{{ tag(m) }} {{ MODE_HELP[m] }}</li>{% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro grid(rows, cells, batches, marks, names={}) -%}
+<div class="tablewrap" style="padding:8px">
 <table class="grid">
 <thead><tr><th>Báo cáo</th>
 {% for b in batches %}<th class="b{% if b in marks %} mark{% endif %}" title="{{ marks.get(b, [])|join('; ') }}">{{ b }}</th>{% endfor %}
 </tr></thead>
 <tbody>
-{% for rid in rows %}<tr><td style="padding:2px 8px;white-space:nowrap">{% if rid.isascii() %}<code>{{ rid }}</code>{% else %}{{ rid }}{% endif %}</td>
-{% for b in batches %}{% set c = cells.get(rid, {}).get(b) %}{% if c %}<td class="c" style="background:{{ c.info[1] }}" title="Lô {{ b }} · {{ c.info[0] }} · {{ c.reason }}"></td>{% else %}<td class="c"></td>{% endif %}{% endfor %}
+{% for rid in rows %}<tr><td class="name">{{ name(rid, names) }}</td>
+{% for b in batches %}{% set c = cells.get(rid, {}).get(b) %}{% if c %}<td class="c" style="background:{{ c.info[1] }}" title="Lô {{ b }} · {{ c.info[0] }} ({{ c.mode }}) · {{ c.reason }}"></td>{% else %}<td class="c"></td>{% endif %}{% endfor %}
 </tr>{% endfor %}
 </tbody>
 </table>
 </div>
-<p class="legend label">{% for m in BOXES %}<span>{{ tag(m) }}</span>{% endfor %} · Cột tô vàng: lô bắt đầu sự cố (▲), lô xác nhận (✓) hoặc mở lại (↺); rê chuột để xem.</p>
+<p class="hint" style="margin-top:8px">Mỗi ô là một báo cáo ở một lô; màu theo tình trạng, rê chuột để xem lý do. Cột tô vàng: lô bắt đầu sự cố (▲), lô xác nhận (✓) hoặc mở lại (↺).</p>
+{{ legend() }}
+{%- endmacro %}
+
+{% macro values(vs) -%}
+{% for v in vs %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}
 {%- endmacro %}
 
 {% macro card(c) -%}
 <div class="card {{ c.status }}">
-  <h3><a href="/su-co/{{ quote(c.incident_id) }}">{% if c.table %}{{ c.table }}.{% endif %}{{ c.column }}</a> · {{ c.drift }}</h3>
-  <div class="meta">Mã {{ c.incident_id }}{% if c.values %} · giá trị lạ {% for v in c.values %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</div>
+  <h3><a href="/su-co/{{ quote(c.incident_id) }}">{% if c.table %}{{ c.table }}.{% endif %}{{ c.column }}</a></h3>
+  <div class="drift">{% if c.values %}Xuất hiện giá trị lạ {{ values(c.values) }}{% else %}{{ c.drift }}{% endif %}</div>
   {% if c.status == "open" %}
-  <div>Từ lô {{ c.start }}{% if c.n_suspect is not none %} · {{ c.n_suspect }} dòng nghi lỗi{% endif %} · {{ c.n_reports }} báo cáo bị ảnh hưởng</div>
+  <div>Từ lô {{ c.start }}{% if c.n_suspect is not none %} · <b>{{ c.n_suspect }}</b> dòng nghi lỗi{% endif %} · <b>{{ c.n_reports }}</b> báo cáo bị ảnh hưởng</div>
   {% elif c.status == "accepted" %}
-  <div><b>Đã xác nhận không phải lỗi</b> từ lô {{ c.accepted.since }} · bởi {{ c.accepted.actor }}</div>
+  <div><b>✓ Đã xác nhận không phải lỗi</b> từ lô {{ c.accepted.since }} · bởi {{ c.accepted.actor }}</div>
   <div class="meta">Lý do: {{ c.accepted.reason }}</div>
   {% if c.match_count is not none %}
-  <div class="meta">Từ lô {{ c.accepted.since }}: {{ c.match_count }} dòng mang giá trị đã xác nhận {% for v in c.values %}'{{ v }}'{% if not loop.last %}, {% endif %}{% endfor %} (chỉ để thông tin)</div>
+  <div class="meta">Từ lô {{ c.accepted.since }}: {{ c.match_count }} dòng mang giá trị đã xác nhận {{ values(c.values) }} (chỉ để thông tin)</div>
   <div>Từ lô {{ c.accepted.since }}: <b>{{ c.since_count }}</b> dòng nghi lỗi khác</div>
   {% else %}
   <div>Từ lô {{ c.accepted.since }} có thêm {{ c.since_count }} dòng nghi lỗi</div>
@@ -40,7 +55,11 @@
   <div>Đóng ở lô {{ c.closed_at }}: dữ liệu đã sạch (tự động)</div>
   {% endif %}
   {% for p in c.pending %}<div class="pending">Đang chờ áp dụng ở lô kế tiếp: {{ "xác nhận" if p.action == "accept" else "mở lại" }} bởi {{ p.actor }}</div>{% endfor %}
+  <div class="meta">Mã {{ c.incident_id }}</div>
+  <div class="actions">
+  <a class="btn light" href="/su-co/{{ quote(c.incident_id) }}">Xem chi tiết</a>
   {% if c.status == "open" %}<a class="btn" href="/su-co/{{ quote(c.incident_id) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
   {% if c.status == "accepted" %}<a class="btn light" href="/su-co/{{ quote(c.incident_id) }}/mo-lai">Mở lại</a>{% endif %}
+  </div>
 </div>
 {%- endmacro %}
