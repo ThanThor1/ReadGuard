@@ -18,16 +18,16 @@ import time
 
 import pyarrow as pa
 
-from bench import BENCH_DIR
 from cg import schema as S
 from cg.engines.trino import iceberg_catalog, loaded_batch, ns, table
 from cg.gate.lineage import columns_read
 from cg.reports.registry import load_reports
+from demo import DEMO_DIR
 from demo.serve import COMPARE_SCHEMA
 
-REPORTS = str(
-    BENCH_DIR / "reports" / "*.yaml"
-)  # bộ báo cáo mà container readguard dùng (/app/reports)
+# Hợp đồng báo cáo của demo đủ đường ống: SQL, ngưỡng như bench/reports, thêm tên tiếng Việt (description) và phòng
+# phụ trách (owner). Container readguard gắn chính thư mục này vào /app/reports.
+REPORTS = str(DEMO_DIR / "pipeline" / "reports" / "*.yaml")
 POLL = 1.0
 
 

@@ -1,0 +1,12 @@
+id: rev_by_shipmode
+dashboard: sales
+kind: grouped
+keys:
+- l_shipmode
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT l_shipmode, SUM(l_extendedprice) AS v FROM lineitem GROUP BY l_shipmode ORDER BY l_shipmode
+description: Doanh thu theo phương thức giao hàng
+owner: Phòng kinh doanh

@@ -1,0 +1,12 @@
+id: top10_parts
+dashboard: sales
+kind: topk
+keys:
+- l_partkey
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT l_partkey, SUM(l_extendedprice) AS v FROM lineitem GROUP BY l_partkey ORDER BY 2 DESC, 1 LIMIT 10
+description: 10 sản phẩm doanh thu cao nhất
+owner: Phòng kinh doanh

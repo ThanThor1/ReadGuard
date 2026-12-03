@@ -355,3 +355,4 @@ def test_trang_dieu_khien_dung_tu_trang_thai():
         "&lt;script&gt;" in html and "&lt;nhãn&gt;" in html and "$" not in html.split("<style>")[0]
     )
     assert html.count('class="tag') == 2 and "Ghi lô tiếp theo (lô 13)" in html
+    assert W.names()["rev_total"] == "Doanh thu thực thu (trừ hàng trả)"

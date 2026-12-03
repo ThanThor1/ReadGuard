@@ -1,0 +1,11 @@
+id: avg_discount
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT AVG(l_discount) AS v FROM lineitem
+description: Chiết khấu trung bình
+owner: Phòng tài chính

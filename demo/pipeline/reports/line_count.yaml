@@ -1,0 +1,11 @@
+id: line_count
+dashboard: sales
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT COUNT(*) AS v FROM lineitem
+description: Tổng số dòng hàng
+owner: Phòng vận hành

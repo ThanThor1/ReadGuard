@@ -1,0 +1,11 @@
+id: returned_qty
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT SUM(l_quantity) AS v FROM lineitem WHERE l_returnflag = 'R'
+description: Số lượng hàng bị trả
+owner: Phòng chăm sóc khách hàng

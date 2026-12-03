@@ -1,0 +1,11 @@
+id: return_rate
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT AVG(CASE WHEN l_returnflag = 'R' THEN 1.0 ELSE 0 END) AS v FROM lineitem
+description: Tỷ lệ dòng hàng bị trả
+owner: Phòng chăm sóc khách hàng

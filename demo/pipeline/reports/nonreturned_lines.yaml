@@ -1,0 +1,11 @@
+id: nonreturned_lines
+dashboard: finance
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT COUNT(*) AS v FROM lineitem WHERE l_returnflag IN ('A', 'N')
+description: Số dòng hàng không bị trả
+owner: Phòng chăm sóc khách hàng

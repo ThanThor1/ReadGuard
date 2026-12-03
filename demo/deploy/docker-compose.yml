@@ -112,7 +112,8 @@ services:
       CG_S3_KEY: ${MINIO_USER:-minioadmin}
       CG_S3_SECRET: ${MINIO_PASSWORD:-minioadmin}
     ports: ["127.0.0.1:${CG_WEB_PORT:-18090}:8090"]
-    volumes: [cgstate:/state]
+    # Hợp đồng báo cáo của demo (M18): cùng SQL và ngưỡng với bench/reports, thêm tên tiếng Việt và phòng phụ trách.
+    volumes: [cgstate:/state, "../pipeline/reports:/app/reports:ro"]
     depends_on:
       trino: {condition: service_healthy}
     # Bộ phát hiện chạy trong dịch vụ giữ một bản nhật ký và trạng thái trong DuckDB cục bộ (SF 0.1: vài trăm MB).

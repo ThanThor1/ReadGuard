@@ -12,12 +12,8 @@ import http.client
 import os
 import shutil
 import socket
-import subprocess
-import sys
 import urllib.request
 from pathlib import Path
-
-from demo import DEMO_DIR
 
 SOCK = "/var/run/docker.sock"
 PROJECT = os.environ.get("COMPOSE_PROJECT", "cg-m7")
@@ -98,30 +94,16 @@ def superset_up() -> bool:
 
 
 def dashboard(log=print) -> None:
-    """Cập nhật `report_compare` rồi dựng (lại) dashboard Superset của đường ống."""
+    """Dựng (lại) dashboard kinh doanh trên Superset (`dashboard.py`)."""
     from demo.pipeline import app as A
-    from demo.pipeline.compare import update
+    from demo.pipeline.dashboard import build
 
-    log(f"report_compare: {update()} dòng")
-    cmd = [
-        sys.executable,
-        str(DEMO_DIR / "deploy" / "superset" / "build_dashboard.py"),
-        "--url",
+    build(
         SUPERSET_URL,
-        "--password",
         os.environ.get("SUPERSET_ADMIN_PASSWORD", "admin"),
-        "--ns",
         os.environ.get("CG_NAMESPACE", "cg_svc"),
-        "--slug",
-        SLUG,
-        "--title",
-        TITLE,
-    ]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-    for line in (r.stdout + r.stderr).splitlines()[-5:]:
-        log(line)
-    if r.returncode:
-        raise RuntimeError("Dựng dashboard thất bại")
+        log,
+    )
     A.DATA_DIR.mkdir(parents=True, exist_ok=True)
     (A.DATA_DIR / ".dashboard").touch()
 

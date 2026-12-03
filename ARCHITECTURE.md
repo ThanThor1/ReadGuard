@@ -159,6 +159,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `demo/pipeline/cdc.py` | Bộ nạp CDC (M18): Debezium nhúng → journal → nhật ký Iceberg, mỗi lô một snapshot gắn tag |
 | `demo/pipeline/compare.py` | Bảng `report_compare` cho dashboard của đường ống (M18); đợi một lô qua CDC và ReadGuard |
 | `demo/pipeline/check.py` | Kiểm tra cầu nối (M18): nhật ký Debezium và quyết định của dịch vụ có trùng bộ mô phỏng, DuckDB không? |
+| `demo/pipeline/dashboard.py` | Dashboard kinh doanh trên Superset như ngoài đời: chỉ số, xu hướng, cơ cấu, danh mục báo cáo kèm tình trạng (M18) |
 | `demo/pipeline/ops.py` | Đặt lại đường ống và dựng dashboard từ trong container `app` (Docker Engine API qua socket) (M18) |
 | `demo/pipeline/web.py` | Trang điều khiển demo đủ đường ống (M18): bấm ghi lô, xem từng chặng |
 | `demo/check.py` | Mọi biến thể trên Trino có khớp DuckDB không? (T2) |

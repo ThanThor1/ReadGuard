@@ -12,6 +12,7 @@ Chỉ dùng thư viện chuẩn (`http.server`, `string.Template`): thư viện 
 
 from __future__ import annotations
 
+import functools
 import gc
 import os
 import subprocess
@@ -115,6 +116,15 @@ def state(cfg, seed: int) -> dict:
     return out
 
 
+@functools.cache
+def names() -> dict[str, str]:
+    """Mã báo cáo → tên tiếng Việt (`description` trong hợp đồng báo cáo của demo)."""
+    from cg.reports.registry import load_reports
+    from demo.pipeline.compare import REPORTS
+
+    return {r.id: r.description or r.id for r in load_reports(REPORTS)}
+
+
 def _results(cat) -> dict:
     """Quyết định ở lô mới nhất mà ReadGuard đã xử lý, kèm đáp án và số "không làm gì" (báo cáo một số)."""
     ident = f"{ns()}.report_results"
@@ -139,6 +149,7 @@ def _results(cat) -> dict:
         rows.append(
             {
                 "id": x.report_id,
+                "name": names().get(x.report_id, x.report_id),
                 "mode": x.mode,
                 "read_batch": int(x.read_batch),
                 "value": x.value,
@@ -310,7 +321,7 @@ def render(cfg, seed: int, st: dict, job: Job, ports: dict) -> str:
         else:
             nums = '<td class="num" colspan="3" style="color:var(--muted)">báo cáo nhiều dòng, xem trang quản trị</td>'
         out.append(
-            f'<tr title="{escape(r["label"] or "")}"><td><code>{escape(r["id"])}</code></td><td>{tag}</td>{nums}</tr>'
+            f'<tr title="{escape(r["label"] or "")}"><td><b>{escape(r.get("name", r["id"]))}</b><br><small style="color:var(--muted)">{escape(r["id"])}</small></td><td>{tag}</td>{nums}</tr>'
         )
     if not st["rows"]:
         out.append(
