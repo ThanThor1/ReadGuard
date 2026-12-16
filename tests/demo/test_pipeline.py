@@ -356,3 +356,87 @@ def test_trang_dieu_khien_dung_tu_trang_thai():
     )
     assert html.count('class="tag') == 2 and "Ghi lô tiếp theo (lô 13)" in html
     assert W.names()["rev_total"] == "Doanh thu thực thu (trừ hàng trả)"
+
+
+# ---- ba kịch bản lỗi chọn được (2026-12-13) -------------------------------------------------------------------------
+def test_ba_kich_ban_tro_toi_cau_hinh_co_that():
+    from demo.pipeline import app as App
+
+    assert App.scenario_of(App.load(App.DEFAULT_CONFIG)) == App.DEFAULT_SCENARIO
+    drifts = {}
+    for k in App.SCENARIOS:
+        cfg = App.scenario_cfg(k)
+        assert App.scenario_of(cfg) == k
+        assert (cfg.drift.start_batch, cfg.drift.duration, cfg.fix_batch) == (10, 5, 20)
+        drifts[k] = (cfg.drift.type, cfg.drift.column, cfg.drift.params)
+    assert drifts["gia_x1000"][2]["factor"] == 1000 and drifts["gia_x2"][2]["factor"] == 2
+    assert drifts["gia_tri_la"][:2] == ("new_value", "l_returnflag")
+    assert App.scenario_cfg("gia_x2", 0.01).sf == 0.01
+
+
+def test_kich_ban_chon_duoc_luu_qua_lan_khoi_dong_lai(tmp_path, monkeypatch):
+    from demo.pipeline import app as App
+    from demo.pipeline import web as W
+
+    monkeypatch.setattr(App, "DATA_DIR", tmp_path)
+    base = App.load(App.DEFAULT_CONFIG, 0.01)
+    cur = W.Current(base)
+    assert cur.cfg is base and App.saved_scenario() is None
+    assert cur.pick("khong_co") is base and cur.pick("") is base
+    new = cur.pick("gia_tri_la")
+    assert App.scenario_of(new) == "gia_tri_la" and new.sf == 0.01
+    cur.switch(new)
+    assert App.saved_scenario() == "gia_tri_la"
+    again = W.Current(base)  # container khởi động lại với cấu hình mặc định
+    assert App.scenario_of(again.cfg) == "gia_tri_la" and again.cfg.sf == 0.01
+    (tmp_path / ".kich_ban").write_text("rac", encoding="utf-8")
+    assert App.saved_scenario() is None and W.Current(base).cfg is base
+
+
+def test_trang_dieu_khien_hien_kich_ban_va_bao_cao_nhieu_dong():
+    from html import escape
+
+    from demo.pipeline import app as App
+    from demo.pipeline import web as W
+
+    cfg = App.scenario_cfg("gia_tri_la")
+    groups = {
+        "shown": [{"l_returnflag": "A", "v": 100}, {"l_returnflag": "R", "v": 50}],
+        "truth": [{"l_returnflag": "A", "v": 100}, {"l_returnflag": "R", "v": 52}],
+        "nothing": [
+            {"l_returnflag": "A", "v": 100},
+            {"l_returnflag": "R", "v": 50},
+            {"l_returnflag": "X", "v": 2},
+        ],
+    }
+    row = {
+        "id": "lines_by_flag",
+        "mode": "clean",
+        "read_batch": 12,
+        "value": None,
+        "truth": float("nan"),  # pandas đọc NULL của báo cáo nhiều dòng thành NaN
+        "nothing": float("nan"),
+        "label": "",
+        "groups": groups,
+    }
+    st = {
+        "errors": [],
+        "pg": 12,
+        "iceberg": 12,
+        "served": 12,
+        "incidents": [],
+        "rows": [row],
+        "timing": [],
+    }
+    html = W.render(cfg, 0, st, W.Job(), {"superset": "1", "readguard": "2", "minio": "3"})
+    assert '<option value="gia_tri_la" selected>Cờ trả hàng có giá trị lạ</option>' in html
+    assert escape(App.SCENARIOS["gia_tri_la"].story) in html and "Đặt lại và chạy" in html
+    assert 'name="den" min="0" max="30" value="9"' in html
+    assert (
+        "X: 2 (nhóm lạ)" in html and html.count("nhóm lạ") == 1
+    )  # chỉ cột "không làm gì" có nhóm X
+    assert "R: 50 <small" in html and "-3,85%" in html
+    # cấu hình không thuộc ba kịch bản: vẫn chọn được, mặc định giữ nguyên
+    other = App.load(App.CONFIG_DIR / "unit__factor_10.yaml")
+    html = W.render(other, 0, st, W.Job(), {"superset": "1", "readguard": "2", "minio": "3"})
+    assert '<option value="" selected>Giữ cấu hình hiện tại (unit__factor_10)</option>' in html

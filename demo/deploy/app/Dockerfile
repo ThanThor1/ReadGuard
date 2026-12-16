@@ -16,4 +16,4 @@ ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 CG_IN_COMPOSE=1 CG_PIPELINE_DATA=/data/pi
 VOLUME /data
 EXPOSE 18095
 HEALTHCHECK --interval=5s --retries=30 CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:18095/', timeout=20)"
-CMD ["sh", "-c", "python -m demo dieu-khien --host 0.0.0.0 --config \"${DEMO_CONFIG:-/app/archive/2026-11-18_pilot/configs/base_new_value.yaml}\" --seed \"${DEMO_SEED:-0}\" ${DEMO_SF:+--sf $DEMO_SF}"]
+CMD ["sh", "-c", "python -m demo dieu-khien --host 0.0.0.0 --config \"${DEMO_CONFIG:-/app/archive/2026-11-18_pilot/configs/base_unit.yaml}\" --seed \"${DEMO_SEED:-0}\" ${DEMO_SF:+--sf $DEMO_SF}"]

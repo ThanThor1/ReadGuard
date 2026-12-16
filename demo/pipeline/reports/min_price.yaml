@@ -1,0 +1,11 @@
+id: min_price
+dashboard: sales
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT MIN(l_extendedprice) AS v FROM lineitem
+description: Giá dòng hàng thấp nhất (kiểm soát giá sàn)
+owner: Phòng kinh doanh

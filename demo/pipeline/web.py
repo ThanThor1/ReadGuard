@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import functools
 import gc
+import json
 import os
 import subprocess
 import threading
@@ -132,7 +133,17 @@ def _results(cat) -> dict:
         return {"served": -1, "rows": [], "incidents": []}
     res = (
         cat.load_table(ident)
-        .scan(selected_fields=("report_id", "batch", "mode", "read_batch", "value", "label"))
+        .scan(
+            selected_fields=(
+                "report_id",
+                "batch",
+                "mode",
+                "read_batch",
+                "value",
+                "label",
+                "result_json",
+            )
+        )
         .to_pandas()
     )
     if res.empty:
@@ -156,6 +167,8 @@ def _results(cat) -> dict:
                 "truth": None if rf is None else rf.value_truth,
                 "nothing": None if rf is None else rf.value_nothing,
                 "label": x.label,
+                # Báo cáo nhiều dòng: kết quả ReadGuard hiện, đáp án, "không làm gì" (danh sách dòng)
+                "groups": _groups(x.result_json, rf),
             }
         )
     inc = []
@@ -166,11 +179,51 @@ def _results(cat) -> dict:
     return {"served": b, "rows": rows, "incidents": inc, "modes": modes}
 
 
+def _groups(result_json, rf) -> dict | None:
+    """Ba bản kết quả của một báo cáo nhiều dòng (`shown`, `truth`, `nothing`), mỗi bản là danh sách dòng; None nếu
+    báo cáo một số hoặc chưa có đáp án (bảng `app_reference` tạo trước khi có cột `rows_*`)."""
+    t, d = getattr(rf, "rows_truth", None), getattr(rf, "rows_nothing", None)
+    if rf is None or not isinstance(t, str) or not isinstance(d, str):
+        return None
+    shown = json.loads(result_json) if isinstance(result_json, str) and result_json else []
+    return {"shown": shown, "truth": json.loads(t), "nothing": json.loads(d)}
+
+
+def _split(row: dict) -> tuple[str, float | None]:
+    """Một dòng của báo cáo nhiều dòng → (nhãn nhóm, số). Cột số là cột cuối; các cột trước là khóa nhóm."""
+    vals = list(row.values())
+    return " · ".join(str(x) for x in vals[:-1]), vals[-1]
+
+
+def group_cells(g: dict) -> str:
+    """Ba ô (ReadGuard hiện, Không làm gì, Đáp án) của báo cáo nhiều dòng: mỗi nhóm một dòng. Nhóm không có trong
+    đáp án (ví dụ giá trị lạ 'X') tô đỏ."""
+    truth = dict(_split(r) for r in g["truth"])
+
+    def cell(rows: list[dict], with_dev: bool) -> str:
+        lines = []
+        for r in rows:
+            k, v = _split(r)
+            if k not in truth:
+                lines.append(f'<span class="bad">{escape(k)}: {fmt(v)} (nhóm lạ)</span>')
+                continue
+            d = lech(v, truth[k]) if with_dev else ""
+            cls = "good" if d == "khớp đáp án" else ("bad" if d else "")
+            extra = f' <small class="{cls}">{d}</small>' if d and d != "khớp đáp án" else ""
+            lines.append(f"{escape(k)}: {fmt(v)}{extra}")
+        return "<br>".join(lines) or "—"
+
+    return (
+        f'<td class="num">{cell(g["shown"], True)}</td><td class="num">{cell(g["nothing"], True)}</td>'
+        f'<td class="num">{cell(g["truth"], False)}</td>'
+    )
+
+
 def fmt(v) -> str:
     """Số kiểu Việt Nam cho bảng: phân cách nghìn bằng dấu chấm, thập phân bằng dấu phẩy."""
     if v is None or v != v:
         return "—"
-    s = f"{v:,.0f}" if abs(v) >= 1000 else f"{v:,.4f}"
+    s = f"{v:,.0f}" if abs(v) >= 1000 or float(v).is_integer() else f"{v:,.4f}"
     return s.replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
@@ -191,6 +244,34 @@ def _stage(cls: str, k: str, title: str, big: str, desc: str) -> str:
     return (
         f'<div class="card stage {cls}"><div class="k">{k}</div><div class="t">{title}</div>'
         f'<div class="n">{big}</div><div class="d">{desc}</div></div>'
+    )
+
+
+def scenario_card(cfg, seed: int, busy: bool) -> str:
+    """Thẻ "Kịch bản lỗi": kịch bản đang chạy và form đặt lại với kịch bản chọn, tùy chọn chạy luôn tới lô N."""
+    cur = A.scenario_of(cfg)
+    opts = []
+    if cur is None:
+        opts.append(f'<option value="" selected>Giữ cấu hình hiện tại ({escape(cfg.id)})</option>')
+    for k, sc in A.SCENARIOS.items():
+        sel = " selected" if k == cur else ""
+        opts.append(f'<option value="{k}"{sel}>{escape(sc.title)}</option>')
+    if cur is None:
+        head = f"<b>Cấu hình {escape(cfg.id)}</b>"
+    else:
+        sc = A.SCENARIOS[cur]
+        head = f"<b>{escape(sc.title)}.</b> {escape(sc.story)}<br><b>Demo cho thấy:</b> {escape(sc.shows)}"
+    end = cfg.drift.start_batch + cfg.drift.duration - 1
+    return (
+        '<h2>Kịch bản lỗi</h2><div class="card"><p style="margin:0 0 10px">'
+        f"{head} Lỗi từ lô {cfg.drift.start_batch} tới lô {end}, nguồn sửa ở lô {cfg.fix_batch}.</p>"
+        '<form method="post" action="/dat-lai" class="row" style="margin-top:0" onsubmit="return confirm('
+        "'Xóa toàn bộ dữ liệu của đường ống và bắt đầu lại từ lô 0 với kịch bản đã chọn?')\">"
+        f'Kịch bản <select name="kich_ban">{"".join(opts)}</select> rồi chạy tới lô '
+        f'<input type="number" name="den" min="0" max="{cfg.n_batches}" value="{cfg.drift.start_batch - 1}"> '
+        f"<button{' disabled' if busy else ''}>↺ Đặt lại và chạy</button>"
+        '<span class="hint" style="margin:0">Để trống ô lô nếu chỉ muốn đặt lại. Mất khoảng 3 phút '
+        "(lần đầu dùng một kịch bản thêm khoảng 1 phút để sinh dữ liệu).</span></form></div>"
     )
 
 
@@ -216,11 +297,12 @@ def render(cfg, seed: int, st: dict, job: Job, ports: dict) -> str:
         )
     elif job.ok is False:
         out.append('<div class="banner bad">✖ Việc gần nhất bị lỗi, xem nhật ký bên dưới.</div>')
+    out.append(scenario_card(cfg, seed, busy))
     out.append(
         "<h2>Đường đi của một lô</h2>"
-        f'<p class="hint">Kịch bản <b>{cfg.id}</b>, SF {cfg.sf:g}, seed {seed}: cột <code>{cfg.drift.column}</code> '
-        f"bị ghi sai ({cfg.drift.type}) từ lô {cfg.drift.start_batch} tới lô {drift_end}; nguồn sửa ở lô "
-        f'{cfg.fix_batch}. Namespace Iceberg <code>{ns()}</code>.</p><div class="flow">'
+        f'<p class="hint">Cấu hình <code>{cfg.id}</code>, SF {cfg.sf:g}, seed {seed}: cột '
+        f"<code>{cfg.drift.column}</code> bị ghi sai ({cfg.drift.type}) từ lô {cfg.drift.start_batch} tới lô "
+        f'{drift_end}; nguồn sửa ở lô {cfg.fix_batch}. Namespace Iceberg <code>{ns()}</code>.</p><div class="flow">'
     )
     lo = lambda b, empty: f"lô {b}" if b >= 0 else empty  # noqa: E731
     out.append(
@@ -273,8 +355,7 @@ def render(cfg, seed: int, st: dict, job: Job, ports: dict) -> str:
         f"<button{' disabled' if busy or full else ''}>Chạy</button></form>"
         '<span style="margin-left:auto"></span>'
         f'<form method="post" action="/dashboard"><button{dis}>Dựng lại dashboard Superset</button></form>'
-        '<form method="post" action="/dat-lai" onsubmit="return confirm(\'Xóa toàn bộ dữ liệu của đường ống và '
-        f'bắt đầu lại từ lô 0?\')"><button{dis}>↺ Đặt lại từ đầu</button></form></div><div class="timeline">'
+        '</div><div class="timeline">'
     )
     for b in range(n + 1):
         cls = ["now" if b == served else ("done" if b <= served else "")]
@@ -310,7 +391,9 @@ def render(cfg, seed: int, st: dict, job: Job, ports: dict) -> str:
             f'<span class="tag t-{r["mode"]}">{MODE_TEXT.get(r["mode"], r["mode"])}</span> '
             f'<small style="color:var(--muted)">{r["mode"]}{note}</small>'
         )
-        if r["truth"] is not None:
+        if r.get("groups"):
+            nums = group_cells(r["groups"])
+        elif r["truth"] is not None:
             a, b = lech(r["value"], r["truth"]), lech(r["nothing"], r["truth"])
             nums = (
                 f'<td class="num">{fmt(r["value"])}<br><small class="{"good" if a == "khớp đáp án" else ""}">{a}'
@@ -348,18 +431,41 @@ def render(cfg, seed: int, st: dict, job: Job, ports: dict) -> str:
     return PAGE.substitute(refresh=3 if busy else 15, cols=n + 1, body="".join(out))
 
 
-def make_handler(cfg, seed: int, job: Job, ports: dict):
+class Current:
+    """Cấu hình (kịch bản) đang chạy. Chỉ đổi khi đặt lại; kịch bản chọn được lưu lại (`A.save_scenario`) để
+    container khởi động lại vẫn chạy đúng kịch bản đó."""
+
+    def __init__(self, cfg) -> None:
+        key = A.saved_scenario()
+        self.cfg = A.scenario_cfg(key, cfg.sf) if key and key != A.scenario_of(cfg) else cfg
+
+    def pick(self, key: str):
+        """Cấu hình của kịch bản `key` ("" hoặc mã lạ: giữ cấu hình hiện tại)."""
+        return A.scenario_cfg(key, self.cfg.sf) if key in A.SCENARIOS else self.cfg
+
+    def switch(self, cfg) -> None:
+        self.cfg = cfg
+        key = A.scenario_of(cfg)
+        if key:
+            A.save_scenario(key)
+
+
+def make_handler(cfg, seed: int, job: Job, ports: dict, cur: Current | None = None):
     """Lớp xử lý HTTP: GET / hiện trang; POST /ghi, /dat-lai, /dashboard chạy việc nền rồi quay về trang."""
+    cur = cur or Current(cfg)
 
     def write(**kw):
-        A.write(cfg, seed, wait=True, log=job.log, **kw)
+        A.write(cur.cfg, seed, wait=True, log=job.log, **kw)
         ops.ensure_dashboard(job.log)
 
-    def reset():
+    def reset(new, den: int | None = None):
         if ops.in_compose():
-            ops.reset(cfg, seed, job.log)
+            ops.reset(new, seed, job.log)
         else:
-            job.shell("reset", *([] if cfg.sf == 0.1 else ["--sf", f"{cfg.sf:g}"]))
+            job.shell("reset", *([] if new.sf == 0.1 else ["--sf", f"{new.sf:g}"]))
+        cur.switch(new)
+        if den is not None:
+            write(until=den)
 
     def dashboard():
         if ops.in_compose():
@@ -383,7 +489,7 @@ def make_handler(cfg, seed: int, job: Job, ports: dict):
             if self.path != "/":
                 return self._send(404, b"Not found")
             try:
-                html = render(cfg, seed, state(cfg, seed), job, ports)
+                html = render(cur.cfg, seed, state(cur.cfg, seed), job, ports)
             except Exception as e:  # noqa: BLE001 - lỗi hiện ra trang, máy chủ vẫn chạy
                 html = f"<pre>Lỗi khi dựng trang: {escape(repr(e))}</pre>"
             self._send(200, html.encode(), {"Content-Type": "text/html; charset=utf-8"})
@@ -398,7 +504,13 @@ def make_handler(cfg, seed: int, job: Job, ports: dict):
                 else:
                     job.start(f"Ghi tới lô {den}", lambda: write(until=den))
             elif self.path == "/dat-lai":
-                job.start("Đặt lại đường ống", reset)
+                new = cur.pick((form.get("kich_ban") or [""])[0])
+                den = int(form["den"][0]) if (form.get("den") or [""])[0].strip() else None
+                sc = A.SCENARIOS.get(A.scenario_of(new) or "")
+                name = f"Đặt lại đường ống ({sc.title if sc else new.id})"
+                if den is not None:
+                    name += f" rồi ghi tới lô {den}"
+                job.start(name, lambda: reset(new, den))
             elif self.path == "/dashboard":
                 job.start("Dựng dashboard Superset", dashboard)
             else:

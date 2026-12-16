@@ -22,12 +22,13 @@ import urllib.parse
 import urllib.request
 
 MODE_LEGEND = (
-    "**Chế độ** (rê chuột vào cột Ghi chú để xem nhãn đầy đủ)\n\n"
-    "- ⬜ **full**: không dính tới cột lỗi, số mới nhất.\n"
-    "- 🟦 **pass**: dính cột lỗi nhưng kết quả gần như không đổi, vẫn hiện số mới.\n"
-    "- 🟩 **clean**: bỏ qua các sự kiện nghi lỗi rồi mới tính.\n"
-    "- 🟧 **pin**: chưa bỏ qua chắc chắn được, giữ số của lô trước sự cố.\n"
-    "- 🟥 **warn**: hiện số chưa xử lý, kèm cảnh báo."
+    "### Cách đọc bảng\n\n"
+    "Cột **Tình trạng** cho biết con số có đáng tin không (rê chuột vào Ghi chú để xem chi tiết):\n\n"
+    "- ⬜ **Bình thường** (full): không dính dữ liệu lỗi, đây là số mới nhất.\n"
+    "- 🟦 **Bình thường** (pass): dính dữ liệu lạ nhưng kết quả gần như không đổi, vẫn là số mới.\n"
+    "- 🟩 **Đã loại dòng nghi lỗi** (clean): số đã được tính lại, bỏ qua các dòng nghi lỗi.\n"
+    "- 🟧 **Tạm giữ số cũ** (pin): chưa chắc chắn, đang hiện số của lô trước sự cố.\n"
+    "- 🟥 **Cần kiểm tra** (warn): số chưa xử lý, đừng dùng để ra quyết định."
 )
 
 
@@ -49,6 +50,8 @@ def status_sql(names: dict[str, str]) -> str:
 STATUS_SQL = """SELECT r.report_id, r.mode, r.read_batch, r.batch, r.label,
   CASE r.mode WHEN 'full' THEN '⬜' WHEN 'pass' THEN '🟦' WHEN 'clean' THEN '🟩' WHEN 'pin' THEN '🟧'
        ELSE '🟥' END AS mau,
+  CASE r.mode WHEN 'full' THEN 'Bình thường' WHEN 'pass' THEN 'Bình thường' WHEN 'clean' THEN 'Đã loại dòng nghi lỗi'
+       WHEN 'pin' THEN 'Tạm giữ số cũ' ELSE 'Cần kiểm tra' END AS tinh_trang,
   CASE WHEN r.value IS NULL THEN '—' WHEN abs(r.value) >= 1000 THEN format('%,.0f', r.value)
        ELSE format('%.4f', r.value) END AS value_txt,
   -- Ghi chú ngắn cho người xem dashboard (nhãn đầy đủ hiện khi rê chuột, và ở trang theo dõi). Cùng nghĩa §21.10.
@@ -67,21 +70,22 @@ WHERE r.batch = (SELECT max(batch) FROM {ns}.report_results)"""
 # Chỉ dùng thẻ mà bộ lọc HTML mặc định của Superset cho phép (không <style>, không class): màu theo chế độ là ô
 # vuông màu (emoji) đứng trước tên chế độ.
 STATUS_HBS = """<table>
-<thead><tr><th>Báo cáo&emsp;</th><th>Giá trị&emsp;</th><th>Chế độ&emsp;</th><th>Lô số liệu&emsp;</th><th>Ghi chú (rê chuột để xem đầy đủ)</th></tr>
+<thead><tr><th>Báo cáo&emsp;</th><th>Con số hiện tại&emsp;</th><th>Tình trạng&emsp;</th><th>Số liệu tới lô&emsp;</th><th>Ghi chú (rê chuột để xem đầy đủ)</th></tr>
 </thead><tbody>
 {{#each data}}<tr><td><code>{{this.report_id}}</code>&emsp;</td><td>{{this.value_txt}}&emsp;</td>
-<td>{{this.mau}} <b>{{this.mode}}</b>&emsp;</td><td>{{this.read_batch}}&emsp;</td><td title="{{this.label}}">{{this.ghi_chu}}</td></tr>
+<td>{{this.mau}} <b>{{this.tinh_trang}}</b> <small>({{this.mode}})</small>&emsp;</td><td>{{this.read_batch}}&emsp;</td><td title="{{this.label}}">{{this.ghi_chu}}</td></tr>
 {{/each}}</tbody></table>"""
 
 NOW_SQL = """SELECT b.lo, i.column_name, i.drift_type, i.certainty, i.n_suspect_cur
 FROM (SELECT max(batch) AS lo FROM {ns}.report_results) b
 LEFT JOIN {ns}.incidents i ON i.batch = b.lo"""
 
-NOW_HBS = """<h1>Lô {{data.[0].lo}}</h1>
-{{#if data.[0].column_name}}<h3>🟥 Sự cố đang mở</h3><ul>
-{{#each data}}<li><b>{{this.column_name}}</b> · {{this.drift_type}} · chắc chắn: {{this.certainty}} ·
+NOW_HBS = """<h2>Tình trạng dữ liệu · lô {{data.[0].lo}}</h2>
+{{#if data.[0].column_name}}<h3>🟥 Dữ liệu nguồn đang có thay đổi lạ</h3>
+<p>Một số báo cáo được xử lý tự động nên có thể khác thường. Xem cột Tình trạng ở bảng bên dưới.</p><ul>
+{{#each data}}<li>Cột <b>{{this.column_name}}</b> · {{this.drift_type}} · chắc chắn: {{this.certainty}} ·
 {{this.n_suspect_cur}} dòng nghi lỗi</li>{{/each}}</ul>
-{{else}}<h3>🟩 Không có sự cố đang mở</h3>{{/if}}"""
+{{else}}<h3>🟩 Mọi thứ bình thường</h3><p>Không có sự cố: các báo cáo đang hiện số mới nhất.</p>{{/if}}"""
 
 # Khoảng [range_min, range_max] của cổng lấy từ report_results; chỉ có ở lô mà cổng có khoảng (pass, clean: có sự
 # cố đang mở). Dải tô vẽ bằng hai lớp vùng xếp chồng: lớp dưới = range_min (trong suốt), lớp trên = range_max − range_min.
@@ -397,6 +401,7 @@ def main() -> None:
                 "report_id",
                 "value_txt",
                 "mau",
+                "tinh_trang",
                 "mode",
                 "read_batch",
                 "batch",

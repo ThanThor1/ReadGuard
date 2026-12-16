@@ -1,0 +1,12 @@
+id: lines_by_flag
+dashboard: finance
+kind: grouped
+keys:
+- l_returnflag
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT l_returnflag, COUNT(*) AS v FROM lineitem GROUP BY l_returnflag ORDER BY l_returnflag
+description: Số dòng hàng theo cờ trả hàng
+owner: Phòng chăm sóc khách hàng

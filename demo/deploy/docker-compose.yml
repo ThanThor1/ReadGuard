@@ -108,7 +108,7 @@ services:
     environment:
       <<: *s3-env
       CG_NAMESPACE: ${CG_SVC_NS:-cg_svc}
-      CG_DETECTOR: ${CG_SVC_DETECTOR:-rules}
+      CG_DETECTOR: ${CG_SVC_DETECTOR:-gx}  # gx: Great Expectations; rules: bộ luật tự viết, cùng luật
       CG_S3_KEY: ${MINIO_USER:-minioadmin}
       CG_S3_SECRET: ${MINIO_PASSWORD:-minioadmin}
     ports: ["127.0.0.1:${CG_WEB_PORT:-18090}:8090"]

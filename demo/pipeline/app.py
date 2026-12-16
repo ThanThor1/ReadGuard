@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow as pa
 
-from bench.config import Config, config_reports, dump_config, load_config
+from bench.config import Config, dump_config, load_config
 from cg import schema as S
 from cg.engines.duck import run_report
 from cg.state import reference as R
@@ -32,9 +32,46 @@ from demo import DEMO_DIR
 from demo.load import m7_dir, stage, stage_con
 from demo.pipeline import source as P
 
-DEFAULT_CONFIG = (
-    DEMO_DIR.parent / "archive" / "2026-11-18_pilot" / "configs" / "base_new_value.yaml"
-)
+CONFIG_DIR = DEMO_DIR.parent / "archive" / "2026-11-18_pilot" / "configs"
+
+
+@dataclasses.dataclass(frozen=True)
+class Scenario:
+    """Một kịch bản lỗi chọn được trên trang điều khiển: cấu hình của bộ mô phỏng và lời giải thích cho người xem."""
+
+    file: str  # tên file trong CONFIG_DIR
+    title: str
+    story: str  # chuyện gì xảy ra ở nguồn
+    shows: str  # điều demo cho thấy
+
+
+# Ba kịch bản của demo, mỗi kịch bản cho thấy một cách ReadGuard đối xử với báo cáo (DECISIONS.md, 2026-12-13). Mọi
+# kịch bản: lỗi từ lô 10 tới lô 14, nguồn sửa ở lô 20.
+SCENARIOS = {
+    "gia_x1000": Scenario(
+        "base_unit.yaml",
+        "Giá ghi gấp 1.000 lần",
+        "Hệ thống bán hàng ghi giá theo đồng thay vì nghìn đồng: giá dòng hàng to gấp 1.000 lần.",
+        "Để yên báo cáo không đọc cột giá, vẫn hiện số mới khi kết quả không đổi, loại dòng nghi lỗi ở báo cáo "
+        "doanh thu.",
+    ),
+    "gia_x2": Scenario(
+        "unit__factor_2.yaml",
+        "Giá bị nhân đôi",
+        "Giá dòng hàng bị ghi gấp đôi. Giá gấp đôi vẫn trông như giá thật, nên bộ phát hiện chỉ thấy giá cả lô tăng "
+        "bất thường mà không chỉ ra được dòng nào sai.",
+        "Khi không biết dòng nào sai, báo cáo đọc cột giá tạm giữ số của lô an toàn gần nhất.",
+    ),
+    "gia_tri_la": Scenario(
+        "base_new_value.yaml",
+        "Cờ trả hàng có giá trị lạ",
+        "Hàng bị trả được ghi cờ trả hàng là 'X' thay vì 'R', một giá trị chưa từng có.",
+        "Chỉ báo cáo đọc cờ trả hàng bị ảnh hưởng; ReadGuard loại các dòng mang giá trị lạ, nên không có nhóm 'X' "
+        "nào lọt lên báo cáo.",
+    ),
+}
+DEFAULT_SCENARIO = "gia_x1000"
+DEFAULT_CONFIG = CONFIG_DIR / SCENARIOS[DEFAULT_SCENARIO].file
 DATA_DIR = Path(os.environ.get("CG_PIPELINE_DATA") or DEMO_DIR / "deploy" / "data" / "pipeline")
 REFERENCE = "app_reference"
 REFERENCE_SCHEMA = pa.schema(
@@ -46,6 +83,9 @@ REFERENCE_SCHEMA = pa.schema(
         ("drift_start", pa.int32()),
         ("drift_end", pa.int32()),
         ("fix_batch", pa.int32()),
+        # Báo cáo nhiều dòng: kết quả đúng và kết quả "không làm gì" dạng JSON (NULL với báo cáo một số)
+        ("rows_truth", pa.string()),
+        ("rows_nothing", pa.string()),
     ]
 )
 COPY_ROWS = 20_000  # số dòng đọc từ DuckDB mỗi lần khi COPY lô 0
@@ -54,6 +94,31 @@ COPY_ROWS = 20_000  # số dòng đọc từ DuckDB mỗi lần khi COPY lô 0
 def load(config: str | Path, sf: float | None = None) -> Config:
     cfg = load_config(config)
     return dataclasses.replace(cfg, sf=sf) if sf is not None else cfg
+
+
+def scenario_of(cfg: Config) -> str | None:
+    """Mã kịch bản của cấu hình (so theo `id`), None nếu là cấu hình khác."""
+    return next((k for k, s in SCENARIOS.items() if Path(s.file).stem == cfg.id), None)
+
+
+def scenario_cfg(key: str, sf: float | None = None) -> Config:
+    return load(CONFIG_DIR / SCENARIOS[key].file, sf)
+
+
+def _choice_file() -> Path:
+    return DATA_DIR / ".kich_ban"
+
+
+def saved_scenario() -> str | None:
+    """Kịch bản chọn lần gần nhất trên trang điều khiển (giữ qua lần khởi động lại container)."""
+    p = _choice_file()
+    key = p.read_text(encoding="utf-8").strip() if p.exists() else None
+    return key if key in SCENARIOS else None
+
+
+def save_scenario(key: str) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    _choice_file().write_text(key, encoding="utf-8")
 
 
 def run_dir(cfg: Config, seed: int) -> Path:
@@ -65,7 +130,12 @@ def ensure_stage(cfg: Config, seed: int, log=print) -> Path:
     """Sinh (một lần) luồng của bộ mô phỏng và đáp án; trả thư mục làm việc."""
     run = run_dir(cfg, seed)
     st = m7_dir(run) / "stage"
-    if (st / "meta.json").exists() and (run / "reference.parquet").exists():
+    ref = run / "reference.parquet"
+    if (st / "meta.json").exists() and ref.exists():
+        if (
+            "rows_truth" not in pd.read_parquet(ref).columns
+        ):  # đáp án sinh trước khi có báo cáo nhiều dòng
+            reference(cfg, st).to_parquet(ref, index=False)
         return run
     run.mkdir(parents=True, exist_ok=True)
     dump_config(cfg, run / "config.yaml")
@@ -78,9 +148,14 @@ def ensure_stage(cfg: Config, seed: int, log=print) -> Path:
 
 
 def reference(cfg: Config, st: Path) -> pd.DataFrame:
-    """Giá trị đúng (luồng sạch) và giá trị "không làm gì" (luồng có lỗi) của mọi báo cáo một số, ở mọi lô."""
+    """Giá trị đúng (luồng sạch) và giá trị "không làm gì" (luồng có lỗi) của mọi báo cáo, ở mọi lô: báo cáo một số
+    ở `value_*`, báo cáo nhiều dòng ở `rows_*` (JSON). Báo cáo lấy từ hợp đồng báo cáo của demo (`compare.REPORTS`,
+    cũng là bộ dịch vụ ReadGuard chạy), không phải của benchmark."""
+    from cg.reports.registry import load_reports
+    from demo.pipeline.compare import REPORTS
+
     n = json.loads((st / "meta.json").read_text(encoding="utf-8"))["n_batches"]
-    reps = [r for r in config_reports(cfg) if r.kind == "scalar"]
+    reps = load_reports(REPORTS)
     con = stage_con(st)
     rows = []
     for b in range(n + 1):
@@ -92,18 +167,21 @@ def reference(cfg: Config, st: Path) -> pd.DataFrame:
                     f"CREATE OR REPLACE TABLE {schema}.{t} AS {R.current_sql(stream, t, b)}"
                 )
             for rep in reps:
-                r = run_report(con, schema, rep.sql, rep.keys)
-                vals[(rep.id, stream)] = _scalar(r)
+                vals[(rep.id, stream)] = run_report(con, schema, rep.sql, rep.keys)
         for rep in reps:
+            one = rep.kind == "scalar"
+            t, d = vals[(rep.id, "clean")], vals[(rep.id, "dirty")]
             rows.append(
                 {
                     "report_id": rep.id,
                     "batch": b,
-                    "value_truth": vals[(rep.id, "clean")],
-                    "value_nothing": vals[(rep.id, "dirty")],
+                    "value_truth": _scalar(t) if one else None,
+                    "value_nothing": _scalar(d) if one else None,
                     "drift_start": cfg.drift.start_batch,
                     "drift_end": cfg.drift.start_batch + cfg.drift.duration - 1,
                     "fix_batch": cfg.fix_batch,
+                    "rows_truth": None if one else json.dumps(t, default=float),
+                    "rows_nothing": None if one else json.dumps(d, default=float),
                 }
             )
     con.close()
@@ -237,10 +315,10 @@ def check_lot0_order(con) -> None:
 
 def sync_reference(run: Path, upto: int) -> None:
     """Ghi các dòng đáp án của lô ≤ `upto` còn thiếu vào bảng Iceberg `app_reference` (chạy lại được)."""
-    from cg.engines.trino import table
+    from cg.engines.trino import evolved_table
     from demo.pipeline.compare import catalog
 
-    tbl = table(catalog(), REFERENCE, REFERENCE_SCHEMA)
+    tbl = evolved_table(catalog(), REFERENCE, REFERENCE_SCHEMA)
     have = tbl.scan(selected_fields=("batch",)).to_arrow().column("batch").to_pylist()
     last = max(have, default=-1)
     ref = pd.read_parquet(run / "reference.parquet")

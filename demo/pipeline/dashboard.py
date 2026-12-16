@@ -23,12 +23,12 @@ TITLE = "Kinh doanh · Tổng quan"
 DAY0 = "DATE '1998-08-02'"
 MONEY = {"rev_total", "orders_total", "q6", "rev_by_priority", "rev_by_shipmode", "top10_parts"}
 RATE = {"return_rate", "late_ship_rate", "avg_discount"}
-KPI = ["rev_total", "orders_total", "return_rate", "returned_qty", "late_ship_rate", "line_count"]
-TRENDS = [("rev_total", ",.3f"), ("return_rate", ".2%")]
-BARS = [
-    ("rev_by_shipmode", "l_shipmode", "VARCHAR"),
-    ("rev_by_priority", "o_orderpriority", "VARCHAR"),
-]
+# Demo gọn (7 báo cáo, demo/pipeline/reports/): cả dashboard nằm trong một màn hình
+KPI = ["rev_total", "q6", "orders_total", "min_price", "return_rate"]
+TRENDS = [("rev_total", ",.3f")]
+BARS = [("rev_by_shipmode", "l_shipmode", "VARCHAR"), ("lines_by_flag", "l_returnflag", "VARCHAR")]
+# Nhãn của cờ trả hàng TPC-H; giá trị khác (ví dụ 'X' của kịch bản giá trị lạ) hiện nguyên văn
+FLAG_TEXT = {"A": "A · Không trả", "N": "N · Chưa tới hạn", "R": "R · Bị trả"}
 COLUMN_TEXT = {
     "l_returnflag": "cờ trả hàng",
     "l_extendedprice": "giá dòng hàng",
@@ -89,7 +89,7 @@ def value_text(x: str = "r.value", kieu: str = "t.kieu") -> str:
 
 STATUS = (
     "CASE r.mode WHEN 'full' THEN '✅ Số mới nhất' "
-    "WHEN 'pass' THEN '✅ Số mới nhất (có dữ liệu lạ nhưng không làm đổi kết quả)' "
+    "WHEN 'pass' THEN '✅ Số mới nhất (có dữ liệu lạ, sai lệch trong mức cho phép)' "
     "WHEN 'clean' THEN '🟧 Đã loại ' || "
     + vn("coalesce(r.n_suspect, 0)", "%,d")
     + " || ' dòng nghi lỗi' "
@@ -140,12 +140,14 @@ def trend_sql() -> str:
 
 
 def bars_sql() -> str:
-    pri = " ".join(f"WHEN {q(k)} THEN {q(v)}" for k, v in PRIORITY_TEXT.items())
     parts = []
     for rid, key, typ in BARS:
-        label = f"CASE x.{key} {pri} ELSE x.{key} END" if key == "o_orderpriority" else f"x.{key}"
+        text = {"o_orderpriority": PRIORITY_TEXT, "l_returnflag": FLAG_TEXT}.get(key)
+        cases = " ".join(f"WHEN {q(k)} THEN {q(v)}" for k, v in (text or {}).items())
+        label = f"CASE x.{key} {cases} ELSE x.{key} END" if text else f"x.{key}"
+        div = " / 1e9" if rid in MONEY else ""
         parts.append(
-            f"SELECT {q(rid)} AS report_id, {label} AS nhom, x.v / 1e9 AS gia_tri FROM {{ns}}.report_results r "
+            f"SELECT {q(rid)} AS report_id, {label} AS nhom, x.v{div} AS gia_tri FROM {{ns}}.report_results r "
             f"CROSS JOIN UNNEST(CAST(json_parse(r.result_json) AS ARRAY(ROW({key} {typ}, v DOUBLE)))) AS x "
             f"WHERE r.report_id = {q(rid)} AND r.batch = {LATEST}"
         )
@@ -252,14 +254,15 @@ def build(url: str, password: str, ns: str, log=print) -> str:
                 },
             )
         )
-    ds_bars = h.dataset(api, db_id, ns, pre + "Cơ cấu doanh thu", bars_sql())
+    ds_bars = h.dataset(api, db_id, ns, pre + "Cơ cấu theo nhóm", bars_sql())
     c_bars = []
     for rid, _, _ in BARS:
         name = reps[rid].description
+        money = rid in MONEY
         c_bars.append(
             h.chart(
                 api,
-                pre + f"{name} (tỷ)",
+                pre + name + (" (tỷ)" if money else ""),
                 "echarts_timeseries_bar",
                 ds_bars,
                 {
@@ -271,8 +274,8 @@ def build(url: str, password: str, ns: str, log=print) -> str:
                     "x_axis_sort_asc": True,
                     "orientation": "vertical",
                     "show_legend": False,
-                    "y_axis_format": ",.2f",
-                    "y_axis_title": "tỷ",
+                    "y_axis_format": ",.2f" if money else ",.0f",
+                    "y_axis_title": "tỷ" if money else "dòng",
                     "y_axis_title_position": "Top",
                     "show_value": True,
                     "truncateYAxis": False,
@@ -288,9 +291,8 @@ def build(url: str, password: str, ns: str, log=print) -> str:
     layout = [
         [(c_banner, 12, 26)],
         [(c_kpi, 12, 24)],
-        [(c_trends[0], 6, 52), (c_trends[1], 6, 52)],
-        [(c_bars[0], 6, 52), (c_bars[1], 6, 52)],
-        [(c_status, 12, 80)],
+        [(c_trends[0], 4, 50), (c_bars[0], 4, 50), (c_bars[1], 4, 50)],
+        [(c_status, 12, 50)],
     ]
     pos = {
         "DASHBOARD_VERSION_KEY": "v2",

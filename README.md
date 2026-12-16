@@ -160,7 +160,7 @@ Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) 
 
 Mọi thành phần chạy trong `demo/deploy/docker-compose.yml`: `app` (ứng dụng bán hàng + trang điều khiển) ghi vào
 `source-db` (**Postgres 16.14**), mỗi lô một giao dịch; `cdc` (**Debezium 3.6.3** nhúng) đọc WAL và ghi thêm vào nhật ký
-**Iceberg** (MinIO + REST catalog); `readguard` (dịch vụ, bộ phát hiện bằng luật) quyết định từng báo cáo trên
+**Iceberg** (MinIO + REST catalog); `readguard` (dịch vụ; bộ phát hiện mặc định của demo là Great Expectations, `CG_SVC_DETECTOR=rules` để dùng bộ luật tự viết) quyết định từng báo cáo trên
 **Trino 480**; `superset` (**6.0.0**) hiện kết quả. Lỗi được chèn ngay ở nguồn: luồng là luồng có lỗi của bộ mô phỏng
 benchmark (cùng cấu hình, seed).
 
@@ -168,11 +168,14 @@ benchmark (cùng cấu hình, seed).
 demo/deploy/khoi_dong.sh        # một lệnh: build (lần đầu cần mạng) và bật mọi container, đợi healthy
 ```
 
-Rồi mở **http://localhost:18095/**: bấm "Đặt lại từ đầu" (lần đầu), rồi "Ghi lô tiếp theo" để thấy một lô đi qua
-Postgres → Debezium → Iceberg → ReadGuard; dashboard Superset tự dựng sau lô 0
-(http://localhost:18088/superset/dashboard/readguard-duong-ong/), trang quản trị ReadGuard ở http://localhost:18090/.
-Kịch bản mặc định `base_new_value` (SF 0,1, 31 lô; lỗi lô 10–14, nguồn sửa lô 20); đổi bằng `DEMO_CONFIG`,
-`DEMO_SEED`, `DEMO_SF` trong `demo/deploy/.env`. Tắt: `cd demo/deploy && docker compose stop`.
+Rồi mở **http://localhost:18095/**: ở thẻ "Kịch bản lỗi" chọn kịch bản, bấm "Đặt lại và chạy" (mặc định chạy luôn tới
+lô 9), rồi "Ghi lô tiếp theo" để thấy một lô đi qua Postgres → Debezium → Iceberg → ReadGuard; dashboard Superset tự
+dựng sau lô đầu tiên (http://localhost:18088/superset/dashboard/readguard-duong-ong/), trang quản trị ReadGuard ở
+http://localhost:18090/. Ba kịch bản chọn được (SF 0,1, 31 lô; lỗi lô 10–14, nguồn sửa lô 20), mỗi kịch bản cho thấy
+một cách đối xử: giá ghi gấp 1.000 lần (`base_unit`: FULL, PASS, CLEAN), giá bị nhân đôi (`unit__factor_2`: PIN), cờ
+trả hàng có giá trị lạ (`base_new_value`: CLEAN chỉ ở báo cáo đọc cờ). Kịch bản chọn được giữ qua lần khởi động lại;
+cấu hình khác vẫn đặt được bằng `DEMO_CONFIG`, `DEMO_SEED`, `DEMO_SF` trong `demo/deploy/.env`. Kịch bản trình bày:
+`demo/KICH_BAN_DEMO.md`. Tắt: `cd demo/deploy && docker compose stop`.
 
 Không dùng giao diện (từ máy, cần `.venv-cg`): `demo/deploy/duong_ong.sh reset | lo --next | lo --until 12 |
 trang-thai | dashboard | kiem-tra` (kiểm tra cầu nối với benchmark). Chi tiết và kết quả kiểm: `DECISIONS.md` mục M18,
@@ -202,14 +205,14 @@ nhìn sạch theo phạm vi sự cố (§23.5) mới có trên đường DuckDB,
 "Xác nhận không phải lỗi" tác động theo chữ ký lỗi (bảng, cột, kiểu, giá trị lạ), có hiệu lực từ lô kế tiếp, không sửa
 quyết định đã qua. Không có thao tác nào thì quyết định giống hệt trước M12. Bấm hai lần chỉ ghi một lần.
 
----
-
-## Hệ thống cũ (đã xóa khỏi `master`)
 **Mức lệch chấp nhận được (M19, SPEC §19.7).** Chủ báo cáo chọn τ và cách xử lý ("tự bảo vệ số liệu" hay "chỉ cảnh
 báo") trên trang theo dõi: nút "Đổi" ở cột "Mức lệch cho phép", hoặc mở `/bao-cao/<mã>`. Trang cho xem trước, ở các
 lô có sự cố đã qua, mỗi mức sẽ cho bao nhiêu lô hiện số mới và lệch tối đa bao nhiêu. Thay đổi có hiệu lực từ lô kế
 tiếp, ghi kèm tên và lý do (bảng `report_settings`); file YAML chỉ giữ giá trị mặc định.
 
+---
+
+## Hệ thống cũ (đã xóa khỏi `master`)
 
 Hệ thống của hướng cũ (ReadGuard trên Iceberg/Trino với bộ luật dự đoán báo cáo sai, thí nghiệm W0/W1/S/D) đã
 được xóa ngày 2026-11-08. Xem lại bằng git: commit trước khi xóa trên `master`, hoặc nhánh `luu-he-thong-cu`.
