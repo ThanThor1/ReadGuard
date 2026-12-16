@@ -143,10 +143,15 @@ def main() -> None:
     ap.add_argument(
         "--only", default="", help="chỉ chạy các bước: precheck,sim,cost,tlc,metrics,tables,figures"
     )
+    ap.add_argument(
+        "--out",
+        default="",
+        help="thư mục kết quả khác (chạy lại để kiểm tái lập, không đè results/)",
+    )
     a = ap.parse_args()
     quick = a.profile == "quick"
-    results = EXP / ("results_quick" if quick else "results")
-    figs = (results / "figures") if quick else EXP / "figures"
+    results = Path(a.out).resolve() if a.out else EXP / ("results_quick" if quick else "results")
+    figs = (results / "figures") if (quick or a.out) else EXP / "figures"
     results.mkdir(exist_ok=True)
     logf = results / "run_all.log"
     steps = (

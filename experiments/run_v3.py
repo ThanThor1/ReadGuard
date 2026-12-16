@@ -31,6 +31,7 @@ V2 = EXP / "results"
 LOG = RESULTS / "run_v3.log"
 TIMING = RESULTS / "thoi_gian.csv"
 TOL = 1e-9
+PHASES: set[str] | None = None  # None = mọi phần
 
 
 def log(msg: str) -> None:
@@ -154,8 +155,10 @@ def sim(jobs: int) -> None:
     ):
         new = [c for c in configs if c.id not in done]
         done |= {c.id for c in new}
-        run_tasks(phase, runner3.task, todo_sim(new, seeds, RESULTS), jobs)
-    sim_tlc(jobs)
+        if PHASES is None or phase in PHASES:
+            run_tasks(phase, runner3.task, todo_sim(new, seeds, RESULTS), jobs)
+    if PHASES is None or "E" in PHASES:
+        sim_tlc(jobs)
 
 
 def sim_tlc(jobs: int) -> None:
@@ -189,7 +192,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("step", choices=["regress", "sim", "metrics"])
     ap.add_argument("--jobs", type=int, default=5)
+    ap.add_argument("--out", default="", help="thư mục kết quả khác (chạy lại để kiểm tái lập)")
+    ap.add_argument("--phases", default="", help="chỉ chạy các phần của sim: A,B,D,D_phu,E")
     a = ap.parse_args()
+    global RESULTS, LOG, TIMING, PHASES
+    if a.out:
+        RESULTS = Path(a.out).resolve()
+        LOG, TIMING = RESULTS / "run_v3.log", RESULTS / "thoi_gian.csv"
+    PHASES = set(a.phases.split(",")) if a.phases else None
     RESULTS.mkdir(exist_ok=True)
     os.environ.setdefault("CG_DUCKDB_THREADS", "2")
     if a.step == "regress":
