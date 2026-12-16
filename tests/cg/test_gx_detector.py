@@ -161,3 +161,56 @@ def test_cg_chay_duoc_khi_khong_co_gx(monkeypatch, capsys):
     )
     assert rc == 2
     assert "cg[gx]" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "nhanh, can",
+    [
+        ("tn3b_luat_x2", {"ExpectColumnValuesToBeBetween", "ExpectColumnMedianToBeBetween"}),
+        ("tn2_null_spike", {"ExpectColumnValuesToNotBeNull"}),
+    ],
+)
+def test_tin_hieu_theo_lo_do_gx_quyet_dinh(gx, nhanh, can, monkeypatch):
+    """Luật mức lô (unit) và điều kiện mở sự cố NULL cũng chạy bằng expectation của GX, không chỉ bước theo dòng.
+
+    Đảo kết quả của expectation theo lô thì quyết định của bộ phát hiện đổi theo: chứng tỏ tín hiệu đến từ GX.
+    Vá vào đúng lớp mà bộ mô phỏng dùng (`type(sim.detector)`): test khác có thể đã nạp lại module `cg.detect.gx`.
+    """
+    cfg = cau_hinh(BY_ID[nhanh], 0)
+    cfg.sf, cfg.detector.kind = 0.01, "gx"
+    if "x2" in nhanh:
+        cfg.drift.rate = 1.0  # 30% dòng ×2 không đẩy trung vị lô lên; luật mức lô cần mọi dòng lỗi
+
+    def chay(validate):
+        with Simulation(cfg, 0) as sim:
+            cls = type(sim.detector)
+            assert cls.__name__ == "GXDetector"
+            goc = cls._validate
+            monkeypatch.setattr(
+                cls, "_validate", lambda self, *a, **k: validate(goc, self, *a, **k)
+            )
+            for B in range(cfg.n_batches + 1):
+                simulate_batch(sim, B)
+            monkeypatch.undo()
+            return {i.drift_type for i in sim.detector.closed + sim.detector.open_incidents()}
+
+    dung: list[str] = []
+
+    def ghi(goc, self, df, exp, result_format=None):
+        dung.append(type(exp).__name__)
+        return goc(self, df, exp, result_format)
+
+    assert chay(ghi) == {"unit" if "x2" in nhanh else "null_spike"}
+    assert can <= set(dung)
+
+    # Expectation theo lô luôn "đạt" → không còn sự cố nào (×2 không có dòng nào vượt ngưỡng 5).
+    class Dat:
+        success = True
+        result = {"observed_value": 1.0}
+
+    def luon_dat(goc, self, df, exp, result_format=None):
+        if type(exp).__name__ == "ExpectColumnMedianToBeBetween" or getattr(exp, "mostly", 1) < 1:
+            return Dat()
+        return goc(self, df, exp, result_format)
+
+    assert chay(luon_dat) == set()

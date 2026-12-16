@@ -141,11 +141,19 @@ def unit_ratio(d, m: Monitor, ev: pd.DataFrame):
     return px, r
 
 
-def unit_marks(d, B: int, m: Monitor, px: pd.DataFrame, r, hit) -> list[tuple[int, str]]:
-    """Từ các sự kiện vi phạm (`hit`, mặt nạ trên `px`): ước lượng hệ số, mức chắc chắn, luật mức lô batch_median."""
+def unit_marks(
+    d, B: int, m: Monitor, px: pd.DataFrame, r, hit, lot_high: bool | None = None, med=None
+) -> list[tuple[int, str]]:
+    """Từ các sự kiện vi phạm (`hit`, mặt nạ trên `px`): ước lượng hệ số, mức chắc chắn, luật mức lô batch_median.
+
+    `lot_high`, `med`: kết quả luật mức lô (trung vị r của lô vượt batch_median?, và trung vị đó) khi bộ phát hiện
+    khác đã tính (GXDetector tính bằng expectation); None thì tính ở đây.
+    """
     col = m.column
-    med = float(np.nanmedian(r))
-    run = d._high_median_run[col] + 1 if med > m.p("batch_median") else 0
+    if lot_high is None:
+        med = float(np.nanmedian(r))
+        lot_high = med > m.p("batch_median")
+    run = d._high_median_run[col] + 1 if lot_high else 0
     d._high_median_run[col] = run
     if hit.any():
         k_est = 10 ** round(math.log10(float(np.median(r[hit]))))
@@ -161,13 +169,17 @@ def unit_marks(d, B: int, m: Monitor, px: pd.DataFrame, r, hit) -> list[tuple[in
     return []
 
 
-def null_open(d, B: int, m: Monitor, ev: pd.DataFrame) -> bool:
-    """Mở sự cố null_spike khi tỉ lệ NULL của sự kiện chèn vượt lô 0 + margin. Trả: sự cố của cột đang mở."""
+def null_open(d, B: int, m: Monitor, ev: pd.DataFrame, spike: bool | None = None) -> bool:
+    """Mở sự cố null_spike khi tỉ lệ NULL của sự kiện chèn vượt lô 0 + margin. Trả: sự cố của cột đang mở.
+
+    `spike`: kết quả phép so đó khi bộ phát hiện khác đã tính (GXDetector tính bằng expectation); None thì tính ở đây.
+    """
     col = m.column
     ins = ev[ev["_op"] == "c"]
     if len(ins):
-        rate = float(ins[col].isna().mean())
-        if rate > d.null_rate0[col] + m.p("margin"):
+        if spike is None:
+            spike = float(ins[col].isna().mean()) > d.null_rate0[col] + m.p("margin")
+        if spike:
             b = d.base[col]
             d._open(B, col, "null_spike", "approx", {"p05": b["p05"], "p95": b["p95"]})
     return col in d.open
