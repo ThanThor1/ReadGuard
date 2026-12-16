@@ -142,10 +142,69 @@ def warn_label(cols: str, n: int, why: str) -> str:
     return f"Số trên dữ liệu hiện tại, chưa xử lý {so} ở {cols}, vì {why}."
 
 
-def pin_label(rb: int, cols: str, why: list[str]) -> str:
-    """Nhãn chế độ pin (§21.10): số của lô sạch cuối, và vì sao chưa hiện số mới."""
+def pin_label(rb: int, cols: str, why: list[str], still_open: str = "") -> str:
+    """Nhãn chế độ pin (§21.10): số của lô sạch cuối, và vì sao chưa hiện số mới.
+
+    `cols`: cột của sự cố quyết định lô `rb` (có thể đã đóng). `still_open`: cột của các sự cố khác vẫn đang mở
+    (rỗng nếu không có), ghi thêm "sự cố ở ... vẫn đang mở" để người đọc biết vì sao số chưa được thả."""
     lydo = "; ".join(dict.fromkeys(why)) or "không đủ điều kiện bỏ qua sự kiện nghi lỗi"
-    return f"Số của lô {rb}, lô cuối trước khi sự cố ở {cols} bắt đầu. Chưa hiện số mới vì {lydo}."
+    mo = f"; sự cố ở {still_open} vẫn đang mở" if still_open else ""
+    return (
+        f"Số của lô {rb}, lô cuối trước khi sự cố ở {cols} bắt đầu{mo}. Chưa hiện số mới vì {lydo}."
+    )
+
+
+def _safe_batch(
+    hit: list[Incident], history: list[Incident] | None, read_cols: set[tuple[str, str]]
+) -> tuple[int, list[Incident]]:
+    """Lô an toàn và các sự cố quyết định nó (xem `safe_batch`)."""
+    past = [
+        j
+        for j in history or []
+        if j.end_batch is not None
+        and j.end_batch > j.start_batch
+        and (j.table, j.column) in read_cols
+    ]
+    rb = min(i.start_batch for i in hit) - 1
+    while True:
+        new = rb
+        for j in past:
+            # Sự cố j sai ở các lô start..end-1 (ở lô end dữ liệu đã sạch, DECISIONS.md): ảnh chụp lô `new` còn lỗi.
+            if j.start_batch <= new < j.end_batch:
+                new = j.start_batch - 1
+        if new == rb:
+            break
+        rb = new
+    cause = [i for i in (*hit, *past) if i.start_batch == rb + 1]
+    return rb, cause
+
+
+def safe_batch(
+    hit: list[Incident], history: list[Incident] | None, read_cols: set[tuple[str, str]]
+) -> int:
+    """Lô mà chế độ pin hiển thị: lô sạch cuối trước sự cố sớm nhất *từng* ảnh hưởng báo cáo trong chuỗi hiện tại.
+
+    Mục đích: lấy `min(start_batch) - 1` trên sự cố đang mở thì sai khi một sự cố đã đóng mà sự cố khác vẫn mở:
+    ví dụ A trên cột a mở lô 10, đóng lô 15; B trên cột b mở lô 13, còn mở. Từ lô 15 chỉ còn B, công thức cũ cho lô
+    12, nhưng ảnh chụp lô 12 còn giá trị lỗi của A (A sai ở lô 10..14). Hàm lặp tới điểm bất động: bắt đầu từ lô
+    trước sự cố mở sớm nhất; nếu lô đó còn nằm trong khoảng sai của một sự cố đã đóng thì lùi về trước sự cố ấy.
+    Kết quả ví dụ trên: lô 9, giữ tới khi B đóng. Tính lại ở mỗi lô, không lưu trạng thái giữa các lô.
+
+    Vào:
+    - `hit`: sự cố đang mở mà báo cáo đọc (không rỗng);
+    - `history`: các sự cố đã đóng (có `end_batch`), đã bỏ những sự cố người vận hành xác nhận là hợp lệ
+      (`ops/override.py::Overrides.history`); None nghĩa là không có;
+    - `read_cols`: tập (bảng, cột) báo cáo đọc; sự cố đã đóng ở cột khác không tính.
+    Ra: số lô. Với một sự cố duy nhất kết quả đúng bằng `start_batch - 1` như trước.
+    """
+    return _safe_batch(hit, history, read_cols)[0]
+
+
+def _pin_label_for(rb: int, cause: list[Incident], hit: list[Incident], why: list[str]) -> str:
+    """Nhãn pin nêu đúng sự cố quyết định lô `rb`; các sự cố mở khác (cột không trùng) ghi là vẫn đang mở."""
+    cause_cols = sorted({i.column for i in cause})
+    others = sorted({i.column for i in hit} - set(cause_cols))
+    return pin_label(rb, ", ".join(cause_cols), why, ", ".join(others))
 
 
 def _pin_why(hit: list[Incident], stats: dict) -> list[str]:
@@ -209,6 +268,7 @@ def decide_core(
     with_envelope: bool = True,
     max_hold: int | None = N_MAX_HOLD,
     clean_view: str = "revert_event",
+    history: list[Incident] | None = None,
 ) -> Decision:
     """Luật §8.4: báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
 
@@ -223,7 +283,9 @@ def decide_core(
     - `held_since`, `max_hold`: hạn giữ (benchmark áp hạn giữ ở replay, nên thường là None);
     - `hyp_filter`, `hyps`, `dev`, `with_envelope`: chỗ cắm cho benchmark (bỏ giả thuyết đúng, ghi nhớ độ lệch);
     - `clean_view`: khung nhìn sạch mà chế độ clean sẽ hiện (`gate/policy.py`, §21.2); `stats` phải là phần dư của
-      đúng khung nhìn đó. Chỉ đổi nhãn và `Decision.clean_variant`.
+      đúng khung nhìn đó. Chỉ đổi nhãn và `Decision.clean_variant`;
+    - `history`: sự cố đã đóng, đã bỏ sự cố được xác nhận hợp lệ; chỉ chế độ pin dùng, để chọn lô an toàn (`safe_batch`).
+      None = không có lịch sử, kết quả như khi chỉ xét sự cố đang mở.
     Ra: `Decision`.
     """
     stats = stats or {}
@@ -274,6 +336,8 @@ def decide_core(
             rng,
             clean_view,
             detail,
+            history,
+            read,
         )
         d.range_guaranteed = guaranteed
         return d
@@ -323,8 +387,8 @@ def decide_core(
         )
 
     # 5. pin: còn lại thì hiện kết quả ở lô sạch cuối cùng, trước sự cố sớm nhất.
-    rb = min(i.start_batch for i in hit) - 1
-    label = pin_label(rb, cols, _pin_why(hit, stats))
+    rb, cause = _safe_batch(hit, history, read)
+    label = _pin_label_for(rb, cause, hit, _pin_why(hit, stats))
     return Decision(
         rep.id, B, "pin", rb, max_dev, None, None, label, ids, reason, range_guaranteed=guaranteed
     )
@@ -346,6 +410,8 @@ def _no_alternative(
     rng,
     view,
     detail=lambda: None,
+    history=None,
+    read=frozenset(),
 ):
     """Nhánh sau phép thử pass khi tập giả thuyết rỗng nghĩa: như khi phép thử thất bại (warn → clean → pin), cộng một
     điều kiện: chỉ clean khi khung nhìn sạch thật sự loại được dòng nghi lỗi (bộ phát hiện có đánh dấu dòng), không thì
@@ -369,9 +435,9 @@ def _no_alternative(
         return Decision(
             rep.id, B, "clean", B, max_dev, rmin, rmax, label, ids, NO_ALTERNATIVE, view
         )
-    rb = min(i.start_batch for i in hit) - 1
+    rb, cause = _safe_batch(hit, history, read)
     why_pin = [why[0].lower() + why[1:]] + (_pin_why(hit, stats) if marked else [])
-    label = pin_label(rb, cols, why_pin)
+    label = _pin_label_for(rb, cause, hit, why_pin)
     return Decision(rep.id, B, "pin", rb, max_dev, None, None, label, ids, NO_ALTERNATIVE)
 
 

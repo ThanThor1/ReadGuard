@@ -163,6 +163,7 @@ class ReadGuard:
             # gate/hypotheses.py + state/views.py: mỗi cách hiểu giá trị nghi lỗi là một biến thể
             self.ensure_hyp_views(inc)
         policy = S.config().clean_policy
+        history = self.ops.history(self.detector.closed) if self.ops else self.detector.closed
         out = {}
         for rep in reports:
             # gate/policy.py: khung nhìn sạch của báo cáo (theo kiểu lỗi của các sự cố nó đọc)
@@ -186,6 +187,7 @@ class ReadGuard:
                 schema,
                 stats=stats,
                 clean_view=view,
+                history=history,
             )
             if st.view is not None:
                 # ops/override.py: nhãn "kiểm tra SQL" sau khi xác nhận

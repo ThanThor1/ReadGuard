@@ -109,8 +109,21 @@ class RunLog:
         self.open: dict[int, list[Incident]] = {}
         self.stats: dict[int, dict[str, IncidentStats]] = {}
         has = {c: c in inc.columns for c in ("residual", "residual_drop", "residual_event")}
+        self.closed: list[Incident] = []  # sự cố đã đóng (dòng có end_batch), cho lô an toàn của chế độ pin
         for r in inc.itertuples(index=False):
             if not pd.isna(r.end_batch):
+                self.closed.append(
+                    Incident(
+                        r.incident_id,
+                        S.MONITORED_TABLE,
+                        r.column,
+                        r.drift_type,
+                        int(r.start_batch),
+                        int(r.end_batch),
+                        r.certainty,
+                        json.loads(r.params_json),
+                    )
+                )
                 continue
             i = Incident(
                 r.incident_id,
@@ -431,6 +444,7 @@ class Replayer:
             hyps,
             max_hold=None,
             clean_view=view,
+            history=[j for j in log.closed if j.end_batch <= b],
         )
         env = (json.loads(dec.range_min), json.loads(dec.range_max)) if dec.range_min else None
         d = (dec.mode, dec.read_batch, env, dec.range_guaranteed)

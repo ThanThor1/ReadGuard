@@ -286,6 +286,39 @@ def incidents_at(cat, b: int) -> tuple[list[Incident], dict[str, IncidentStats]]
     return incs, stats
 
 
+def closed_incidents(cat, b: int, open_ids: set[str]) -> list[Incident]:
+    """Sự cố đã đóng tính tới lô b, suy từ bảng `incidents` (mỗi lô một dòng cho mỗi sự cố đang mở).
+
+    Mục đích: chế độ pin cần biết sự cố đã đóng để chọn lô an toàn (`gate/decide.py::safe_batch`), cùng nghĩa với
+    `detector.closed` của đường DuckDB: sự cố có dòng ở các lô start..last thì `end_batch = last + 1` (lô đóng,
+    dữ liệu đã sạch). Sự cố còn mở ở lô b (`open_ids`) không tính; bảng chưa có thì rỗng."""
+    from pyiceberg.expressions import LessThan
+
+    ident = f"{ns()}.incidents"
+    if b <= 0 or not cat.table_exists(ident):
+        return []
+    a = cat.load_table(ident).scan(row_filter=LessThan("batch", b)).to_arrow().to_pylist()
+    last: dict[str, dict] = {}
+    for r in a:
+        cur = last.get(r["incident_id"])
+        if cur is None or r["batch"] > cur["batch"]:
+            last[r["incident_id"]] = r
+    return [
+        Incident(
+            iid,
+            S.MONITORED_TABLE,
+            r["column_name"],
+            r["drift_type"],
+            r["start_batch"],
+            r["batch"] + 1,
+            r["certainty"],
+            json.loads(r["params_json"]),
+        )
+        for iid, r in sorted(last.items())
+        if iid not in open_ids
+    ]
+
+
 # ---- Trino ------------------------------------------------------------------------------------------------------
 def create_views(cur, b: int, variants: dict[str, dict[str, str]], made: set[str]) -> None:
     """Mỗi biến thể một schema: một view cho mỗi bảng nguồn (SQL cho trước, hoặc trạng thái hiện tại ở lô b, tính
@@ -467,6 +500,11 @@ class TrinoGate:
         # Khung nhìn sạch của từng báo cáo theo hợp đồng báo cáo và clean_policy (§21.2); không có chính sách thì
         # mọi báo cáo dùng revert_event như trước M14.
         policy = S.config().clean_policy
+        history: list[Incident] = []
+        if detected:
+            history = closed_incidents(self.cat, b, {i.incident_id for i in detected})
+            if self.ops is not None:
+                history = self.ops.history(history)
         views = {
             rep.id: clean_view(
                 rep, [i for i in incs if (i.table, i.column) in self.reads[rep.id]], policy
@@ -526,6 +564,7 @@ class TrinoGate:
                 stats={k: v.for_view(views[rep.id]) for k, v in stats.items()},
                 max_hold=None,
                 clean_view=views[rep.id],
+                history=history,
             )
             if view is not None:
                 d = self.ops.annotate(view, d, self.reads[rep.id])

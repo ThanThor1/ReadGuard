@@ -28,6 +28,7 @@ from cg.ops.actions import Accepted, accepted_at, apply_pending
 from cg.ops.signature import DRIFT_TEXT, Signature, flagged_values, signature_of
 
 LABEL_BATCHES = 5  # K: số lô giữ nhãn "kiểm tra SQL" kể từ lô hiệu lực
+IGNORED = "_cg_ignored"  # bộ nhớ của cổng: mã sự cố đã từng bị bỏ qua vì được xác nhận hợp lệ (để lọc lịch sử pin)
 DERIVED = "_cg_derived"  # bộ nhớ của cổng: sự cố dẫn xuất (giá trị lạ mới trên cột đã xác nhận) bắt đầu từ lô nào
 
 
@@ -112,7 +113,32 @@ class Overrides:
                 out.append(d)
                 st[d.incident_id] = stats[inc.incident_id]
                 derived[d.incident_id] = new
+        self._remember_ignored(list(ignored))
         return GateView(B, out, st, dict(self.accepted), ignored, cols, derived)
+
+    def _remember_ignored(self, ids: list[str]) -> None:
+        """Ghi nhớ các sự cố vừa bị bỏ qua (nằm trong trạng thái của cổng, còn sau khởi động lại)."""
+        if not ids:
+            return
+        con = self.con
+        con.execute(f"CREATE TABLE IF NOT EXISTS {IGNORED} (incident_id VARCHAR)")
+        have = {r[0] for r in con.execute(f"SELECT incident_id FROM {IGNORED}").fetchall()}
+        for i in ids:
+            if i not in have:
+                con.execute(f"INSERT INTO {IGNORED} VALUES (?)", [i])
+
+    def history(self, closed: list[Incident]) -> list[Incident]:
+        """Lịch sử sự cố đã đóng cho chế độ pin (`gate/decide.py::safe_batch`): bỏ những sự cố người vận hành đã xác
+        nhận là hợp lệ (từng bị `view` bỏ qua), vì dữ liệu đó không lỗi nên không bắt pin lùi lô.
+
+        `closed`: sự cố đã đóng của bộ phát hiện. Không có thao tác nào thì trả đúng `closed`."""
+        if not closed or self.store is None:
+            return closed
+        try:
+            ign = {r[0] for r in self.con.execute(f"SELECT incident_id FROM {IGNORED}").fetchall()}
+        except Exception:  # bảng chưa tạo: chưa từng xác nhận gì
+            return closed
+        return [j for j in closed if j.incident_id not in ign]
 
     def _derived_start(self, base: str, B: int, active: bool) -> int:
         """Lô bắt đầu của sự cố dẫn xuất từ `base` (nhớ trong trạng thái của cổng, còn sau khởi động lại)."""
