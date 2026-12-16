@@ -148,9 +148,9 @@ class ReadGuard:
         Mục đích: chỉ cách ly đúng những báo cáo thật sự bị ảnh hưởng, và cách ly nhẹ nhất có thể (pass trước clean,
         clean trước pin), thay vì chặn mọi thứ khi có sự cố.
 
-        Ngưỡng tau = `threshold` của từng báo cáo; chế độ clean dùng khung nhìn theo `clean_variant` của hợp đồng báo
-        cáo, không thì theo `clean_policy` của cấu hình (gate/policy.py, §21.2; mặc định hoàn tác theo sự kiện
-        `revert_event`). Báo cáo chỉ chạy trên những biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
+        Ngưỡng tau = `threshold` của từng báo cáo, chủ báo cáo đổi được trên trang theo dõi (ops/settings.py); clean
+        dùng khung nhìn theo `clean_variant` của hợp đồng, không thì theo `clean_policy` của cấu hình (gate/policy.py,
+        §21.2; mặc định `revert_event`). Báo cáo chỉ chạy trên biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
 
         Vào: lô B, kết quả của `ingest`, danh sách báo cáo. Ra: report_id → `Decision` (chế độ, lô dữ liệu, nhãn).
         """
@@ -164,7 +164,7 @@ class ReadGuard:
             self.ensure_hyp_views(inc)
         policy = S.config().clean_policy
         history = self.ops.history(self.detector.closed) if self.ops else self.detector.closed
-        out = {}
+        out, reports = {}, [self.ops.report(r) for r in reports] if self.ops else reports
         for rep in reports:
             # gate/policy.py: khung nhìn sạch của báo cáo (theo kiểu lỗi của các sự cố nó đọc)
             read = columns_read_cached(rep.sql, schema)

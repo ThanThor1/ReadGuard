@@ -109,7 +109,9 @@ class RunLog:
         self.open: dict[int, list[Incident]] = {}
         self.stats: dict[int, dict[str, IncidentStats]] = {}
         has = {c: c in inc.columns for c in ("residual", "residual_drop", "residual_event")}
-        self.closed: list[Incident] = []  # sự cố đã đóng (dòng có end_batch), cho lô an toàn của chế độ pin
+        self.closed: list[
+            Incident
+        ] = []  # sự cố đã đóng (dòng có end_batch), cho lô an toàn của chế độ pin
         for r in inc.itertuples(index=False):
             if not pd.isna(r.end_batch):
                 self.closed.append(

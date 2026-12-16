@@ -132,7 +132,7 @@ class Shop:
         return self.write(B, {"customers": [], "sales": sales})
 
 
-def _story(cfg, store_dir, reports, accept=True):
+def _story(cfg, store_dir, reports, accept=True, at6=None):
     """Chạy kịch bản cửa hàng lô 0–LAST với cấu hình `cfg`; trả (quyết định từng lô, nguồn, (sạch, đáp án) lô 6,
     bảng trạng thái). Dùng chung cho test M13 và test chính sách khung nhìn sạch của M14."""
     old = schema._cfg
@@ -161,6 +161,8 @@ def _story(cfg, store_dir, reports, accept=True):
             expect6 = sum(float(r["amount"]) for k, r in shop.rows.items() if k not in skip)
             if accept:
                 A.request(store, "channel@4", "accept", "Mai", "kiosk là kênh bán mới")
+            if at6 is not None:  # thao tác khác sau lô 6 (M19: chủ báo cáo đổi cài đặt)
+                at6(store)
     tables = {r[0] for r in con.execute("SELECT table_name FROM duckdb_tables()").fetchall()}
     con.close()
     schema._cfg = old
@@ -296,3 +298,24 @@ def test_bao_cao_cua_hang_trong_yaml_trung_REPORTS():
         r.id: (r.kind, r.sql, r.keys) for r in load_reports(str(CFG.parent / "reports" / "*.yaml"))
     }
     assert got == {r.id: (r.kind, r.sql, r.keys) for r in REPORTS}
+
+
+# ---- M19: chủ báo cáo đổi mức lệch và cách xử lý trên trang theo dõi ------------------------------------------------
+def test_chu_bao_cao_doi_muc_lech_va_cach_xu_ly_tu_lo_ke_tiep(tmp_path):
+    """Sau lô 6: `total_amount` chọn "chỉ cảnh báo", `web_share` nới mức lệch lên 25%. Lô 6 giữ nguyên (clean); từ
+    lô 7, `total_amount` ở warn và `web_share` ở pass (độ lệch giữa các cách hiểu 0,20–0,22 ≤ 0,25)."""
+    from cg.ops import settings as ST
+
+    def owner(store):
+        st = ST.companion(store)
+        ST.request(st, "total_amount", 0.0, "warn", "Lan", "muốn thấy số thật kèm cảnh báo")
+        ST.request(st, "web_share", 0.25, "auto", "Mai", "chỉ theo dõi xu hướng")
+
+    out, *_ = _story(config.load(CFG), tmp_path, REPORTS, False, owner)
+    assert modes(out[6][1])["total_amount"] == modes(out[6][1])["web_share"] == "clean"
+    for B in (7, 8):
+        m = modes(out[B][1])
+        assert m["total_amount"] == "warn", B
+        assert m["web_share"] == "pass", B
+        assert m["n_customers"] == m["qty_by_region"] == "full"
+    assert "chủ báo cáo chọn chỉ cảnh báo" in out[7][1]["total_amount"].label

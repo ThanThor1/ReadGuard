@@ -49,7 +49,7 @@ def _serve(a) -> int:
         # Trang theo dõi chạy trong một luồng của cùng tiến trình (SPEC §19.5).
         from cg.web.app import IcebergSource, run
 
-        run(IcebergSource(load_reports(a.reports)), a.web_host, a.web_port, background=True)
+        run(IcebergSource(load_reports(a.reports), kind), a.web_host, a.web_port, background=True)
         print(f"Trang theo dõi: http://{a.web_host}:{a.web_port}/", flush=True)
     serve(
         load_reports(a.reports),

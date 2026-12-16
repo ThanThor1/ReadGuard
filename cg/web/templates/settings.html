@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% import "_macros.html" as M with context %}
+{% block title %}Mức lệch chấp nhận được · {{ s.name }} · ReadGuard{% endblock %}
+{% block body %}
+<p class="crumb"><a href="/">← Trang chính</a></p>
+<h1>{{ s.name }}</h1>
+<p class="hint">{% if s.owner %}Chủ báo cáo: <b>{{ s.owner }}</b> · {% endif %}Mã <code>{{ s.rid }}</code>{% if s.last %} · lô {{ s.B }}: {{ M.tag(s.last.mode) }}{% endif %}</p>
+
+{% if saved == "1" %}<div class="okbox">✓ Đã ghi. Thay đổi có hiệu lực từ lô kế tiếp mà ReadGuard xử lý (dự kiến lô {{ s.N }}). Các lô đã qua không đổi.</div>
+{% elif saved == "khong_doi" %}<div class="okbox">Cài đặt đã đúng như bạn chọn, không ghi thêm.</div>{% endif %}
+
+<div class="now">
+  <div class="stat"><div class="n">{{ s.tau_text }}</div><div class="l">Mức lệch chấp nhận được</div><div class="d">{% if s.now %}Từ lô {{ s.now.effective_batch }}, do {{ s.now.actor }} đặt{% else %}Theo hợp đồng báo cáo{% endif %}</div></div>
+  <div class="stat"><div class="n" style="font-size:18px;padding:6px 0">{{ s.mode_text }}</div><div class="l">Khi có dữ liệu nghi lỗi</div><div class="d">{{ MODE_CHOICES[s.mode][1] }}</div></div>
+</div>
+{% for x in s.pending %}<div class="pending">Đang chờ áp dụng ở lô kế tiếp: {{ x.tau }} · {{ x.mode }}, bởi {{ x.p.actor }} ({{ x.p.reason }})</div>{% endfor %}
+
+<h2>Mức lệch này nghĩa là gì?</h2>
+<p class="hint" style="max-width:760px">Khi nguồn có dòng nghi lỗi, ReadGuard thử tính báo cáo theo mọi cách hiểu các dòng đó. Nếu mọi cách hiểu
+chỉ làm con số lệch <b>không quá mức bạn chọn</b>, báo cáo vẫn hiện số mới nhất (kèm khoảng sai số). Nếu lệch nhiều
+hơn, ReadGuard bảo vệ báo cáo: bỏ dòng nghi lỗi hoặc tạm giữ số cũ. Mức càng cao thì số càng mới nhưng có thể sai
+nhiều hơn; 0% nghĩa là chỉ hiện số mới khi chắc chắn không đổi.</p>
+
+{% if errors.form %}<p class="alarm">{{ errors.form }}</p>{% endif %}
+<form method="post" class="formcard" style="max-width:860px">
+  <div class="field">
+    <label>Chọn mức lệch chấp nhận được</label>
+    {% if s.n_lots %}
+    <p class="hint">Ước tính trên <b>{{ s.n_lots }}</b> lô có sự cố đã qua mà báo cáo này đọc phải cột nghi lỗi.</p>
+    {% else %}
+    <p class="hint">Chưa có sự cố nào chạm báo cáo này, nên chưa ước tính được ảnh hưởng. Bạn vẫn chọn mức trước được.</p>
+    {% endif %}
+    <div class="tablewrap"><table class="pick">
+      <thead><tr><th>Mức</th>{% if s.n_lots %}<th>Số lô vẫn hiện số mới</th><th>Số lô được bảo vệ</th><th>Lệch lớn nhất người xem có thể gặp</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for c in s.choices %}<tr{% if c.checked %} class="on"{% endif %}>
+        <td><label><input type="radio" name="tau" value="{{ c.value }}"{% if (f.tau == c.value if f.tau else c.checked) and not f.tau_khac %} checked{% endif %}>{{ c.text }}{% if c.current %}<span class="label" style="margin-left:8px;font-weight:400">(đang dùng)</span>{% endif %}</label></td>
+        {% if s.n_lots %}<td>{{ c.n_new }} / {{ s.n_lots }}</td><td>{{ c.n_prot }}</td><td>{{ c.worst }}</td>{% endif %}
+      </tr>{% endfor %}
+      <tr><td colspan="4"><label style="font-weight:400">Mức khác:&nbsp;<input class="small" name="tau_khac" value="{{ f.tau_khac if f.tau_khac is defined else s.custom }}" placeholder="vd 1,5" inputmode="decimal">&nbsp;%</label></td></tr>
+      </tbody>
+    </table></div>
+    {% if errors.tau %}<span class="err">{{ errors.tau }}</span>{% endif %}
+  </div>
+
+  <div class="field">
+    <label>Khi có dữ liệu nghi lỗi và lệch quá mức trên</label>
+    <div class="modes">
+    {% for k, v in MODE_CHOICES.items() %}<label><input type="radio" name="owner_mode" value="{{ k }}"{% if (f.owner_mode or s.checked_mode) == k %} checked{% endif %}><span><b>{{ v[0] }}</b><span class="label">{{ v[1] }}</span></span></label>{% endfor %}
+    </div>
+    {% if errors.owner_mode %}<span class="err">{{ errors.owner_mode }}</span>{% endif %}
+  </div>
+
+  <div class="field">
+    <label for="actor">Tên người thay đổi</label>
+    <input id="actor" name="actor" value="{{ f.actor or '' }}" placeholder="Ví dụ: Lan, phòng kinh doanh" autocomplete="name" required>{% if errors.actor %}<span class="err">{{ errors.actor }}</span>{% endif %}
+  </div>
+  <div class="field">
+    <label for="reason">Lý do (bắt buộc)</label>
+    <textarea id="reason" name="reason" rows="2" placeholder="Ví dụ: báo cáo theo dõi xu hướng, lệch dưới 1% không ảnh hưởng quyết định" required>{{ f.reason or '' }}</textarea>{% if errors.reason %}<span class="err">{{ errors.reason }}</span>{% endif %}
+  </div>
+  <div class="btnrow">
+    <button class="btn" type="submit"{% if not can_save %} disabled{% endif %}>Lưu, áp dụng từ lô kế tiếp</button>
+    <a class="btn light" href="/">Hủy</a>
+  </div>
+  <p class="hint" style="margin-top:14px">Mặc định theo hợp đồng báo cáo: {{ s.default_text }}. Mọi thay đổi được ghi lại kèm tên và lý do.</p>
+</form>
+
+<h2>Lịch sử thay đổi</h2>
+{% if s.history %}
+<div class="tablewrap"><table>
+<thead><tr><th>Từ lô</th><th>Mức lệch</th><th>Khi lệch quá mức</th><th>Người đổi</th><th>Lý do</th></tr></thead>
+<tbody>{% for h in s.history %}<tr><td>{{ h.s.effective_batch }}</td><td>{{ h.tau }}</td><td>{{ h.mode }}</td><td>{{ h.s.actor }}</td><td>{{ h.s.reason }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="empty">Chưa đổi lần nào: đang theo hợp đồng báo cáo ({{ s.default_text }}).</div>{% endif %}
+{% endblock %}

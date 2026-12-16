@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
+from cg.ops import settings as ST
 from cg.ops.actions import ACTION_COLS, ACTION_SCHEMA, Action, Conflict, from_records, to_arrow
 from cg.ops.actions import with_retry as _retry
 
@@ -19,37 +20,43 @@ NO_RETRY = {"commit.retry.num-retries": "0"}
 
 
 class IcebergActions:
-    """`<namespace>.incident_actions` (namespace: biến môi trường CG_NAMESPACE, như mọi bảng của `TrinoGate`)."""
+    """`<namespace>.incident_actions` (namespace: biến môi trường CG_NAMESPACE, như mọi bảng của `TrinoGate`).
+
+    Lớp con đổi `TABLE`, `COLS`, `SCHEMA`, `decode`, `encode` để lưu một nhật ký chỉ-ghi-thêm khác (`IcebergSettings`)."""
+
+    TABLE = TABLE
+    COLS = ACTION_COLS
+    SCHEMA = ACTION_SCHEMA
+    decode = staticmethod(from_records)
+    encode = staticmethod(to_arrow)
 
     def __init__(self, cat=None) -> None:
         from cg.engines.trino import iceberg_catalog, ns
 
         self.cat = cat or iceberg_catalog()
-        self.ident = f"{ns()}.{TABLE}"
+        self.ident = f"{ns()}.{self.TABLE}"
 
     def read(self) -> list[Action]:
         """Mọi dòng; bảng chưa có thì rỗng (không tạo bảng khi chỉ đọc)."""
         if not self.cat.table_exists(self.ident):
             return []
         a = self.cat.load_table(self.ident).scan().to_arrow()
-        return from_records(
-            a.select([c for c, _ in ACTION_COLS if c in a.column_names]).to_pylist()
-        )
+        return self.decode(a.select([c for c, _ in self.COLS if c in a.column_names]).to_pylist())
 
     def _table(self):
         from pyiceberg.exceptions import ServerError, TableAlreadyExistsError
 
         if not self.cat.table_exists(self.ident):
             try:
-                return self.cat.create_table(self.ident, schema=ACTION_SCHEMA, properties=NO_RETRY)
+                return self.cat.create_table(self.ident, schema=self.SCHEMA, properties=NO_RETRY)
             except TableAlreadyExistsError:  # tiến trình khác vừa tạo
                 pass
             except ServerError as e:  # catalog lỗi khi nhiều tiến trình cùng tạo: thử lại
                 raise Conflict(str(e)) from e
         tbl = self.cat.load_table(self.ident)
-        if any(c not in tbl.schema().column_names for c, _ in ACTION_COLS):
+        if any(c not in tbl.schema().column_names for c, _ in self.COLS):
             with tbl.update_schema() as up:  # bảng tạo bằng phiên bản cũ: thêm cột mới
-                up.union_by_name(ACTION_SCHEMA)
+                up.union_by_name(self.SCHEMA)
             tbl = self.cat.load_table(self.ident)
         if any(tbl.properties.get(k) != v for k, v in NO_RETRY.items()):
             with tbl.transaction() as tx:
@@ -67,16 +74,26 @@ class IcebergActions:
         def go():
             tbl = self._table()
             snap = tbl.current_snapshot()
-            rows = from_records(tbl.scan().to_arrow().to_pylist()) if snap is not None else []
+            rows = self.decode(tbl.scan().to_arrow().to_pylist()) if snap is not None else []
             new = plan(rows)
             if not new:
                 return
             try:
-                tbl.append(to_arrow(new))
+                tbl.append(self.encode(new))
             except (CommitFailedException, ServerError) as e:
                 raise Conflict(str(e)) from e
 
         _retry(go)
+
+
+class IcebergSettings(IcebergActions):
+    """`<namespace>.report_settings`: cài đặt của chủ báo cáo (`cg/ops/settings.py`)."""
+
+    TABLE = ST.SETTINGS_TABLE
+    COLS = ST.SETTING_COLS
+    SCHEMA = ST.SETTING_SCHEMA
+    decode = staticmethod(ST.from_records)
+    encode = staticmethod(ST.to_arrow)
 
 
 def drop(cat=None) -> None:

@@ -52,6 +52,8 @@ python -m cg incident accept|reopen   cg/ops/actions.py::request   → incident_
 đầu lô B   cg/ops/override.py::Overrides.begin   áp dụng yêu cầu đang chờ, hiệu lực từ B (dòng áp dụng)
 sau phát hiện   Overrides.view       sự cố khớp chữ ký lỗi đã xác nhận → bỏ qua; giá trị lạ mới → sự cố dẫn xuất
 sau decide_core Overrides.annotate   nhãn "kiểm tra SQL" trong K lô
+trang /bao-cao/<mã>   cg/ops/settings.py::request   → report_settings (chủ báo cáo đổi τ, cách xử lý; M19)
+đầu lô B   Overrides.begin cũng áp dụng cài đặt đang chờ; Overrides.report(rep) → τ, owner_mode đang hiệu lực
 python -m cg serve   cg/ops/service.py: vòng lặp TrinoGate.serve_batch trên mọi lô mới
 ```
 
@@ -106,9 +108,10 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
 | `cg/engines/local_detect.py` | Bộ phát hiện chạy bên trong dịch vụ trên Trino (đầu vào chỉ là nhật ký CDC) |
 | `cg/ops/actions.py` | Thao tác của người vận hành lưu thế nào? Khi nào có hiệu lực? (`incident_actions`, file DuckDB) |
-| `cg/ops/iceberg.py` | `incident_actions` trên Iceberg, ghi đồng thời từ nhiều tiến trình |
+| `cg/ops/iceberg.py` | `incident_actions`, `report_settings` trên Iceberg, ghi đồng thời từ nhiều tiến trình |
 | `cg/ops/signature.py` | "Xác nhận không phải lỗi" xác nhận cái gì? (chữ ký lỗi) |
 | `cg/ops/override.py` | Thao tác đổi quyết định của cổng ra sao? (lớp ghi đè, nhãn) |
+| `cg/ops/settings.py` | Chủ báo cáo đổi mức lệch τ và cách xử lý thế nào? (`report_settings`, xem trước, hiệu lực từ lô kế tiếp) |
 | `cg/ops/service.py` | Dịch vụ chạy liên tục `python -m cg serve` |
 | `cg/cli.py`, `cg/__main__.py` | Lệnh `python -m cg …` nào gọi hàm nào? |
 | `cg/web/app.py` | Trang theo dõi: đường dẫn nào, nút bấm gọi gì? (FastAPI + Jinja, `cg/web/templates/`) |

@@ -205,6 +205,11 @@ quyết định đã qua. Không có thao tác nào thì quyết định giống
 ---
 
 ## Hệ thống cũ (đã xóa khỏi `master`)
+**Mức lệch chấp nhận được (M19, SPEC §19.7).** Chủ báo cáo chọn τ và cách xử lý ("tự bảo vệ số liệu" hay "chỉ cảnh
+báo") trên trang theo dõi: nút "Đổi" ở cột "Mức lệch cho phép", hoặc mở `/bao-cao/<mã>`. Trang cho xem trước, ở các
+lô có sự cố đã qua, mỗi mức sẽ cho bao nhiêu lô hiện số mới và lệch tối đa bao nhiêu. Thay đổi có hiệu lực từ lô kế
+tiếp, ghi kèm tên và lý do (bảng `report_settings`); file YAML chỉ giữ giá trị mặc định.
+
 
 Hệ thống của hướng cũ (ReadGuard trên Iceberg/Trino với bộ luật dự đoán báo cáo sai, thí nghiệm W0/W1/S/D) đã
 được xóa ngày 2026-11-08. Xem lại bằng git: commit trước khi xóa trên `master`, hoặc nhánh `luu-he-thong-cu`.

@@ -10,6 +10,7 @@
 <div class="tablewrap"><table class="kv">
 <tr><th>Bảng.cột</th><td>{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}</td></tr>
 <tr><th>Kiểu lỗi</th><td>{{ d.drift }} (chắc chắn: {{ d.info.certainty }})</td></tr>
+{% if d.rule %}<tr><th>Luật đã báo lỗi</th><td>{{ d.rule }}</td></tr>{% endif %}
 {% if d.vals %}<tr><th>Giá trị lạ</th><td>{{ M.values(d.vals) }}</td></tr>{% endif %}
 <tr><th>Từ lô</th><td>{{ d.info.start_batch }}</td></tr>
 <tr><th>Thấy lần cuối ở lô</th><td>{{ d.info.batch }}{% if d.info.batch < d.B and not d.accepted %} (đã đóng ở lô {{ d.info.batch + 1 }}){% endif %}</td></tr>

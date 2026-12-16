@@ -39,8 +39,9 @@
 <td>{{ r.plain }}
 <details class="tech"><summary>Chi tiết</summary><div class="label">{{ r.reason }}</div>{% if r.label %}<div class="label">Nhãn trên dashboard: {{ r.label }}</div>{% endif %}<div class="label">Mã báo cáo: <code>{{ r.report_id }}</code> · chế độ: <code>{{ r.mode }}</code></div></details></td>
 <td>{{ r.read_batch }}</td>
+<td style="white-space:nowrap">{% if r.tau is defined and r.tau == r.tau and r.tau is not none %}{{ pct(r.tau) }}{% else %}—{% endif %}{% if r.report_id in known %} <a class="btn light" style="padding:2px 10px;font-size:12px" href="/bao-cao/{{ quote(r.report_id) }}" title="Chủ báo cáo chọn mức lệch chấp nhận được">Đổi</a>{% endif %}</td>
 </tr>{% endfor %}{% endmacro %}
-{% set head %}<thead><tr><th>Báo cáo</th><th>Tình trạng</th><th>Vì sao</th><th>Số liệu tới lô</th></tr></thead>{% endset %}
+{% set head %}<thead><tr><th>Báo cáo</th><th>Tình trạng</th><th>Vì sao</th><th>Số liệu tới lô</th><th title="Chủ báo cáo chọn: lệch không quá mức này thì vẫn hiện số mới">Mức lệch cho phép</th></tr></thead>{% endset %}
 {% if hit %}
 <div class="tablewrap"><table>{{ head }}<tbody>{{ rows(hit) }}</tbody></table></div>
 {% if rest %}<details><summary>Báo cáo không bị ảnh hưởng ({{ rest|length }})</summary>

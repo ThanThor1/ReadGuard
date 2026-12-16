@@ -371,3 +371,143 @@ def test_ten_bao_cao_va_cau_giai_thich():
     assert V.MODES["clean"][0] == "Đã loại dòng nghi lỗi" and V.MODES["pin"][0] == "Tạm giữ số cũ"
     other = next(x for x in p.reports if x["report_id"] == "line_count")
     assert other["name"] == "line_count" and other["plain"] == "Không dùng cột đang có sự cố"
+
+
+# ---- M19: trang "Mức lệch chấp nhận được" của chủ báo cáo --------------------------------------------------------
+class OwnerSource(Source):
+    """Nguồn giả có nơi lưu cài đặt và hợp đồng báo cáo; `return_rate` có độ lệch 0,4% và 3% ở hai lô có sự cố."""
+
+    def __init__(self, store, settings) -> None:
+        super().__init__(store)
+        from cg.reports.registry import Report
+
+        self.settings = settings
+        self.reports = {
+            "return_rate": Report("return_rate", "d", "scalar", "SELECT 1", threshold=0.0),
+            "line_count": Report("line_count", "d", "scalar", "SELECT 1", threshold=0.0),
+        }
+        self.names = {"return_rate": ("Tỉ lệ trả hàng", "Phòng kinh doanh")}
+
+    def results(self):
+        r = _res()
+        r.loc[(r.report_id == "return_rate") & (r.batch == 2), "max_dev"] = 0.004
+        r.loc[(r.report_id == "return_rate") & (r.batch == 3), "max_dev"] = 0.03
+        return r
+
+
+@pytest.fixture
+def web_owner(tmp_path):
+    from cg.ops import settings as ST
+
+    acts = A.DuckActions(tmp_path / "a.duckdb")
+    settings = ST.companion(acts)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = run(OwnerSource(acts, settings), "127.0.0.1", port, background=True)
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}", settings
+    server.should_exit = True
+
+
+def test_trang_chinh_co_muc_lech_va_nut_doi(web_owner):
+    url, _ = web_owner
+    html = get(url + "/")
+    assert "Mức lệch cho phép" in html and 'href="/bao-cao/return_rate"' in html
+
+
+def test_trang_muc_lech_xem_truoc_theo_lo_da_qua(web_owner):
+    url, _ = web_owner
+    html = get(url + "/bao-cao/return_rate")
+    assert "Tỉ lệ trả hàng" in html and "Phòng kinh doanh" in html
+    assert "Ước tính trên <b>2</b> lô" in html
+    assert "(đang dùng)" in html and "Theo hợp đồng báo cáo" in html
+    # 1%: lô lệch 0,4% hiện số mới, lô lệch 3% được bảo vệ; 5%: cả hai hiện số mới
+    assert "<td>1 / 2</td><td>1</td><td>0,4%</td>" in html
+    assert "<td>2 / 2</td><td>0</td><td>3%</td>" in html
+
+
+def test_bao_cao_khong_co_la_404(web_owner):
+    url, _ = web_owner
+    with pytest.raises(urllib.error.HTTPError) as e:
+        get(url + "/bao-cao/khong_co")
+    assert e.value.code == 404
+
+
+def test_luu_muc_lech_cho_lo_ke_tiep_va_bam_lai_khong_ghi(web_owner):
+    url, settings = web_owner
+    form = {"tau": "1", "owner_mode": "auto", "actor": "Lan", "reason": "lệch 1% không sao"}
+    code, final, html = post(url + "/bao-cao/return_rate", **form)
+    assert code == 200 and final.endswith("da_luu=1")
+    assert "Đã ghi" in html and "Đang chờ áp dụng ở lô kế tiếp: 1%" in html
+    rows = settings.read()
+    assert [(r.threshold, r.owner_mode, r.effective_batch) for r in rows] == [(0.01, "auto", None)]
+    code, final, _ = post(url + "/bao-cao/return_rate", **{**form, "actor": "Mai"})
+    assert final.endswith("da_luu=khong_doi") and len(settings.read()) == 1
+
+
+def test_muc_khac_va_chi_canh_bao(web_owner):
+    url, settings = web_owner
+    post(
+        url + "/bao-cao/return_rate",
+        tau="0",
+        tau_khac="1,5",
+        owner_mode="warn",
+        actor="Lan",
+        reason="x",
+    )
+    (r,) = settings.read()
+    assert abs(r.threshold - 0.015) < 1e-12 and r.owner_mode == "warn"
+
+
+@pytest.mark.parametrize(
+    "form, msg",
+    [
+        ({"tau": "1", "owner_mode": "auto", "actor": "", "reason": "x"}, "Cần ghi tên"),
+        ({"tau": "1", "owner_mode": "auto", "actor": "Lan", "reason": ""}, "Cần ghi lý do"),
+        (
+            {"tau_khac": "abc", "owner_mode": "auto", "actor": "Lan", "reason": "x"},
+            "phải là một số",
+        ),
+        ({"tau": "150", "owner_mode": "auto", "actor": "Lan", "reason": "x"}, "từ 0% đến 100%"),
+    ],
+)
+def test_form_sai_bao_loi_khong_ghi(web_owner, form, msg):
+    url, settings = web_owner
+    code, _, html = post(url + "/bao-cao/return_rate", **form)
+    assert code == 422 and msg in html
+    assert settings.read() == []
+
+
+def test_hien_bo_phat_hien_va_luat_da_bao_loi(web):
+    """Đầu trang ghi bộ phát hiện đang chạy; trang sự cố ghi luật (expectation của GX) đã mở sự cố."""
+    url, _, source = web
+    assert "Bộ phát hiện:" not in get(url + "/")  # nguồn không khai báo thì không hiện
+    source.detector = "gx"
+    # Trang đọc `detector` lúc dựng ứng dụng, nên dựng lại trên cùng nguồn.
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = run(source, "127.0.0.1", port, background=True)
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    try:
+        u = f"http://127.0.0.1:{port}"
+        assert "Bộ phát hiện: <b>Great Expectations</b>" in get(u + "/")
+        page = get(u + "/su-co/" + urllib.parse.quote(INC))
+        assert "Luật đã báo lỗi" in page
+        assert "ExpectColumnValuesToBeInSet (Great Expectations)" in page
+    finally:
+        server.should_exit = True
+
+
+def test_luat_bang_loi():
+    assert V.rule_text("unit", "high", "gx").startswith("ExpectColumnValuesToBeBetween (Great")
+    assert V.rule_text("unit", "high", "rules").startswith("tỉ số r")
+    # sự cố 'low' của đổi đơn vị đến từ luật mức lô, không phải expectation
+    assert "luật mức lô" in V.rule_text("unit", "low", "gx")

@@ -24,8 +24,10 @@ from dataclasses import dataclass, field
 
 from cg.detect.base import Incident, IncidentStats
 from cg.gate.decide import Decision
+from cg.ops import settings as ST
 from cg.ops.actions import Accepted, accepted_at, apply_pending
 from cg.ops.signature import DRIFT_TEXT, Signature, flagged_values, signature_of
+from cg.reports.registry import Report
 
 LABEL_BATCHES = 5  # K: số lô giữ nhãn "kiểm tra SQL" kể từ lô hiệu lực
 IGNORED = "_cg_ignored"  # bộ nhớ của cổng: mã sự cố đã từng bị bỏ qua vì được xác nhận hợp lệ (để lọc lịch sử pin)
@@ -55,11 +57,14 @@ class Overrides:
     """Thao tác của người vận hành, nhìn từ một cổng. `store`: nơi lưu `incident_actions` (`DuckActions`,
     `IcebergActions`); `con`: kết nối DuckDB chứa trạng thái của cổng (`dirty_cur_<T>`)."""
 
-    def __init__(self, store, con, label_batches: int = LABEL_BATCHES) -> None:
+    def __init__(self, store, con, label_batches: int = LABEL_BATCHES, settings=None) -> None:
         self.store = store
         self.con = con
         self.label_batches = label_batches
         self.accepted: dict[str, Accepted] = {}
+        # Cài đặt của chủ báo cáo (τ, cách xử lý; M19): mặc định lưu cạnh `store`; None = theo hợp đồng báo cáo
+        self.settings = settings if settings is not None else ST.companion(store)
+        self.settings_now: dict[str, ST.Setting] = {}
 
     # ---- đầu lô ---------------------------------------------------------------------------------------------------
     def begin(self, B: int, last_incidents: list[Incident]) -> dict[str, Accepted]:
@@ -76,7 +81,15 @@ class Overrides:
 
         apply_pending(self.store, B, resolve)
         self.accepted = accepted_at(self.store.read(), B)
+        if self.settings is not None:
+            # Cài đặt của chủ báo cáo đang chờ cũng có hiệu lực từ lô B (M19)
+            ST.apply_pending(self.settings, B)
+            self.settings_now = ST.current(self.settings.read(), B)
         return self.accepted
+
+    def report(self, rep: Report) -> Report:
+        """Báo cáo với τ và cách xử lý mà chủ báo cáo đang chọn ở lô hiện tại (không đổi thì đúng hợp đồng)."""
+        return ST.effective(rep, self.settings_now)
 
     # ---- sau bộ phát hiện -----------------------------------------------------------------------------------------
     def view(self, B: int, incidents: list[Incident], stats: dict[str, IncidentStats]) -> GateView:

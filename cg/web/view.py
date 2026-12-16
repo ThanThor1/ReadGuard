@@ -11,6 +11,7 @@ Không import fastapi: test được khi chưa cài extra `cg[web]`.
 from __future__ import annotations
 
 import json
+import math
 import statistics
 from dataclasses import dataclass, field
 
@@ -18,6 +19,35 @@ import pandas as pd
 
 from cg.ops import actions as A
 from cg.ops.signature import DRIFT_TEXT
+
+# Bộ phát hiện đang chạy (`detector` của cấu hình) → tên hiển thị ở đầu trang.
+DETECTOR_TEXT = {"rules": "bộ luật của ReadGuard", "gx": "Great Expectations"}
+
+# Kiểu lỗi → luật đã báo lỗi, bằng lời; với Great Expectations ghi kèm tên expectation (cg/detect/gx.py).
+_RULE = {
+    "new_value": ("ExpectColumnValuesToBeInSet", "giá trị phải thuộc tập giá trị đã thấy ở lô 0"),
+    "unit": (
+        "ExpectColumnValuesToBeBetween",
+        "tỉ số r = giá trị ÷ đơn vị tính ÷ giá đơn vị chuẩn của nhóm phải nhỏ hơn ngưỡng (mặc định 5 lần)",
+    ),
+    "null_spike": (
+        "ExpectColumnValuesToNotBeNull",
+        "ô không được trống khi tỉ lệ ô trống tăng vọt so với lô 0",
+    ),
+}
+
+
+def rule_text(drift_type: str, certainty: str, detector: str | None) -> str:
+    """Luật nào đã mở sự cố, bằng lời. Sự cố 'low' của kiểu đổi đơn vị đến từ luật mức lô (không chỉ ra dòng nào),
+    luật này nằm trong ReadGuard, không phải một expectation."""
+    if drift_type == "unit" and certainty == "low":
+        return (
+            "luật mức lô của ReadGuard: trung vị r của cả lô vượt 1,05 hai lô liên tiếp "
+            "(không chỉ ra được dòng nào lỗi)"
+        )
+    name, text = _RULE.get(drift_type, ("", drift_type))
+    return f"{name} (Great Expectations): {text}" if detector == "gx" and name else text
+
 
 # Chế độ → (tên hiển thị bằng lời thường, màu nền, màu chữ). Mã chế độ (SPEC §21.10) vẫn hiện ở phần chi tiết và khi
 # rê chuột; người vận hành đọc tên hiển thị.
@@ -37,7 +67,7 @@ PROTECTED = [
 # Nghĩa của từng chế độ bằng lời thường (hiện ở chú giải, ô tổng quan, và khi rê chuột).
 MODE_HELP = {
     "full": "Không dính dữ liệu lỗi: hiện số mới nhất.",
-    "pass": "Có dòng nghi lỗi nhưng mọi cách hiểu cho cùng kết quả: vẫn hiện số mới.",
+    "pass": "Có dòng nghi lỗi nhưng mọi cách hiểu chỉ lệch trong mức cho phép: vẫn hiện số mới.",
     "clean": "Đã bỏ qua các dòng nghi lỗi rồi mới tính số.",
     "pin": "Chưa biết chắc dòng nào sai: tạm giữ số của lô trước sự cố.",
     "warn": "Hiện số chưa xử lý, kèm cảnh báo.",
@@ -99,7 +129,7 @@ def plain(r, any_incident: bool) -> str:
             return "Thay đổi ở nguồn đã được xác nhận hợp lệ"
         return "Không dùng cột đang có sự cố" if any_incident else "Không có sự cố"
     if r["mode"] == "pass":
-        return "Có dòng nghi lỗi nhưng không làm đổi kết quả"
+        return "Có dòng nghi lỗi nhưng kết quả chỉ lệch trong mức cho phép"
     if r["mode"] == "clean":
         return f"Đã bỏ {int(r.get('n_suspect') or 0):,} dòng nghi lỗi khỏi phép tính".replace(
             ",", "."
@@ -328,7 +358,12 @@ def marks(inc: pd.DataFrame, actions: list[A.Action]) -> dict[int, list[str]]:
 
 
 def incident_detail(
-    res: pd.DataFrame, inc: pd.DataFrame, actions: list[A.Action], iid: str, names=None
+    res: pd.DataFrame,
+    inc: pd.DataFrame,
+    actions: list[A.Action],
+    iid: str,
+    names=None,
+    detector: str | None = None,
 ):
     """Trang chi tiết: dòng gate_incidents mới nhất của sự cố, báo cáo bị ảnh hưởng qua các lô, nhật ký thao tác."""
     B = current_batch(res)
@@ -362,6 +397,7 @@ def incident_detail(
         "drift": DRIFT_TEXT.get(info["drift_type"], "") if info else "",
         "table": _table(info) if info else "",
         "names": names or {},
+        "rule": rule_text(info["drift_type"], info["certainty"], detector) if info else "",
     }
 
 
@@ -406,3 +442,119 @@ def stale(c: dict, seen_batch: str, seen_values: str) -> bool:
     except (ValueError, TypeError):
         return True
     return seen_batch.strip() != str(c["B"]) or values != sorted(c["values"])
+
+
+# ---- mức lệch chấp nhận được của chủ báo cáo (M19, cg/ops/settings.py) -------------------------------------------
+PRESETS = (0.0, 0.005, 0.01, 0.02, 0.05, 0.10)  # các mức gợi ý trên trang, dạng tỉ lệ
+MODE_CHOICES = {
+    "auto": (
+        "Tự bảo vệ số liệu (khuyên dùng)",
+        "Khi lệch quá mức cho phép, ReadGuard bỏ dòng nghi lỗi hoặc tạm giữ số cũ.",
+    ),
+    "warn": (
+        "Chỉ cảnh báo",
+        "Luôn hiện số mới nhất kèm cảnh báo; không bao giờ thay số.",
+    ),
+}
+
+
+def pct_fine(x: float) -> str:
+    """Như `pct` nhưng giữ được độ lệch nhỏ: 0.00034 → "0,03%", 0 → "0%"."""
+    v = float(x) * 100
+    if v == 0:
+        return "0%"
+    if abs(v) < 0.1:
+        return f"{v:.2f}".replace(".", ",") + "%"
+    return pct(x)
+
+
+def parse_pct(text: str) -> float:
+    """Chữ người dùng gõ, theo %, → tỉ lệ: "1,5" → 0.015, "2 %" → 0.02. Sai định dạng thì ValueError."""
+    t = text.strip().replace("%", "").replace(",", ".").strip()
+    if not t:
+        raise ValueError("Chưa nhập mức lệch")
+    try:
+        return float(t) / 100
+    except ValueError:
+        raise ValueError(f"Mức lệch phải là một số, ví dụ 1 hoặc 0,5: {text!r}") from None
+
+
+def settings_page(
+    res: pd.DataFrame,
+    rid: str,
+    default: tuple[float, str] | None,
+    rows: list,
+    names: dict[str, tuple[str, str]] | None = None,
+) -> dict:
+    """Dữ liệu cho trang "Mức lệch chấp nhận được" của một báo cáo.
+
+    `res`: `report_results` (mã báo cáo gốc); `default`: (τ, cách xử lý) theo hợp đồng báo cáo, None thì lấy τ ở lô
+    mới nhất của `res`; `rows`: nhật ký `report_settings`. Phần xem trước dùng `max_dev` của các lô đã thử các cách
+    hiểu: đặt τ thì lô nào có độ lệch ≤ τ sẽ hiện số mới.
+    """
+    from cg.ops import settings as ST
+
+    mine = res[res.report_id == rid] if len(res) else res
+    B = current_batch(res)
+    last = mine[mine.batch == mine.batch.max()].iloc[0].to_dict() if len(mine) else None
+    if default is None:
+        tau0 = float(last["tau"]) if last is not None and pd.notna(last.get("tau")) else 0.0
+        default = (tau0, "auto")
+    now = ST.current(rows).get(rid)
+    tau, mode = (now.threshold, now.owner_mode) if now else default
+    pend = [p for p in ST.pending(rows) if p.report_id == rid]
+    devs = []
+    modes_hit: dict[str, int] = {}
+    if len(mine):
+        for r in mine.to_dict("records"):
+            d = r.get("max_dev")
+            if d is None or pd.isna(d) or not math.isfinite(float(d)):
+                continue
+            devs.append(float(d))
+            modes_hit[r["mode"]] = modes_hit.get(r["mode"], 0) + 1
+    shown_tau = pend[-1].threshold if pend else tau
+    shown_mode = pend[-1].owner_mode if pend else mode
+    choices = []
+    for t in sorted(set(PRESETS) | {round(tau, 9)}):
+        pv = ST.preview(devs, t)
+        choices.append(
+            {
+                "value": f"{t * 100:g}",
+                "text": pct_fine(t),
+                "current": abs(t - tau) <= 1e-12,
+                "checked": abs(t - shown_tau) <= 1e-12,
+                "n_new": pv.n_new,
+                "n_prot": pv.n_lots - pv.n_new,
+                "worst": pct_fine(pv.worst) if pv.worst is not None else "—",
+            }
+        )
+    custom = "" if any(c["checked"] for c in choices) else f"{shown_tau * 100:g}".replace(".", ",")
+    name, owner = (names or {}).get(rid, (rid, ""))
+    return {
+        "rid": rid,
+        "name": name,
+        "owner": owner,
+        "known": last is not None or default is not None,
+        "B": B,
+        "N": B + 1,
+        "tau": tau,
+        "tau_text": pct_fine(tau),
+        "mode": mode,
+        "mode_text": MODE_CHOICES[mode][0],
+        "default_text": f"{pct_fine(default[0])} · {MODE_CHOICES[default[1]][0]}",
+        "now": now,
+        "pending": [
+            {"p": p, "tau": pct_fine(p.threshold), "mode": MODE_CHOICES[p.owner_mode][0]}
+            for p in pend
+        ],
+        "history": [
+            {"s": s, "tau": pct_fine(s.threshold), "mode": MODE_CHOICES[s.owner_mode][0]}
+            for s in ST.history(rows, rid)
+        ],
+        "last": last,
+        "n_lots": len(devs),
+        "modes_hit": modes_hit,
+        "choices": choices,
+        "custom": custom,
+        "checked_mode": shown_mode,
+    }

@@ -553,6 +553,8 @@ class TrinoGate:
         st_event = {k: v.for_view("revert_event") for k, v in stats.items()}
         decisions, shown, rows = {}, {}, []
         for rep in self.reports:
+            # τ và cách xử lý: cài đặt của chủ báo cáo trên trang theo dõi đè lên hợp đồng (M19)
+            rep = self.ops.report(rep) if self.ops is not None else rep
             d = decide_core(
                 rep,
                 b,

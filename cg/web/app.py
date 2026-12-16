@@ -4,9 +4,12 @@
     /su-co/<mã>               chi tiết một sự cố
     /su-co/<mã>/xac-nhan      form "Xác nhận không phải lỗi" (GET hiện form, POST ghi)
     /su-co/<mã>/mo-lai        form "Mở lại"
+    /bao-cao/<mã>             "Mức lệch chấp nhận được" của một báo cáo: xem trước theo các lô đã qua, đổi τ và cách
+                              xử lý (chủ báo cáo, M19; GET hiện trang, POST ghi, `cg/ops/settings.py`)
 
-Trang chỉ đọc `report_results`, `gate_incidents`, `incident_actions` (`cg/web/view.py`); nút bấm gọi đúng hàm mà lệnh
-`python -m cg incident …` gọi (`cg/ops/actions.py::request`). Không có logic quyết định ở đây.
+Trang chỉ đọc `report_results`, `gate_incidents`, `incident_actions`, `report_settings` (`cg/web/view.py`); nút bấm gọi
+đúng hàm mà lệnh `python -m cg incident …` gọi (`cg/ops/actions.py::request`), hoặc `cg/ops/settings.py::request`.
+Không có logic quyết định ở đây.
 
 Đăng nhập (M16, SPEC §23.2): đặt CG_WEB_USER và CG_WEB_PASSWORD thì mọi đường dẫn đòi HTTP Basic; không đặt thì
 trang mở như trước (chỉ nên dùng trong mạng nội bộ).
@@ -28,6 +31,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from cg.ops import actions as A
+from cg.ops import settings as ST
 from cg.web import view as V
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -38,21 +42,27 @@ TEMPLATES.env.globals.update(
     MODE_HELP=V.MODE_HELP,
     quote=quote,
     ids=V.ids,
+    pct=V.pct_fine,
+    MODE_CHOICES=V.MODE_CHOICES,
 )
 
 
 class IcebergSource:
     """Ba bảng trên Iceberg, namespace hiện tại (CG_NAMESPACE)."""
 
-    def __init__(self, reports=None) -> None:
+    def __init__(self, reports=None, detector: str | None = None) -> None:
         from cg.engines.trino import iceberg_catalog, ns
-        from cg.ops.iceberg import IcebergActions
+        from cg.ops.iceberg import IcebergActions, IcebergSettings
 
         self.cat = iceberg_catalog()
         self.ns = ns()
         self.store = IcebergActions(self.cat)
+        self.settings = IcebergSettings(self.cat)  # cài đặt của chủ báo cáo (M19)
         # Mã báo cáo → (tên hiển thị, phụ trách), từ `description`, `owner` của hợp đồng báo cáo (§21.1).
         self.names = report_names(reports or [])
+        # Mã báo cáo → hợp đồng: τ và cách xử lý mặc định cho trang "Mức lệch chấp nhận được"
+        self.reports = {r.id: r for r in reports or []}
+        self.detector = detector  # rules | gx | external: hiện ở đầu trang
 
     def _df(self, name: str) -> pd.DataFrame:
         ident = f"{self.ns}.{name}"
@@ -62,6 +72,10 @@ class IcebergSource:
 
     def results(self) -> pd.DataFrame:
         return chon_bao_cao(self._df("report_results"))
+
+    def raw_results(self) -> pd.DataFrame:
+        """`report_results` với mã báo cáo gốc (không đổi theo CG_WEB_REPORTS)."""
+        return self._df("report_results")
 
     def incidents(self) -> pd.DataFrame:
         return self._df("gate_incidents")
@@ -116,6 +130,10 @@ def make_app(source) -> FastAPI:
                 )
             return await call_next(request)
 
+    # Bộ phát hiện đang chạy (nguồn không khai báo thì không hiện)
+    kind = getattr(source, "detector", None)
+    detector = V.DETECTOR_TEXT.get(kind, kind) if kind else None
+
     def load():
         res = source.results()
         out = (res if len(res) else _empty_results()), source.incidents(), source.store.read()
@@ -129,15 +147,23 @@ def make_app(source) -> FastAPI:
     def index(request: Request):
         res, inc, acts = load()
         names = getattr(source, "names", {})
+        # Báo cáo có trang "Mức lệch chấp nhận được" (khi CG_WEB_REPORTS đổi mã thành tên thì chỉ theo hợp đồng)
+        known = set(getattr(source, "reports", {}) or {})
+        if not os.environ.get("CG_WEB_REPORTS") and len(res):
+            known |= set(res.report_id)
         return TEMPLATES.TemplateResponse(
-            request, "index.html", {"p": V.build(res, inc, acts, names)}
+            request,
+            "index.html",
+            {"p": V.build(res, inc, acts, names), "known": known, "detector": detector},
         )
 
     @app.get("/su-co/{iid}", response_class=HTMLResponse)
     def incident(request: Request, iid: str):
         res, inc, acts = load()
-        d = V.incident_detail(res, inc, acts, iid, getattr(source, "names", {}))
-        return TEMPLATES.TemplateResponse(request, "incident.html", {"d": d, "iid": iid})
+        d = V.incident_detail(res, inc, acts, iid, getattr(source, "names", {}), kind)
+        return TEMPLATES.TemplateResponse(
+            request, "incident.html", {"d": d, "iid": iid, "detector": detector}
+        )
 
     def form_page(request, iid, action, errors=None, actor="", reason="", status=200):
         res, inc, acts = load()
@@ -189,6 +215,72 @@ def make_app(source) -> FastAPI:
     @app.post("/su-co/{iid}/mo-lai", response_class=HTMLResponse)
     async def reopen(request: Request, iid: str):
         return submit(request, iid, "reopen", await _form(request))
+
+    # ---- mức lệch chấp nhận được của chủ báo cáo (M19) ------------------------------------------------------------
+    def settings_ctx(rid: str):
+        res = getattr(source, "raw_results", source.results)()
+        store = getattr(source, "settings", None)
+        rows = store.read() if store is not None else []
+        rep = (getattr(source, "reports", {}) or {}).get(rid)
+        if rep is None and (not len(res) or rid not in set(res.report_id)):
+            return None, None
+        default = (rep.threshold, rep.owner_mode) if rep is not None else None
+        names = getattr(source, "names", {})
+        gc.collect()
+        return V.settings_page(res, rid, default, rows, names), default
+
+    def settings_page(request, rid, errors=None, form=None, status=200, saved=""):
+        s, _ = settings_ctx(rid)
+        if s is None:
+            return HTMLResponse("Không có báo cáo này.", status_code=404)
+        ctx = {
+            "s": s,
+            "errors": errors or {},
+            "f": form or {},
+            "saved": saved,
+            "can_save": getattr(source, "settings", None) is not None,
+        }
+        return TEMPLATES.TemplateResponse(request, "settings.html", ctx, status_code=status)
+
+    @app.get("/bao-cao/{rid}", response_class=HTMLResponse)
+    def settings_get(request: Request, rid: str, da_luu: str = ""):
+        return settings_page(request, rid, saved=da_luu)
+
+    @app.post("/bao-cao/{rid}", response_class=HTMLResponse)
+    async def settings_post(request: Request, rid: str):
+        f = await _form(request)
+        s, default = settings_ctx(rid)
+        if s is None:
+            return HTMLResponse("Không có báo cáo này.", status_code=404)
+        store = getattr(source, "settings", None)
+        errors: dict[str, str] = {}
+        tau = None
+        try:
+            tau = V.parse_pct(f.get("tau_khac") or f.get("tau", ""))
+        except ValueError as e:
+            errors["tau"] = str(e)
+        mode = f.get("owner_mode", "")
+        if mode not in V.MODE_CHOICES:
+            errors["owner_mode"] = "Chọn cách xử lý khi có lỗi."
+        if not f.get("actor", "").strip():
+            errors["actor"] = "Cần ghi tên người thay đổi."
+        if not f.get("reason", "").strip():
+            errors["reason"] = "Cần ghi lý do."
+        if store is None:
+            errors["form"] = "Trang này chưa nối với nơi lưu cài đặt, không ghi được."
+        created = False
+        if not errors:
+            try:
+                _, created = ST.request(
+                    store, rid, tau, mode, f["actor"], f["reason"], default=default
+                )
+            except ValueError as e:
+                errors["tau" if "Mức lệch" in str(e) else "form"] = str(e)
+        if errors:
+            return settings_page(request, rid, errors, f, status=422)
+        return RedirectResponse(
+            f"/bao-cao/{quote(rid)}?da_luu={'1' if created else 'khong_doi'}", status_code=303
+        )
 
     return app
 

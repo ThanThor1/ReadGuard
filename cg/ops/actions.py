@@ -274,7 +274,15 @@ def describe(a: Action) -> str:
 # ---- nơi lưu trong một file DuckDB --------------------------------------------------------------------------------
 class DuckActions:
     """`incident_actions` trong một file DuckDB riêng (không phải file trạng thái của cổng). Mỗi lần đọc/ghi mở
-    rồi đóng kết nối, để lệnh CLI và cổng ở hai tiến trình dùng chung được; file đang bị khóa thì thử lại."""
+    rồi đóng kết nối, để lệnh CLI và cổng ở hai tiến trình dùng chung được; file đang bị khóa thì thử lại.
+
+    Lớp con đổi `TABLE`, `COLS`, `decode`, `encode` để lưu một nhật ký chỉ-ghi-thêm khác trong cùng file
+    (`cg/ops/settings.py::DuckSettings`)."""
+
+    TABLE = "incident_actions"
+    COLS = ACTION_COLS
+    decode = staticmethod(from_records)
+    encode = staticmethod(to_arrow)
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -293,12 +301,12 @@ class DuckActions:
             con = self._connect(read_only=True)
             try:
                 if not con.execute(
-                    "SELECT 1 FROM information_schema.tables WHERE table_name = 'incident_actions'"
+                    "SELECT 1 FROM information_schema.tables WHERE table_name = ?", [self.TABLE]
                 ).fetchall():
                     return []
-                cur = con.execute("SELECT * FROM incident_actions")
+                cur = con.execute(f"SELECT * FROM {self.TABLE}")
                 names = [d[0] for d in cur.description]
-                return from_records([dict(zip(names, r, strict=True)) for r in cur.fetchall()])
+                return self.decode([dict(zip(names, r, strict=True)) for r in cur.fetchall()])
             finally:
                 con.close()
 
@@ -311,17 +319,17 @@ class DuckActions:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             con = self._connect(read_only=False)
             try:
-                body = ", ".join(f"{c} {t}" for c, t in ACTION_COLS)
-                con.execute(f"CREATE TABLE IF NOT EXISTS incident_actions ({body})")
-                for c, t in ACTION_COLS:  # bảng tạo bằng phiên bản cũ: thêm cột mới vào cuối
-                    con.execute(f"ALTER TABLE incident_actions ADD COLUMN IF NOT EXISTS {c} {t}")
-                cur = con.execute("SELECT * FROM incident_actions")
+                body = ", ".join(f"{c} {t}" for c, t in self.COLS)
+                con.execute(f"CREATE TABLE IF NOT EXISTS {self.TABLE} ({body})")
+                for c, t in self.COLS:  # bảng tạo bằng phiên bản cũ: thêm cột mới vào cuối
+                    con.execute(f"ALTER TABLE {self.TABLE} ADD COLUMN IF NOT EXISTS {c} {t}")
+                cur = con.execute(f"SELECT * FROM {self.TABLE}")
                 names = [d[0] for d in cur.description]
-                rows = from_records([dict(zip(names, r, strict=True)) for r in cur.fetchall()])
+                rows = self.decode([dict(zip(names, r, strict=True)) for r in cur.fetchall()])
                 new = plan(rows)
                 if new:
-                    con.register("_new_actions", to_arrow(new))
-                    con.execute("INSERT INTO incident_actions SELECT * FROM _new_actions")
+                    con.register("_new_actions", self.encode(new))
+                    con.execute(f"INSERT INTO {self.TABLE} SELECT * FROM _new_actions")
                     con.unregister("_new_actions")
             finally:
                 con.close()
