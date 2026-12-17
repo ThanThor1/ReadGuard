@@ -29,8 +29,9 @@ Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của 
 `cg/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
 
 1. **`readguard.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và luật của từng cột giám sát
-   (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules`, `gx` hoặc `external`; với `gx`,
-   Great Expectations chạy luật SQL của khối `gx` trong `readguard.yaml`, cần `pip install './cg[gx]'`, SPEC §7.5). Mẫu đầy đủ: `cg/config.py`; ví dụ
+   (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules`, `gx`, `sql` hoặc `external`; với `gx`/`sql`,
+   luật SQL của khối `checks` trong `readguard.yaml` chạy bằng Great Expectations (cần `pip install './cg[gx]'`) hoặc
+   thẳng trên DuckDB, SPEC §7.5). Mẫu đầy đủ: `cg/config.py`; ví dụ
    [`bench/readguard.yaml`](bench/readguard.yaml) (TPC-H) và
    [`tests/cg/shop/readguard.yaml`](tests/cg/shop/readguard.yaml) (cửa hàng).
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,

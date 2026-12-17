@@ -60,10 +60,15 @@ def make_detector(cfg: Config, seed: int):
     if cfg.detector.kind == "rules":
         return RulesDetector()
     if cfg.detector.kind == "gx":
-        # Bộ phát hiện dùng Great Expectations (SPEC §7.5): cùng luật, cần cài cg[gx].
+        # Luật SQL của khối checks chạy bằng Great Expectations (SPEC §7.5), cần cài cg[gx].
         from cg.detect.gx import GXDetector
 
         return GXDetector()
+    if cfg.detector.kind == "sql":
+        # Cùng luật đó chạy thẳng trên DuckDB (SPEC §7.5).
+        from cg.detect.checks import SqlDetector
+
+        return SqlDetector()
     raise ValueError(f"detector.kind không hợp lệ: {cfg.detector.kind}")
 
 

@@ -41,16 +41,17 @@ monitor:
     l_discount: {rule: null_spike}
 detector: external   # benchmark truyền bộ phát hiện của mình (OracleDetector hoặc RulesDetector)
 
-# Luật của bộ phát hiện gx (SPEC §7.5): Great Expectations chạy từng câu SQL bằng UnexpectedRowsExpectation; câu SQL
-# trả về dòng nào thì dòng đó vi phạm. {batch}: dữ liệu đang kiểm; {log}: nhật ký lineitem; {lot}: số lô.
-# Quy ước của GX: câu không có JOIN thì không đặt bí danh cho {batch} (GX tự đặt); có JOIN thì phải đặt.
+# Luật kiểm tra của đội dữ liệu (Q1, SPEC §7.5), dùng cho bộ phát hiện gx (Great Expectations chạy từng câu bằng
+# UnexpectedRowsExpectation) và sql (chạy thẳng trên DuckDB): câu SQL trả về dòng nào thì dòng đó vi phạm.
+# {batch}: dữ liệu đang kiểm; {log}: nhật ký lineitem; {lot}: số lô.
+# Quy ước (theo GX): câu không có JOIN thì không đặt bí danh cho {batch} (GX tự đặt); có JOIN thì phải đặt.
 # Cùng ngưỡng với bộ luật dựng sẵn (cg/config.py): đổi đơn vị ≥ 5 lần, trung vị lô > 1,05 hai lô liền; NULL vượt lô 0
 # quá 0,10 (mở) / 0,01 (đóng).
-gx:
+checks:
   setup:
     # Mốc giá đơn vị của từng sản phẩm: trung vị ở lô 0; sản phẩm chưa bán ở lô 0 lấy giá niêm yết.
     - |
-      CREATE OR REPLACE TABLE gx_moc_gia AS
+      CREATE OR REPLACE TABLE moc_gia AS
       SELECT coalesce(m.l_partkey, p.p_partkey) AS l_partkey,
              coalesce(m.gia, CAST(p.p_retailprice AS DOUBLE)) AS gia
       FROM (SELECT l_partkey, median(l_extendedprice / l_quantity) AS gia
@@ -67,14 +68,14 @@ gx:
       rows: |
         SELECT * FROM (
           SELECT b.*, (CAST(b.l_extendedprice AS DOUBLE) / CAST(b.l_quantity AS DOUBLE)) / g.gia AS factor
-          FROM {batch} b LEFT JOIN gx_moc_gia g ON g.l_partkey = b.l_partkey
+          FROM {batch} b LEFT JOIN moc_gia g ON g.l_partkey = b.l_partkey
           WHERE b.l_extendedprice IS NOT NULL AND b.l_quantity IS NOT NULL
         ) WHERE factor >= 5
       lot: |
         WITH r AS (
           SELECT b._batch_id AS lo,
                  (CAST(b.l_extendedprice AS DOUBLE) / CAST(b.l_quantity AS DOUBLE)) / g.gia AS r
-          FROM {batch} b LEFT JOIN gx_moc_gia g ON g.l_partkey = b.l_partkey
+          FROM {batch} b LEFT JOIN moc_gia g ON g.l_partkey = b.l_partkey
           WHERE b._batch_id IN ({lot} - 1, {lot}) AND b._op IN ('c', 'u')
             AND b.l_extendedprice IS NOT NULL AND b.l_quantity IS NOT NULL),
         t AS (SELECT lo, median(r) AS med FROM r GROUP BY lo)

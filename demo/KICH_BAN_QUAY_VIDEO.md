@@ -183,10 +183,13 @@ lỗi: đổi đơn vị (chắc chắn: high)**, **Luật đã báo lỗi: Unex
 ## Nếu người xem hỏi (để trả lời trong phần hỏi đáp, không đưa vào video)
 
 - **"Great Expectations tự học được luật này à?"** Không. Expectation là luật khai báo. Luật ở đây là câu SQL do đội
-  dữ liệu viết trong file cấu hình `readguard.yaml` (khối `gx`): cả bảng giá chuẩn lấy từ ngày đầu lẫn tỉ số đều nằm
+  dữ liệu viết trong file cấu hình `readguard.yaml` (khối `checks`): cả bảng giá chuẩn lấy từ ngày đầu lẫn tỉ số đều nằm
   trong SQL. Great Expectations chạy câu SQL bằng `UnexpectedRowsExpectation`; ReadGuard chỉ nhận kết quả (dòng nào
   vi phạm) để quyết định cho từng báo cáo.
   Muốn đổi luật thì sửa file cấu hình `readguard.yaml`, không sửa mã.
+- **"Không dùng Great Expectations thì sao?"** Great Expectations chỉ chạy luật và trả dòng vi phạm. Quyết định độ chắc
+  chắn và cách hiện số nằm trong ReadGuard, chung cho mọi công cụ. Cùng luật đó chạy thẳng bằng SQL trên DuckDB
+  (`detector: sql`) cho kết quả giống hệt; công cụ khác chỉ cần một lớp chạy luật mới.
 - **"Lỗi nhỏ hơn thì sao, ví dụ giá gồm thêm VAT 10%?"** Tỉ số chỉ là 1,1, dưới ngưỡng 5, nên không chỉ ra được dòng
   nào sai. ReadGuard chỉ thấy giá trung bình cả lô cao bất thường hai lô liền, và tạm giữ số cũ cho các báo cáo đọc
   cột giá (luật SQL `lot`, cũng chạy bằng Great Expectations). Đây là giới hạn đã biết: phát hiện muộn một lô, và cảnh báo tắt khi nguồn ngừng ghi sai dù dòng sai cũ vẫn

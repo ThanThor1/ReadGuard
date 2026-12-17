@@ -133,10 +133,14 @@ assert (
 | Giá trị | Ý nghĩa |
 |---|---|
 | `rules` (mặc định) | luật thống kê so với lô 0, chạy trong ReadGuard (`cg/detect/rules.py`) |
-| `gx` | cùng luật đó, bước "sự kiện nào vi phạm" chạy bằng expectation của Great Expectations (`cg/detect/gx.py`); cần `cg[gx]`, kết quả giống hệt `rules` |
+| `gx` | luật SQL của đội dữ liệu (khối `checks`) chạy bằng `UnexpectedRowsExpectation` của Great Expectations (`cg/detect/gx.py`); cần `cg[gx]` |
+| `sql` | cùng luật SQL đó chạy thẳng trên DuckDB (`cg/detect/checks.py`); không cần thư viện ngoài, kết quả giống hệt `gx` |
 | `external` | hệ thống khác ghi sự cố và sự kiện nghi lỗi lên Iceberg |
 
-Trong Python: `ReadGuard(con, GXDetector())` (`from cg.detect.gx import GXDetector`) thay cho `RulesDetector()`.
+Trong Python: `ReadGuard(con, GXDetector())` (`from cg.detect.gx import GXDetector`) hoặc `SqlDetector()`
+(`from cg.detect.checks import SqlDetector`) thay cho `RulesDetector()`. Với `gx`/`sql`, quyết định (sự cố, độ chắc
+chắn) nằm ở `CheckDetector`, chung cho mọi công cụ; công cụ chỉ chạy luật. Dùng công cụ khác: viết một lớp có
+`run(con, relation, query, rows)` như `checks.CheckRunner`.
 
 ## Chạy dịch vụ trên Trino + Iceberg
 

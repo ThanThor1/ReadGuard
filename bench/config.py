@@ -63,7 +63,7 @@ class DriftSpec:
 
 @dataclass
 class DetectorCfg:
-    kind: str = "oracle"  # oracle | rules | gx
+    kind: str = "oracle"  # oracle | rules | gx | sql
     event_precision: float = 1.0
     event_recall: float = 1.0
 

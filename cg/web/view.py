@@ -21,11 +21,16 @@ from cg.ops import actions as A
 from cg.ops.signature import DRIFT_TEXT
 
 # Bộ phát hiện đang chạy (`detector` của cấu hình) → tên hiển thị ở đầu trang.
-DETECTOR_TEXT = {"rules": "bộ luật của ReadGuard", "gx": "Great Expectations"}
+DETECTOR_TEXT = {
+    "rules": "bộ luật của ReadGuard",
+    "gx": "Great Expectations",
+    "sql": "luật SQL chạy trên DuckDB",
+}
 
-# Kiểu lỗi → luật đã báo lỗi, bằng lời. Với Great Expectations, mọi luật là câu SQL của khối `gx` trong
-# readguard.yaml, chạy bằng UnexpectedRowsExpectation (cg/detect/gx.py); ghi kèm tên luật (rows, lot).
+# Kiểu lỗi → luật đã báo lỗi, bằng lời. Với gx/sql, mọi luật là câu SQL của khối `checks` trong readguard.yaml
+# (cg/detect/checks.py), chạy bằng công cụ ghi ở `RUNNER_TEXT`; ghi kèm tên luật (rows, lot).
 GX_EXPECTATION = "UnexpectedRowsExpectation (Great Expectations)"
+RUNNER_TEXT = {"gx": GX_EXPECTATION, "sql": "DuckDB"}
 _RULE = {
     "new_value": "giá trị phải thuộc tập giá trị đã thấy ở lô 0",
     "unit": "tỉ số r = giá trị ÷ đơn vị tính ÷ giá đơn vị chuẩn của nhóm phải nhỏ hơn ngưỡng (mặc định 5 lần)",
@@ -36,17 +41,13 @@ _LOT = "trung vị r của cả lô vượt 1,05 hai lô liên tiếp (không ch
 
 def rule_text(drift_type: str, certainty: str, detector: str | None) -> str:
     """Luật nào đã mở sự cố, bằng lời. Sự cố 'low' của kiểu đổi đơn vị đến từ luật mức lô (không chỉ ra dòng nào):
-    với bộ luật dựng sẵn, luật này nằm trong ReadGuard; với GX, đó là luật SQL `lot` của đội dữ liệu."""
-    gx = detector == "gx"
+    với bộ luật dựng sẵn, luật này nằm trong ReadGuard; với gx/sql, đó là luật SQL `lot` của đội dữ liệu."""
+    runner = RUNNER_TEXT.get(detector or "")
     if drift_type == "unit" and certainty == "low":
-        return (
-            f"{GX_EXPECTATION}, luật SQL lot: {_LOT}"
-            if gx
-            else f"luật mức lô của ReadGuard: {_LOT}"
-        )
+        return f"{runner}, luật SQL lot: {_LOT}" if runner else f"luật mức lô của ReadGuard: {_LOT}"
     text = _RULE.get(drift_type, drift_type)
-    if gx and drift_type in _RULE:
-        return f"{GX_EXPECTATION}, luật SQL rows: {text}"
+    if runner and drift_type in _RULE:
+        return f"{runner}, luật SQL rows: {text}"
     return text
 
 

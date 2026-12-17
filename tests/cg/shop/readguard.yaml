@@ -24,11 +24,11 @@ monitor:
     amount: {rule: unit, per: qty, group: product, reference: {table: products, key: code, column: list_price}}
     coupon: {rule: null_spike, margin: 0.2}
 detector: rules
-# Luật của bộ phát hiện gx (SPEC §7.5): cùng ngưỡng với bộ luật dựng sẵn; coupon dùng margin 0,2 như trên.
-gx:
+# Luật kiểm tra của đội dữ liệu cho bộ phát hiện gx/sql (SPEC §7.5): cùng ngưỡng với bộ luật dựng sẵn; coupon dùng margin 0,2 như trên.
+checks:
   setup:
     - |
-      CREATE OR REPLACE TABLE gx_moc_gia AS
+      CREATE OR REPLACE TABLE moc_gia AS
       SELECT coalesce(m.product, p.code) AS product, coalesce(m.gia, CAST(p.list_price AS DOUBLE)) AS gia
       FROM (SELECT product, median(amount / qty) AS gia FROM {log} WHERE _batch_id = 0 GROUP BY 1) m
       FULL JOIN main.products p ON p.code = m.product
@@ -41,13 +41,13 @@ gx:
       rows: |
         SELECT * FROM (
           SELECT b.*, (CAST(b.amount AS DOUBLE) / CAST(b.qty AS DOUBLE)) / g.gia AS factor
-          FROM {batch} b LEFT JOIN gx_moc_gia g ON g.product = b.product
+          FROM {batch} b LEFT JOIN moc_gia g ON g.product = b.product
           WHERE b.amount IS NOT NULL AND b.qty IS NOT NULL
         ) WHERE factor >= 5
       lot: |
         WITH r AS (
           SELECT b._batch_id AS lo, (CAST(b.amount AS DOUBLE) / CAST(b.qty AS DOUBLE)) / g.gia AS r
-          FROM {batch} b LEFT JOIN gx_moc_gia g ON g.product = b.product
+          FROM {batch} b LEFT JOIN moc_gia g ON g.product = b.product
           WHERE b._batch_id IN ({lot} - 1, {lot}) AND b._op IN ('c', 'u')
             AND b.amount IS NOT NULL AND b.qty IS NOT NULL),
         t AS (SELECT lo, median(r) AS med FROM r GROUP BY lo)

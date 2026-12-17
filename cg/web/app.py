@@ -62,7 +62,7 @@ class IcebergSource:
         self.names = report_names(reports or [])
         # Mã báo cáo → hợp đồng: τ và cách xử lý mặc định cho trang "Mức lệch chấp nhận được"
         self.reports = {r.id: r for r in reports or []}
-        self.detector = detector  # rules | gx | external: hiện ở đầu trang
+        self.detector = detector  # rules | gx | sql | external: hiện ở đầu trang
 
     def _df(self, name: str) -> pd.DataFrame:
         ident = f"{self.ns}.{name}"

@@ -95,7 +95,8 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
 | `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
 | `cg/detect/rules.py` | Bộ phát hiện bằng luật thống kê |
-| `cg/detect/gx.py` | Bộ phát hiện dùng Great Expectations: cùng luật, bước "sự kiện nào vi phạm" chạy bằng expectation (SPEC §7.5) |
+| `cg/detect/checks.py` | Luật kiểm tra của đội dữ liệu (khối `checks`): kết quả của luật → sự cố, độ chắc chắn (Q2, `CheckDetector`); hợp đồng lớp chạy luật (`CheckRunner`) và lớp chạy SQL thuần (`SqlRunner`, `detector: sql`) (SPEC §7.5) |
+| `cg/detect/gx.py` | Lớp chạy luật bằng Great Expectations (`GXRunner`, `UnexpectedRowsExpectation`); `GXDetector` = `CheckDetector(GXRunner())` (SPEC §7.5) |
 | `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
 | `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? Mỗi cách hiểu nói bằng lời thế nào (`describe`, M17)? |
 | `cg/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
