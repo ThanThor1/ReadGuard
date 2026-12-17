@@ -70,7 +70,7 @@ def markdown(sample: Path = D.STUDY_SAMPLE, every: int = D.STUDY_EVERY) -> str:
     w("# Nghiên cứu trường hợp: ReadGuard trên dữ liệu Yellow Taxi của NYC TLC\n")
     w(
         "> Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo "
-        "cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `RulesDetector` của sản phẩm, không dùng "
+        "cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `SqlDetector` của sản phẩm (luật SQL ở `demo/tlc/readguard.yaml`), không dùng "
         "oracle.\n"
     )
     w("## 0. Dữ liệu\n")

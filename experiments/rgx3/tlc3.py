@@ -22,7 +22,7 @@ from rgx.runner import ben_vung, paths
 from rgx.scenario import EXP, SEED_OFFSET_SCEN
 
 from cg import config, schema
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.gate.lineage import columns_read, tables_read
 from cg.overview import ReadGuard
 from cg.state.incremental import init_state
@@ -57,17 +57,6 @@ NAMES = {
 }
 SEED_OFFSET_TLC = SEED_OFFSET_SCEN + 7
 CORRECTION_LSN = 10_000_000  # chừa chỗ giữa các _lsn cho sự kiện sửa của nguồn
-
-
-class TlcRules(RulesDetector):
-    """Bộ luật của sản phẩm, bỏ dòng có mẫu số bằng 0 trước luật đổi đơn vị.
-
-    Sản phẩm chia `<cột>/<per>` mà không loại `per = 0` (chuyến 0 dặm): tỉ số vô hạn làm `unit_marks` lỗi tràn số.
-    `violations` (phần dư) của sản phẩm thì có loại `per <> 0`; lớp này làm cho hai chỗ khớp nhau (REPORT_v3.md).
-    """
-
-    def _unit(self, B, m, ev):
-        return super()._unit(B, m, ev[ev[m.p("per")] != 0])
 
 
 @dataclass(frozen=True)
@@ -136,7 +125,7 @@ def simulate(sc: TlcScen, seed: int, sample: int, path: Path, tmp: Path) -> R.Ru
         con.execute(f"CREATE TABLE _clean_log AS SELECT * FROM {log}")
         n_fault = 0 if sc.fault == NONE else inject(con, log, sc.fault, seed, sample, s, d)
         init_state(con, {T: f"(SELECT * FROM {log} WHERE _batch_id = 0)"})
-        detector = TlcRules()
+        detector = SqlDetector()  # luật SQL của tlc_v3.yaml (thay lớp TlcRules cũ, 2026-12-17)
         if sc.fault != NONE:
             detector.fix_batch = s + d
         counts: dict[int, int] = {}

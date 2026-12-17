@@ -21,7 +21,7 @@ import duckdb
 
 from bench.config import Config
 from cg import schema as S
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.engines.trino import iceberg_catalog, loaded_batch, ns
 from cg.overview import ReadGuard
 from cg.reports.registry import load_reports
@@ -137,7 +137,7 @@ def duck_decisions(st: Path, upto: int, log=print) -> dict[tuple[str, int], tupl
             init_state(
                 con, {t: f"(SELECT * FROM {S.log_table('dirty', t)})" for t in S.LOGGED_TABLES}
             )
-            gate = ReadGuard(con, RulesDetector())
+            gate = ReadGuard(con, SqlDetector())
             st_ = gate.ingest(0, None)
         else:
             st_ = gate.ingest(b, ev)

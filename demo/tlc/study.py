@@ -1,6 +1,6 @@
 """Nghiên cứu trường hợp NYC TLC (M15, SPEC §22): dữ liệu thật đi qua sản phẩm, không có đáp án, không chèn lỗi.
 
-Mỗi lô (một tuần chuyến đi) đi qua đúng đường của sản phẩm: `cg.overview.ReadGuard` với `RulesDetector`, cấu hình
+Mỗi lô (một tuần chuyến đi) đi qua đúng đường của sản phẩm: `cg.overview.ReadGuard` với `SqlDetector`, cấu hình
 `demo/tlc/readguard.yaml`, tám hợp đồng báo cáo `demo/tlc/reports/`. Ghi lại theo từng lô: sự cố bộ phát hiện mở,
 chế độ và nhãn của từng báo cáo, và số mỗi cách làm đang hiện.
 
@@ -30,7 +30,7 @@ from pathlib import Path
 import duckdb
 
 from cg import config, schema
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.engines.duck import run_report
 from cg.gate.deviation import deviation_rows
 from cg.gate.lineage import columns_read, tables_read
@@ -113,7 +113,7 @@ def _run(
     events = D.load_events(con, sample, log, schema.names(T))
     init_state(con, {T: f"(SELECT * FROM {log} WHERE _batch_id = 0)"})
     store = A.DuckActions(tmp / "actions.duckdb") if delay is not None else None
-    gate = ReadGuard(con, RulesDetector(), actions=store)
+    gate = ReadGuard(con, SqlDetector(), actions=store)
     reports = load_contracts(tau)
     sch = schema.sqlglot_schema(con)
     reads = {r.id: columns_read(r.sql, sch) for r in reports}

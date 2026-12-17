@@ -30,7 +30,6 @@ from bench.gen.initial import _AUTO, TRUTH_COLS, default_cache_dir, load_initial
 from bench.gen.streams import BatchEvents, StreamGenerator, write_log
 from bench.oracle import OracleDetector
 from cg import schema as S
-from cg.detect.rules import RulesDetector
 from cg.overview import ReadGuard
 from cg.state.incremental import apply_batch
 from cg.state.views import create_variant, schema_of
@@ -57,8 +56,6 @@ def variant_schema(variant: str) -> str:
 def make_detector(cfg: Config, seed: int):
     if cfg.detector.kind == "oracle":
         return OracleDetector(cfg, seed)
-    if cfg.detector.kind == "rules":
-        return RulesDetector()
     if cfg.detector.kind == "gx":
         # Luật SQL của khối checks chạy bằng Great Expectations (SPEC §7.5), cần cài cg[gx].
         from cg.detect.gx import GXDetector

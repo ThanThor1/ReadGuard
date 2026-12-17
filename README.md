@@ -28,10 +28,10 @@ Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của 
 
 `cg/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
 
-1. **`readguard.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và luật của từng cột giám sát
-   (`new_value`, `unit`, `null_spike`), bộ phát hiện (`rules`, `gx`, `sql` hoặc `external`; với `gx`/`sql`,
-   luật SQL của khối `checks` trong `readguard.yaml` chạy bằng Great Expectations (cần `pip install './cg[gx]'`) hoặc
-   thẳng trên DuckDB, SPEC §7.5). Mẫu đầy đủ: `cg/config.py`; ví dụ
+1. **`readguard.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và kiểu lỗi của từng cột giám sát
+   (`new_value`, `unit`, `null_spike`), luật phát hiện viết bằng SQL (khối `checks`), bộ phát hiện (`sql` chạy luật
+   thẳng trên DuckDB, `gx` chạy bằng Great Expectations, cần `pip install './cg[gx]'`, hoặc `external`; SPEC §7.5).
+   Mã của ReadGuard không có luật phát hiện nào. Mẫu đầy đủ: `cg/config.py`; ví dụ
    [`bench/readguard.yaml`](bench/readguard.yaml) (TPC-H) và
    [`tests/cg/shop/readguard.yaml`](tests/cg/shop/readguard.yaml) (cửa hàng).
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,
@@ -51,7 +51,7 @@ python -m cg serve --config readguard.yaml --reports 'reports/*.yaml' --web-port
 
 Hoặc dùng image `demo/deploy/readguard/Dockerfile`, mount đè `/app/readguard.yaml` và `/app/reports/`.
 Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/cg/test_shop.py`](tests/cg/test_shop.py)
-(`cg.schema.use(cg.config.load(...))`, `init_state`, `ReadGuard(con, RulesDetector())`, `ingest`, `decide`).
+(`cg.schema.use(cg.config.load(...))`, `init_state`, `ReadGuard(con, SqlDetector())`, `ingest`, `decide`).
 
 ### Nhãn trên báo cáo (M17, SPEC §21.9)
 
@@ -121,7 +121,7 @@ Xem sản phẩm quyết định gì ở một lô, không cần Docker:
 .venv-cg/bin/python -m demo vi-du [--out vi_du.md]            # bảng số liệu ví dụ cửa hàng cho slide (M14)
 ```
 
-`demo vi-du` dựng cửa hàng 3.000 đơn, cho dữ liệu đi qua sản phẩm thật (`ReadGuard` + `RulesDetector`) và in bảng
+`demo vi-du` dựng cửa hàng 3.000 đơn, cho dữ liệu đi qua sản phẩm thật (`ReadGuard` + `SqlDetector`) và in bảng
 Markdown cho hai ví dụ (60 đơn trả hàng ghi `PENDING_REFUND`; 2% đơn sửa giá bị ghi theo đồng thay vì nghìn đồng) ×
 năm báo cáo: đáp án, chỉ cảnh báo, `cb_branch`, `gate_revert_event`, `gate_policy`, chế độ và nhãn. Mọi số trên slide
 lấy từ bảng này; ảnh chụp `tests/demo/snapshots/vi_du.md` giữ bảng không đổi (test `tests/demo/test_vi_du.py`).
@@ -133,7 +133,7 @@ Nghiên cứu trường hợp trên dữ liệu thật (M15, SPEC §22), không 
 .venv-cg/bin/python -m demo tlc                               # demo/tlc/BAO_CAO_TLC.md
 ```
 
-35 tuần chuyến đi thật của NYC TLC đi qua sản phẩm với `RulesDetector`, không chèn lỗi, không có đáp án. Bộ phát hiện
+35 tuần chuyến đi thật của NYC TLC đi qua sản phẩm với `SqlDetector` (luật SQL ở `demo/tlc/readguard.yaml`), không chèn lỗi, không có đáp án. Bộ phát hiện
 tự mở sự cố khi mã hãng 6 và 7 xuất hiện và khi ô trống `RatecodeID` tăng vọt; báo cáo so cổng với `cb_branch` và
 `wap_table` bằng số cặp hiện số cũ và độ cũ, kèm kịch bản người vận hành xác nhận. Kết quả:
 [`demo/tlc/BAO_CAO_TLC.md`](demo/tlc/BAO_CAO_TLC.md). Test `tests/demo/test_tlc.py` chạy trên mẫu nhỏ 1/400 đi kèm repo.

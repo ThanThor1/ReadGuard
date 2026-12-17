@@ -43,7 +43,7 @@ class Nhanh:
     loai: str  # new_value | unit | null_spike
     w: int | None = None  # None: W rút theo seed
     n: int = N_MAIN
-    detector: str = "oracle"  # oracle | rules | gx
+    detector: str = "oracle"  # oracle | sql | gx
     recall: float = 1.0
     factor: float = 1000
 
@@ -54,10 +54,9 @@ NHANH = [
     Nhanh("tn2_null_spike", "null_spike"),
     *[Nhanh(f"tn3a_w{w}", "unit", w=w, n=N_3A) for w in (2, 5, 10, 20)],
     Nhanh("tn3b_recall05", "unit", recall=0.5),
-    Nhanh("tn3b_luat", "unit", detector="rules"),
-    Nhanh("tn3b_luat_x2", "unit", detector="rules", factor=2),
-    # Thêm sau khi chạy (2026-11-21; KE_HOACH_THUC_NGHIEM.md mục 10): cùng luật qua Great
-    # Expectations (SPEC §7.5), mỗi mức chỉ khác mức "luật" tương ứng ở cách cài bộ phát hiện.
+    # Luật SQL của khối checks (SPEC §7.5): "luat" chạy thẳng trên DuckDB (sql), "gx" chạy bằng Great Expectations.
+    Nhanh("tn3b_luat", "unit", detector="sql"),
+    Nhanh("tn3b_luat_x2", "unit", detector="sql", factor=2),
     Nhanh("tn3b_gx", "unit", detector="gx"),
     Nhanh("tn3b_gx_x2", "unit", detector="gx", factor=2),
 ]

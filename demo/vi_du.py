@@ -1,8 +1,8 @@
 """Số liệu cho ví dụ trên slide, sinh từ code (M14, SPEC §21.7): `python -m demo vi-du`.
 
 Mục đích: mọi con số của ví dụ cửa hàng trên slide phải lấy từ sản phẩm thật, không gõ tay. Lệnh dựng một cửa hàng
-3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`cg.overview.ReadGuard` với `RulesDetector`, không có đáp
-án), và in bảng Markdown cho hai ví dụ, năm báo cáo:
+3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`cg.overview.ReadGuard` với `SqlDetector`: luật SQL
+của khối `checks` bên dưới, không có đáp án), và in bảng Markdown cho hai ví dụ, năm báo cáo:
 
     (a) trạng thái mới: 60 đơn trả hàng bị ghi thành `PENDING_REFUND` thay vì `REFUNDED`
     (b) đổi đơn vị giá: giá lưu theo nghìn đồng; 60 đơn (2%) được sửa giá (giảm 10%) nhưng giá mới bị ghi theo đồng
@@ -13,8 +13,8 @@ Lô 0: 2.900 đơn (2.660 hoàn tất, 120 hủy, 120 đã hoàn tiền), giá 3
 `gate_revert_event` (cổng, chế độ clean hoàn tác theo sự kiện), `gate_policy` (cổng với `clean_policy`: giá trị lạ →
 loại dòng, đổi đơn vị → hoàn tác theo sự kiện), rồi chế độ và nhãn của `gate_policy`.
 
-Hướng của ví dụ (b) ngược với "ghi giá theo nghìn đồng" (giá nhỏ đi 1000 lần): luật `unit` của `RulesDetector` chỉ
-thấy giá **lớn** bất thường (r ≥ 5, SPEC §7.3), nên ví dụ dùng chiều giá lớn lên 1000 lần (DECISIONS.md, M14).
+Hướng của ví dụ (b) ngược với "ghi giá theo nghìn đồng" (giá nhỏ đi 1000 lần): luật giá của ví dụ chỉ thấy giá **lớn**
+bất thường (r ≥ 5), nên ví dụ dùng chiều giá lớn lên 1000 lần (DECISIONS.md, M14).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import duckdb
 import pyarrow as pa
 
 from cg import config, schema
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.engines.duck import run_report
 from cg.gate.decide import _fmt
 from cg.overview import ReadGuard
@@ -52,10 +52,29 @@ CONFIG = {
         "table": T,
         "columns": {
             "status": {"rule": "new_value"},
-            "price": {"rule": "unit", "per": "qty", "group": "product"},
+            "price": {"rule": "unit"},
         },
     },
-    "detector": "rules",
+    "detector": "sql",
+    # Luật phát hiện (Q1, SPEC §7.5): trạng thái chưa có ở lô 0; đơn giá gấp ≥ 5 lần giá chuẩn của sản phẩm (trung
+    # vị đơn giá ở lô 0).
+    "checks": {
+        "setup": [
+            "CREATE OR REPLACE TABLE moc_gia AS SELECT product, median(price / qty) AS gia "
+            "FROM {log} WHERE _batch_id = 0 GROUP BY 1"
+        ],
+        "rules": {
+            "status": {
+                "rows": "SELECT * FROM {batch} WHERE status IS NOT NULL AND status NOT IN "
+                "(SELECT status FROM {log} WHERE _batch_id = 0 AND status IS NOT NULL)"
+            },
+            "price": {
+                "rows": "SELECT * FROM (SELECT b.*, (CAST(b.price AS DOUBLE) / CAST(b.qty AS DOUBLE)) "
+                "/ g.gia AS factor FROM {batch} b LEFT JOIN moc_gia g ON g.product = b.product "
+                "WHERE b.price IS NOT NULL AND b.qty IS NOT NULL) WHERE factor >= 5"
+            },
+        },
+    },
 }
 POLICY = {"new_value": "drop", "unit": "revert_event"}
 REPORTS = [
@@ -157,7 +176,7 @@ def scenario(case: str) -> list[dict]:
         lot0 = _lot0()
         _, lsn = _write(con, 0, [("c", r) for r in lot0], 0)
         init_state(con, {T: f"(SELECT * FROM {schema.log_table('dirty', T)} WHERE _batch_id = 0)"})
-        gate = ReadGuard(con, RulesDetector())
+        gate = ReadGuard(con, SqlDetector())
         st0 = gate.ingest(0, None)
         gate.decide(0, st0, REPORTS)
         before = {r.id: _value(con, "v_full", r) for r in REPORTS}
@@ -230,7 +249,7 @@ def markdown() -> str:
     parts = [
         "# Ví dụ cửa hàng: số liệu sinh từ code (`python -m demo vi-du`)",
         "Cửa hàng 3.000 đơn sau lô 1; giá lưu theo nghìn đồng. Số liệu chạy qua sản phẩm thật (`ReadGuard`, "
-        "`RulesDetector`); cột đáp án chỉ demo biết. `cb_branch` giữ số của lô 0 cho báo cáo đọc cột lỗi. "
+        "`SqlDetector`); cột đáp án chỉ demo biết. `cb_branch` giữ số của lô 0 cho báo cáo đọc cột lỗi. "
         "`gate_policy` dùng `clean_policy: {new_value: drop, unit: revert_event}`.",
     ]
     head = [

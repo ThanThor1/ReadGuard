@@ -122,26 +122,8 @@ NAMES = {
 
 
 def detectors() -> None:
-    """E5: bộ luật, GX có cho đúng cùng kết quả với oracle; và tỷ lệ CLEAN/PIN theo recall."""
-    rows = []
-    for base, ten in (
-        ("unit_k1000_p0.3_q0.5_DWseed", "Thay đổi đơn vị"),
-        ("new_value_p0.3_q0.5_DWseed", "Giá trị mới"),
-    ):
-        for det, label in (("rules", "Bộ luật"), ("gx", "Great Expectations")):
-            same = 0
-            for s in SEEDS:
-                a, b = pairs(base, s), pairs(f"{base}_{det}", s)
-                cols = [c for c in a.columns if c not in ("proc_s", "config")]
-                same += int(a[cols].equals(b[cols]))
-            rows.append(
-                {
-                    "Dạng lỗi": ten,
-                    "So với oracle": label,
-                    "Seed trùng khít mọi cột (trừ thời gian)": f"{same}/30",
-                }
-            )
-    save("bo_sung_e5_trung_oracle", rows)
+    """E5: tỷ lệ CLEAN/PIN theo recall. (Phần so bộ luật, GX với oracle đã bỏ cùng dòng "Bộ luật / GE" của Bảng
+    4.17, 2026-12-17.)"""
     m = pd.read_parquet(RES / "metrics_seed.parquet")
     m = m[m.method == "rg"].set_index(["config", "seed"])
     rows = []

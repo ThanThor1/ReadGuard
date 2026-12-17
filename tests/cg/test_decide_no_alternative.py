@@ -32,7 +32,7 @@ def decide(rep, inc, stats, tau=0.0):
 
 
 def test_he_so_1_khong_danh_dau_dong_nao_ra_pin():
-    """Bộ phát hiện ước hệ số = 1, không đánh dấu dòng nào (như unit__factor_2__detector_rules) → pin, có lý do."""
+    """Bộ phát hiện ước hệ số = 1, không đánh dấu dòng nào (như unit__factor_2__detector_sql) → pin, có lý do."""
     d = decide(REP, unit(1.0, "low"), {"l_extendedprice@11": (False, 0, 0)})
     assert (d.mode, d.read_batch, d.reason) == ("pin", 10, NO_ALTERNATIVE)
     assert (

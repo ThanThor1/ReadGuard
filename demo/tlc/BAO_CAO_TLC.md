@@ -1,6 +1,6 @@
 # Nghiên cứu trường hợp: ReadGuard trên dữ liệu Yellow Taxi của NYC TLC
 
-> Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `RulesDetector` của sản phẩm, không dùng oracle.
+> Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `SqlDetector` của sản phẩm (luật SQL ở `demo/tlc/readguard.yaml`), không dùng oracle.
 
 ## 0. Dữ liệu
 

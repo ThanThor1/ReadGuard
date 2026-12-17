@@ -67,6 +67,24 @@ class CheckRunner(Protocol):
         ...
 
 
+def fill(sql: str, lot: int) -> str:
+    """Thay `{log}` (nhật ký của bảng giám sát) và `{lot}` (số lô); để nguyên `{batch}` cho lớp chạy luật."""
+    log = S.log_table("dirty", S.MONITORED_TABLE)
+    return sql.replace("{log}", log).replace("{lot}", str(int(lot)))
+
+
+def run_setup(con) -> None:
+    """Chạy `checks.setup` (mốc do đội dữ liệu khai báo, ví dụ bảng giá chuẩn) một lần, sau lô 0."""
+    for sql in S.config().checks["setup"]:
+        con.execute(fill(sql, 0))
+
+
+def table_rule(column: str) -> str:
+    """Luật kiểm lại toàn bộ dữ liệu của cột (đóng sự cố, phần dư): `table` nếu có, không thì `rows`."""
+    rule = S.config().checks["rules"][column]
+    return rule.get("table") or rule["rows"]
+
+
 def batch_sql(query: str, relation: str) -> str:
     """Thay `{batch}` bằng truy vấn con trên `relation`."""
     return query.replace("{batch}", f"(SELECT * FROM {relation})")
@@ -102,14 +120,9 @@ class CheckDetector(BaseDetector):
         self._lot = 0  # lô đang xét: giá trị của {lot} trong luật
 
     # ---- chạy một luật (Q1, qua lớp chạy luật) -----------------------------------------------------------------
-    def _sql(self, sql: str) -> str:
-        """Thay {log}, {lot}; để nguyên {batch} cho lớp chạy luật."""
-        log = S.log_table("dirty", S.MONITORED_TABLE)
-        return sql.replace("{log}", log).replace("{lot}", str(int(self._lot)))
-
     def check(self, con, relation: str, sql: str, rows: bool = False) -> tuple[int, list[dict]]:
         """Chạy luật `sql` trên `relation`: (số dòng vi phạm, các dòng vi phạm nếu `rows`)."""
-        return self.runner.run(con, relation, self._sql(sql), rows)
+        return self.runner.run(con, relation, fill(sql, self._lot), rows)
 
     def _rule(self, col: str) -> dict:
         return S.config().checks["rules"][col]
@@ -121,8 +134,7 @@ class CheckDetector(BaseDetector):
         Lần đầu (lô 0): chạy `checks.setup` (mốc do đội dữ liệu khai báo) và lấy các cách hiểu thay thế từ lô 0.
         """
         if self.base is None:
-            for sql in S.config().checks["setup"]:
-                con.execute(self._sql(sql))
+            run_setup(con)
             self.base = {m.column: baseline(con, m.column) for m in S.MONITORS}
         self._signal, self._lot = set(), B
         if B == 0 or events.empty:
@@ -185,8 +197,7 @@ class CheckDetector(BaseDetector):
 
     def violations(self, con, relation: str, inc: Incident) -> int:
         """Số dòng của `relation` vi phạm luật `table` (nếu có) hoặc `rows` của cột (đóng sự cố, phần dư)."""
-        rule = self._rule(inc.column)
-        return self.check(con, relation, rule.get("table") or rule["rows"])[0]
+        return self.check(con, relation, table_rule(inc.column))[0]
 
 
 class SqlDetector(CheckDetector):

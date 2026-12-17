@@ -13,14 +13,12 @@ static_tables: [<bảng>, ...]  # bảng tĩnh báo cáo có thể đọc (khôn
 monitor:
   table: <bảng>               # bảng có cột giám sát (một bảng)
   columns:                    # thứ tự này là thứ tự cờ _sus_<cột>
-    <cột>: {rule: new_value}
-    <cột>: {rule: unit, per: <cột mẫu số>, group: <cột nhóm>,
-            reference: {table: <bảng tĩnh>, key: <cột>, column: <cột giá tham chiếu>}}   # reference: tùy chọn
+    <cột>: {rule: new_value}  # rule = kiểu lỗi (new_value | unit | null_spike): ReadGuard dựng cách hiểu theo kiểu
+    <cột>: {rule: unit}       # này; cách phát hiện nằm ở khối checks
     <cột>: {rule: null_spike}
-detector: rules               # rules: luật chạy trong ReadGuard; gx: luật SQL của khối checks chạy bằng Great
-                              # Expectations (cg[gx]); sql: cùng luật đó chạy thẳng trên DuckDB; external: đọc sự
-                              # cố từ ngoài
-checks:                       # chỉ cần khi detector là gx hoặc sql (SPEC §7.5): luật do đội dữ liệu viết bằng SQL
+detector: sql                 # sql: luật SQL của khối checks chạy thẳng trên DuckDB; gx: cùng luật đó chạy bằng
+                              # Great Expectations (cg[gx]); external: đọc sự cố từ ngoài
+checks:                       # cần khi detector là sql hoặc gx (SPEC §7.5): luật do đội dữ liệu viết bằng SQL
   setup: [<SQL>, ...]         # tùy chọn: chạy một lần sau lô 0, ví dụ tạo bảng mốc
   rules:
     <cột>:
@@ -35,11 +33,9 @@ clean_policy:                 # tùy chọn (M14, SPEC §21.2): khung nhìn sạ
 
 Trong SQL của khối checks: `{batch}` là dữ liệu đang kiểm (lớp chạy luật thay vào: GX hoặc DuckDB), `{log}` là
 nhật ký của bảng giám sát, `{lot}` là số lô. Quy ước để luật chạy được trên cả hai lớp (theo GX): câu không có JOIN
-thì không đặt bí danh cho `{batch}`; có JOIN thì phải đặt. Luật `rows` của unit phải có cột `factor` (tỉ số so với mốc của từng dòng); luật `lot`
-của unit trả cột `factor` (tỉ số trung vị của lô).
-
-Tham số tùy chọn của luật (mặc định trong ngoặc): unit `ratio` (5), `batch_median` (1.05); null_spike `margin`
-(0.10, mở sự cố), `close_margin` (0.01, đóng sự cố).
+thì không đặt bí danh cho `{batch}`; có JOIN thì phải đặt. Luật `rows` của unit phải có cột `factor` (tỉ số so
+với mốc của từng dòng); luật `lot` của unit trả cột `factor` (tỉ số trung vị của lô). Mọi ngưỡng (ví dụ "gấp 5 lần")
+nằm trong câu SQL; mã của ReadGuard không có luật hay ngưỡng phát hiện nào.
 """
 
 from __future__ import annotations
@@ -58,25 +54,16 @@ CHECK_KEYS = {
     "null_spike": (("rows", "lot", "table"), ()),
 }
 CLEAN_VIEWS = ("revert_event", "drop")  # giá trị của clean_policy (§21.2)
-DEFAULTS = {
-    "new_value": {},
-    "unit": {"ratio": 5.0, "batch_median": 1.05},
-    "null_spike": {"margin": 0.10, "close_margin": 0.01},
-}
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 @dataclass(frozen=True)
 class Monitor:
-    """Một cột giám sát và luật phát hiện drift của nó."""
+    """Một cột giám sát và kiểu lỗi (drift) của nó. Kiểu lỗi quyết định cách hiểu thay thế (Q2); luật phát hiện nằm
+    ở khối `checks`."""
 
     column: str
-    rule: str  # new_value | unit | null_spike
-    params: dict = field(default_factory=dict, hash=False, compare=False)
-
-    def p(self, name: str):
-        """Tham số của luật (lấy mặc định nếu file cấu hình không ghi)."""
-        return self.params.get(name, DEFAULTS[self.rule].get(name))
+    rule: str  # kiểu lỗi: new_value | unit | null_spike
 
 
 @dataclass(frozen=True)
@@ -86,11 +73,11 @@ class Config:
     static_tables: list[str]
     monitored_table: str
     monitors: list[Monitor]
-    detector: str = "rules"  # rules | gx | sql | external
+    detector: str = "sql"  # sql | gx | external
     path: str | None = None
     # Kiểu lỗi → khung nhìn sạch của chế độ clean (§21.2); rỗng = revert_event cho mọi kiểu (hành vi trước M14)
     clean_policy: dict = field(default_factory=dict, hash=False, compare=False)
-    # Luật SQL của bộ phát hiện gx/sql (§7.5): {"setup": [SQL], "rules": {cột: {"rows"|"lot"|"table": SQL}}}
+    # Luật SQL của bộ phát hiện sql/gx (§7.5): {"setup": [SQL], "rules": {cột: {"rows"|"lot"|"table": SQL}}}
     checks: dict = field(default_factory=dict, hash=False, compare=False)
 
 
@@ -132,21 +119,17 @@ def from_dict(d: dict, path: str | None = None) -> Config:
             raise ConfigError(f"Cột giám sát {c} không có trong bảng {mt}")
         if rule not in RULES:
             raise ConfigError(f"{c}: rule phải là một trong {RULES}, không phải {rule!r}")
-        if rule == "unit":
-            for k in ("per", "group"):
-                if spec.get(k) not in names:
-                    raise ConfigError(f"{c}: luật unit cần `{k}` là một cột của {mt}")
-            ref = spec.get("reference")
-            if ref is not None and (
-                ref.get("table") not in static or not ref.get("key") or not ref.get("column")
-            ):
-                raise ConfigError(f"{c}: `reference` cần table (bảng tĩnh), key, column")
-        monitors.append(Monitor(c, rule, spec))
+        if spec:
+            raise ConfigError(
+                f"{c}: chỉ khai báo `rule` (kiểu lỗi); {sorted(spec)} không còn dùng: ngưỡng, mốc, cột mẫu số "
+                "của luật phát hiện viết trong câu SQL của khối `checks` (SPEC §7.5)"
+            )
+        monitors.append(Monitor(c, rule))
     if not monitors:
         raise ConfigError("Chưa có cột giám sát nào (monitor.columns)")
-    detector = d.get("detector", "rules")
-    if detector not in ("rules", "gx", "sql", "external"):
-        raise ConfigError(f"detector phải là rules, gx, sql hoặc external, không phải {detector!r}")
+    detector = d.get("detector", "sql")
+    if detector not in ("sql", "gx", "external"):
+        raise ConfigError(f"detector phải là sql, gx hoặc external, không phải {detector!r}")
     policy = d.get("clean_policy") or {}
     if not isinstance(policy, dict):
         raise ConfigError("clean_policy phải là ánh xạ <kiểu lỗi>: <khung nhìn>")

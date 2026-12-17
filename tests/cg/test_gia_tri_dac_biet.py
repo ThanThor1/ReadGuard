@@ -9,7 +9,7 @@ import pyarrow as pa
 
 from cg import config
 from cg import schema as S
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.engines.duck import run_report
 from cg.gate.hypotheses import sql_str
 from cg.overview import ReadGuard
@@ -17,9 +17,20 @@ from cg.reports.registry import Report
 from cg.state.incremental import init_state
 from cg.state.views import hyp_schema, hyp_variant, schema_of
 
+
+def gia_tri_moi(*cols: str) -> dict:
+    """Khối `checks` cho các cột kiểu new_value: giá trị chưa có ở lô 0 là vi phạm."""
+    rows = (
+        "SELECT * FROM {{batch}} WHERE {c} IS NOT NULL AND {c} NOT IN "
+        "(SELECT {c} FROM {{log}} WHERE _batch_id = 0 AND {c} IS NOT NULL)"
+    )
+    return {"rules": {c: {"rows": rows.format(c=c)} for c in cols}}
+
+
 CFG = {
     "tables": {"t": {"key": ["id"], "columns": {"id": "BIGINT", "name": "VARCHAR"}}},
     "monitor": {"table": "t", "columns": {"name": {"rule": "new_value"}}},
+    "checks": gia_tri_moi("name"),
 }
 SHARE = Report(
     "share", "d", "scalar", "SELECT AVG(CASE WHEN name = 'web' THEN 1.0 ELSE 0 END) AS v FROM t"
@@ -49,7 +60,7 @@ def test_gia_tri_co_dau_nhay_va_dau_cach():
         known = ["O'Brien", "in store", "in_store", "x'; DROP TABLE dirty_t_log; --", "web"]
         _write(con, 0, list(enumerate(known)), 1)
         init_state(con, {"t": "(SELECT * FROM dirty_t_log WHERE _batch_id = 0)"})
-        gate = ReadGuard(con, RulesDetector())
+        gate = ReadGuard(con, SqlDetector())
         st = gate.ingest(0, None)
         assert {d.mode for d in gate.decide(0, st, [SHARE]).values()} == {"full"}
         st = gate.ingest(1, _write(con, 1, [(10, "kiosk")], 100))
@@ -93,6 +104,7 @@ def test_ten_cot_chu_hoa():
                     "Trips": {"key": ["id"], "columns": {"id": "BIGINT", "VendorID": "BIGINT"}}
                 },
                 "monitor": {"table": "Trips", "columns": {"VendorID": {"rule": "new_value"}}},
+                "checks": gia_tri_moi("VendorID"),
             }
         )
     )
@@ -116,7 +128,7 @@ def test_ten_cot_chu_hoa():
 
         write(0, [(i, 1 + i % 2) for i in range(20)], 1)
         init_state(con, {"Trips": f"(SELECT * FROM {log} WHERE _batch_id = 0)"})
-        gate = ReadGuard(con, RulesDetector())
+        gate = ReadGuard(con, SqlDetector())
         gate.ingest(0, None)
         reps = [
             Report("by_vendor", "d", "grouped", sql, keys=("VendorID",)),
@@ -150,6 +162,7 @@ def test_khung_nhin_sach_theo_pham_vi_su_co():
                     "table": "t",
                     "columns": {"a": {"rule": "new_value"}, "b": {"rule": "new_value"}},
                 },
+                "checks": gia_tri_moi("a", "b"),
             }
         )
     )
@@ -173,7 +186,7 @@ def test_khung_nhin_sach_theo_pham_vi_su_co():
 
         write(0, [("c", i, "a1", "b1", 1) for i in range(10)])
         init_state(con, {"t": "(SELECT * FROM dirty_t_log WHERE _batch_id = 0)"})
-        gate = ReadGuard(con, RulesDetector())
+        gate = ReadGuard(con, SqlDetector())
         gate.ingest(0, None)
         by_a = Report(
             "by_a", "d", "grouped", "SELECT a, SUM(x) AS n FROM t GROUP BY a", keys=("a",)

@@ -1,4 +1,5 @@
-"""Thời gian phát hiện mỗi lô: RulesDetector so với GXDetector (SPEC §7.5), đo riêng cho khóa luận.
+"""Thời gian phát hiện mỗi lô: cùng luật SQL chạy thẳng trên DuckDB (SqlDetector) so với chạy bằng Great Expectations
+(GXDetector) (SPEC §7.5), đo riêng cho khóa luận.
 
 Chạy lần lượt (một tiến trình, không song song với lần chạy nào khác) cùng cấu hình và cùng seed với hai bộ phát hiện,
 lỗi đổi đơn vị × 1000 và × 2, SF 0,1; ghi thời gian bước phát hiện (`detect` của `ReadGuard.ingest`) và cả bước
@@ -18,9 +19,9 @@ from bench.sim import Simulation
 from bench.thuc_nghiem.kich_ban import BY_ID, cau_hinh
 
 CAP = [
-    ("tn3b_luat", "rules", "× 1000"),
+    ("tn3b_luat", "sql", "× 1000"),
     ("tn3b_gx", "gx", "× 1000"),
-    ("tn3b_luat_x2", "rules", "× 2"),
+    ("tn3b_luat_x2", "sql", "× 2"),
     ("tn3b_gx_x2", "gx", "× 2"),
 ]
 

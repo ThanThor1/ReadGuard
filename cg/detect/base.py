@@ -2,7 +2,7 @@
 
 Trong `overview.ReadGuard.ingest`, các hàm ở đây chạy theo thứ tự:
 
-    detector.observe     (lớp con, ví dụ detect/rules.py)  đánh dấu sự kiện nghi lỗi của lô, mở sự cố
+    detector.observe     (lớp con, ví dụ detect/checks.py) đánh dấu sự kiện nghi lỗi của lô, mở sự cố
     record_suspects      ghi sự kiện nghi lỗi vào bảng suspect_events
     (áp lô: state/incremental.py)
     detector.after_apply (BaseDetector)                    đóng sự cố khi dữ liệu đã sạch
@@ -12,8 +12,10 @@ Khái niệm:
 - Sự kiện nghi lỗi: một sự kiện CDC mà bộ phát hiện cho là ghi giá trị sai vào một cột giám sát.
 - Sự cố: một lần drift trên một cột, mở từ lô đầu tiên có nghi lỗi, đóng khi dữ liệu đã sạch. Mỗi cột tối đa một sự
   cố đang mở.
-- Phần dư: số dòng của một khung nhìn sạch vẫn vi phạm luật của kiểu drift, tức là dòng lỗi mà bộ phát hiện bỏ sót.
-  Phần dư > 0 thì khung nhìn sạch chưa sạch thật, cổng không được dùng chế độ clean.
+- Phần dư: số dòng của một khung nhìn sạch vẫn vi phạm luật phát hiện (`detector.violations`), tức là dòng lỗi mà bộ
+  phát hiện bỏ sót. Phần dư > 0 thì khung nhìn sạch chưa sạch thật, cổng không được dùng chế độ clean.
+
+Ở đây không có luật phát hiện nào: luật (Q1) do bộ phát hiện mang theo (`detect/checks.py`: luật SQL của khối `checks`).
 """
 
 from __future__ import annotations
@@ -78,8 +80,8 @@ NO_STATS = IncidentStats(False, 0, 0, 0, 0)
 
 
 class Detector(Protocol):
-    """Interface của bộ phát hiện mà `ReadGuard` nhận. Cài đặt: `detect/rules.py::RulesDetector` (sản phẩm),
-    `bench/oracle.py::OracleDetector` (benchmark). Cả hai kế thừa `BaseDetector` để có `after_apply`."""
+    """Interface của bộ phát hiện mà `ReadGuard` nhận. Cài đặt: `detect/checks.py::CheckDetector` (sản phẩm: `SqlDetector`,
+    `GXDetector`), `bench/oracle.py::OracleDetector` (benchmark). Cả hai kế thừa `BaseDetector` để có `after_apply`."""
 
     def observe(self, B: int, events: pd.DataFrame, con) -> tuple[list[Incident], pd.DataFrame]:
         """Xem sự kiện của lô B, mở sự cố nếu thấy drift, đánh dấu sự kiện nghi lỗi.
@@ -123,96 +125,13 @@ def baseline(con, column: str) -> dict:
     return {}
 
 
-def lot0_params(con) -> dict:
-    """Tham số lô 0 gộp của mọi cột giám sát (`known_values` của cột new_value đầu tiên, `p05`, `p95` của cột
-    null_spike đầu tiên): dạng mà bộ phát hiện một-cột của benchmark dùng."""
-    out: dict = {}
-    for rule in ("new_value", "null_spike"):
-        ms = S.monitors(rule)
-        if ms:
-            out.update(baseline(con, ms[0].column))
-    return out
-
-
-def ppu_table(column: str) -> str:
-    """Bảng giá đơn vị lô 0 của cột theo luật unit, ví dụ `_cg_ppu_price`."""
-    return f"_cg_ppu_{column}"
-
-
-def _ensure_ppu(con, column: str) -> None:
-    """Tạo (một lần) bảng giá đơn vị theo nhóm ở lô 0 (§7.3): trung vị <cột>/<per> theo <group>; nếu cấu hình có
-    `reference` (bảng tĩnh giá tham chiếu) thì nhóm không có dữ liệu ở lô 0 lấy giá tham chiếu. Luật unit so giá đơn
-    vị của từng dòng với bảng này để phát hiện giá bị nhân k."""
-    m = S.monitor(column)
-    per, group, ref = m.p("per"), m.p("group"), m.p("reference")
-    med = (
-        f"SELECT {group}, median(CAST({column} AS DOUBLE) / CAST({per} AS DOUBLE)) AS ppu "
-        f"FROM {S.log_table('dirty', S.MONITORED_TABLE)} WHERE _batch_id = 0 GROUP BY 1"
-    )
-    if ref:
-        rt, rk, rc = ref["table"], ref["key"], ref["column"]
-        sql = (
-            f"SELECT p.{rk} AS {group}, CAST(coalesce(m.ppu, p.{rc}) AS DOUBLE) AS ppu "
-            f"FROM main.{rt} p LEFT JOIN ({med}) m ON m.{group} = p.{rk}"
-        )
-    else:
-        sql = med
-    con.execute(f"CREATE TABLE IF NOT EXISTS {ppu_table(column)} AS {sql}")
-
-
-def violations(con, relation: str, inc: Incident) -> int:
-    """Số dòng của `relation` vi phạm luật của kiểu drift (§7.1 luật b; phần dư §8.4).
-
-    Mục đích: một phép kiểm "dữ liệu này còn lỗi kiểu đó không" độc lập với bộ phát hiện. Dùng ở hai chỗ:
-    - đóng sự cố (`after_apply`, luật b): kiểm lại toàn bộ bảng hiện tại sau khi nguồn báo đã sửa;
-    - phần dư (`residual`): kiểm một khung nhìn sạch, xem bộ phát hiện có bỏ sót dòng lỗi nào không.
-
-    Luật: new_value: giá trị ngoài `known_values`; unit: (cột/per)/giá đơn vị lô 0 ≥ ratio; null_spike: 1 nếu tỉ lệ
-    NULL của cột vượt tỉ lệ lô 0 + close_margin, ngược lại 0 (luật mức bảng, không theo dòng).
-    """
-    col = inc.column
-    if inc.drift_type == "new_value":
-        known = list(inc.params.get("known_values", []))
-        if not known:
-            return 0
-        marks = ", ".join("?" for _ in known)
-        return int(
-            con.execute(
-                f"SELECT COUNT(*) FROM {relation} WHERE {col} IS NOT NULL AND {col} NOT IN ({marks})",
-                known,
-            ).fetchall()[0][0]
-        )
-    m = S.monitor(col)
-    if inc.drift_type == "unit":
-        _ensure_ppu(con, col)
-        per, group = m.p("per"), m.p("group")
-        return int(
-            con.execute(
-                f"SELECT COUNT(*) FROM {relation} t JOIN {ppu_table(col)} p USING ({group}) "
-                f"WHERE t.{per} <> 0 AND p.ppu > 0 AND (CAST(t.{col} AS DOUBLE) / "
-                f"CAST(t.{per} AS DOUBLE)) / p.ppu >= {m.p('ratio')}"
-            ).fetchall()[0][0]
-        )
-    if inc.drift_type == "null_spike":
-        log = S.log_table("dirty", S.MONITORED_TABLE)
-        rate0, rate = con.execute(
-            f"SELECT (SELECT AVG(CASE WHEN {col} IS NULL THEN 1.0 ELSE 0 END) FROM {log} "
-            f"WHERE _batch_id = 0), (SELECT AVG(CASE WHEN {col} IS NULL THEN 1.0 ELSE 0 END) "
-            f"FROM {relation})"
-        ).fetchall()[0]
-        return int(float(rate or 0.0) > float(rate0 or 0.0) + m.p("close_margin"))
-    return 0
-
-
-def residual(con, inc: Incident, relation: str, detector=None) -> int:
+def residual(con, inc: Incident, relation: str, detector) -> int:
     """Phần dư (§7.1, C5): số dòng của một khung nhìn sạch (`v_revert`, `v_drop` hoặc `v_revert_event`) vẫn vi
-    phạm luật của kiểu drift. Mỗi chiến lược kiểm trên khung nhìn của chính nó (C13). null_spike không tính (luôn
-    `approx` nên luôn `pin`). `detector`: kiểm bằng luật của bộ phát hiện đó (`violations`); None = luật mặc định."""
+    phạm luật phát hiện, kiểm bằng `detector.violations`. Mỗi chiến lược kiểm trên khung nhìn của chính nó (C13).
+    null_spike không tính (luôn `approx` nên luôn `pin`)."""
     if inc.drift_type == "null_spike":
         return 0
-    if detector is not None:
-        return detector.violations(con, relation, inc)
-    return violations(con, relation, inc)
+    return detector.violations(con, relation, inc)
 
 
 def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
@@ -232,14 +151,14 @@ def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
     return sus
 
 
-def incident_stats(con, incidents: list[Incident], detector=None) -> dict[str, IncidentStats]:
+def incident_stats(con, incidents: list[Incident], detector) -> dict[str, IncidentStats]:
     """Trạng thái cuối lô của mỗi sự cố đang mở: lan rộng chưa, bao nhiêu dòng nghi lỗi, phần dư của từng khung
     nhìn sạch (§7.1).
 
     Mục đích: cho bước 2 quyết định clean hay pin. Khung nhìn sạch chỉ đáng tin khi lỗi không lan rộng (hơn nửa
     bảng nghi lỗi thì "hoàn tác" gần như là dữ liệu cũ) và phần dư bằng 0 (không còn dòng sai bộ phát hiện bỏ sót).
     Trong luồng: cuối `ReadGuard.ingest`, sau khi áp lô và đóng sự cố. `detector`: phần dư kiểm bằng luật của bộ
-    phát hiện đó (bộ gx chạy luật SQL của đội dữ liệu); None = luật mặc định `violations`.
+    phát hiện đó (`violations`).
     """
     out = {}
     if not incidents:
@@ -350,9 +269,11 @@ class BaseDetector:
         return self.open_incidents()
 
     def violations(self, con, relation: str, inc: Incident) -> int:
-        """Số dòng của `relation` vi phạm luật của sự cố (đóng sự cố, phần dư). Mặc định: luật dựng sẵn theo kiểu
-        drift (`violations`); bộ phát hiện có luật riêng (gx) thì thay hàm này."""
-        return violations(con, relation, inc)
+        """Số dòng của `relation` vi phạm luật của sự cố (đóng sự cố, phần dư). Luật thuộc về bộ phát hiện (Q1), nên
+        lớp con phải tự cài; ReadGuard không có luật dựng sẵn."""
+        raise NotImplementedError(
+            f"{type(self).__name__} cần cài `violations` (luật kiểm lại dữ liệu)"
+        )
 
     def open_incidents(self) -> list[Incident]:
         """Sự cố đang mở, theo thứ tự tên cột (để kết quả tất định)."""

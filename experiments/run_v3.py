@@ -151,7 +151,6 @@ def sim(jobs: int) -> None:
         ("A", scen3.configs_a()),
         ("B", scen3.configs_b()),
         ("D", scen3.configs_d()),
-        ("D_phu", scen3.configs_d_rules()),
     ):
         new = [c for c in configs if c.id not in done]
         done |= {c.id for c in new}
@@ -193,7 +192,7 @@ def main() -> None:
     ap.add_argument("step", choices=["regress", "sim", "metrics"])
     ap.add_argument("--jobs", type=int, default=5)
     ap.add_argument("--out", default="", help="thư mục kết quả khác (chạy lại để kiểm tái lập)")
-    ap.add_argument("--phases", default="", help="chỉ chạy các phần của sim: A,B,D,D_phu,E")
+    ap.add_argument("--phases", default="", help="chỉ chạy các phần của sim: A,B,D,E")
     a = ap.parse_args()
     global RESULTS, LOG, TIMING, PHASES
     if a.out:

@@ -27,7 +27,6 @@ def e5() -> list[Scen]:
     out = []
     for loai in ("unit", "new_value"):
         out += [replace(MAIN[loai], recall=r, precision=p) for r in RECALLS for p in PRECISIONS]
-        out += [replace(MAIN[loai], detector=d) for d in ("rules", "gx")]
     return out
 
 

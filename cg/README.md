@@ -32,13 +32,14 @@ import duckdb
 import pyarrow as pa
 
 from cg import config, schema
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.overview import ReadGuard
 from cg.reports.registry import Report
 from cg.state.incremental import init_state
 
-# 1. Cấu hình: bảng nguồn, khóa, cột giám sát và luật của nó. Thường đặt trong file readguard.yaml
-#    và nạp bằng config.load("readguard.yaml").
+# 1. Cấu hình: bảng nguồn, khóa, cột giám sát và kiểu lỗi của nó, cùng luật phát hiện viết bằng SQL (khối
+#    checks: câu SQL trả về dòng nào thì dòng đó vi phạm). Thường đặt trong file readguard.yaml và nạp bằng
+#    config.load("readguard.yaml").
 schema.use(
     config.from_dict(
         {
@@ -49,6 +50,14 @@ schema.use(
                 }
             },
             "monitor": {"table": "orders", "columns": {"status": {"rule": "new_value"}}},
+            "checks": {
+                "rules": {
+                    "status": {
+                        "rows": "SELECT * FROM {batch} WHERE status NOT IN "
+                        "(SELECT status FROM {log} WHERE _batch_id = 0)"
+                    }
+                }
+            },
         }
     )
 )
@@ -98,7 +107,7 @@ reports = [
 ]
 
 # 5. Mỗi lô: ingest rồi decide.
-gate = ReadGuard(con, RulesDetector())
+gate = ReadGuard(con, SqlDetector())
 state = gate.ingest(0, None)
 decisions = gate.decide(0, state, reports)
 assert {d.mode for d in decisions.values()} == {"full"}
@@ -132,13 +141,12 @@ assert (
 
 | Giá trị | Ý nghĩa |
 |---|---|
-| `rules` (mặc định) | luật thống kê so với lô 0, chạy trong ReadGuard (`cg/detect/rules.py`) |
-| `gx` | luật SQL của đội dữ liệu (khối `checks`) chạy bằng `UnexpectedRowsExpectation` của Great Expectations (`cg/detect/gx.py`); cần `cg[gx]` |
-| `sql` | cùng luật SQL đó chạy thẳng trên DuckDB (`cg/detect/checks.py`); không cần thư viện ngoài, kết quả giống hệt `gx` |
+| `sql` (mặc định) | luật SQL của đội dữ liệu (khối `checks`) chạy thẳng trên DuckDB (`cg/detect/checks.py`); không cần thư viện ngoài |
+| `gx` | cùng luật SQL đó chạy bằng `UnexpectedRowsExpectation` của Great Expectations (`cg/detect/gx.py`); cần `cg[gx]`, kết quả giống hệt `sql` |
 | `external` | hệ thống khác ghi sự cố và sự kiện nghi lỗi lên Iceberg |
 
-Trong Python: `ReadGuard(con, GXDetector())` (`from cg.detect.gx import GXDetector`) hoặc `SqlDetector()`
-(`from cg.detect.checks import SqlDetector`) thay cho `RulesDetector()`. Với `gx`/`sql`, quyết định (sự cố, độ chắc
+Trong Python: `ReadGuard(con, SqlDetector())` (`from cg.detect.checks import SqlDetector`) hoặc `GXDetector()`
+(`from cg.detect.gx import GXDetector`). Mã của ReadGuard không có luật phát hiện nào; quyết định (sự cố, độ chắc
 chắn) nằm ở `CheckDetector`, chung cho mọi công cụ; công cụ chỉ chạy luật. Dùng công cụ khác: viết một lớp có
 `run(con, relation, query, rows)` như `checks.CheckRunner`.
 

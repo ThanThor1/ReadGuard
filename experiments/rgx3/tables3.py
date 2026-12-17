@@ -446,7 +446,7 @@ def table_c(c: Ctx) -> None:
 
 # ---- D ---------------------------------------------------------------------------------------------------------
 def table_d(c: Ctx) -> None:
-    for name, det in (("D", "oracle"), ("D_bo_luat", "rules")):
+    for name, det in (("D", "oracle"),):
         items = []
         for k in scen3.D_K:
             for label, flag, me in LAN:
@@ -454,7 +454,7 @@ def table_d(c: Ctx) -> None:
                 items.append(({"k": k, "Phương pháp": label}, sc.id, me, "all"))
         c.rows(name, items, [*BON, "wrong_rate", "clean_rate"])
     raw = []
-    for det, dname in (("oracle", "oracle (như v2)"), ("rules", "bộ luật")):
+    for det, dname in (("oracle", "oracle (như v2)"),):
         for k in scen3.D_K:
             sc = replace(scen3.MAIN3["unit"], k=k, detector=det)
             x = c.get(sc.id, "rg")

@@ -78,9 +78,3 @@ def build(results: Path, figs: Path) -> None:
     figs = Path(figs)
     figs.mkdir(exist_ok=True)
     one(results, "D", figs / "hinh_D_theo_k.png", "Đổi đơn vị theo độ lớn lỗi (oracle)")
-    one(
-        results,
-        "D_bo_luat",
-        figs / "hinh_D_theo_k_bo_luat.png",
-        "Đổi đơn vị theo độ lớn lỗi (bộ luật)",
-    )

@@ -54,7 +54,3 @@ def configs_b() -> list[Scen3]:
 
 def configs_d() -> list[Scen3]:
     return [c for k in D_K for c in both(replace(MAIN3["unit"], k=k))]
-
-
-def configs_d_rules() -> list[Scen3]:
-    return [c for k in D_K for c in both(replace(MAIN3["unit"], k=k, detector="rules"))]

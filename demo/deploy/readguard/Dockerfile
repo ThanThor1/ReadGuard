@@ -15,4 +15,4 @@ EXPOSE 8090
 HEALTHCHECK --interval=5s --retries=30 CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8090/', timeout=4)"
 # Bộ phát hiện chạy trong dịch vụ (mặc định của demo: gx, đặt ở docker-compose.yml): đầu vào chỉ cần nhật ký CDC và bảng tĩnh (CG_DETECTOR=external để đọc sự
 # cố từ Iceberg như M7).
-CMD ["sh", "-c", "python -m cg serve --config /app/readguard.yaml --detector ${CG_DETECTOR:-rules} --reports '/app/reports/*.yaml' --state /state/serve_state.duckdb --poll ${CG_POLL:-5} --web-port 8090"]
+CMD ["sh", "-c", "python -m cg serve --config /app/readguard.yaml --detector ${CG_DETECTOR:-sql} --reports '/app/reports/*.yaml' --state /state/serve_state.duckdb --poll ${CG_POLL:-5} --web-port 8090"]

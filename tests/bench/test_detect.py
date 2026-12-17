@@ -62,24 +62,24 @@ def test_oracle_hoan_hao_suspect_bang_truth():
     assert a == b and len(a) > 0
 
 
-def test_rules_new_value_precision_recall_bang_1():
-    sim, states = _run(NV, kind="rules")
+def test_luat_sql_new_value_precision_recall_bang_1():
+    sim, states = _run(NV, kind="sql")
     tp, fp, fn = _marking(sim.con, "l_returnflag")
     assert tp > 0 and fp == 0 and fn == 0
     inc = next(i for s in states for i in s.incidents)
     assert (inc.drift_type, inc.certainty, inc.start_batch) == ("new_value", "exact", 3)
 
 
-def test_rules_unit_1000_recall_cao():
-    sim, states = _run(_unit(1000), kind="rules")
+def test_luat_sql_unit_1000_recall_cao():
+    sim, states = _run(_unit(1000), kind="sql")
     tp, fp, fn = _marking(sim.con, "l_extendedprice")
     assert tp / (tp + fn) >= 0.99
     inc = next(i for s in states for i in s.incidents)
     assert inc.certainty == "high" and inc.params["factor"] == 1000
 
 
-def test_rules_unit_1_1_mo_su_co_low_khong_danh_dau():
-    sim, states = _run(_unit(1.1), kind="rules")
+def test_luat_sql_unit_1_1_mo_su_co_low_khong_danh_dau():
+    sim, states = _run(_unit(1.1), kind="sql")
     incs = [i for s in states for i in s.incidents if i.column == "l_extendedprice"]
     assert incs and all(i.certainty == "low" for i in incs)
     assert sim.con.execute("SELECT COUNT(*) FROM suspect_events").fetchone()[0] == 0

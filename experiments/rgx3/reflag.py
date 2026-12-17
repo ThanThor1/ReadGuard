@@ -10,7 +10,8 @@ from __future__ import annotations
 import pyarrow as pa
 
 from cg import schema as S
-from cg.detect.base import Incident, _ensure_ppu, ppu_table
+from cg.detect.base import Incident
+from cg.detect.checks import batch_sql, fill, table_rule
 from cg.state.reference import replay_event
 
 MAX_ROUNDS = 3
@@ -18,27 +19,12 @@ VIEW = "v_revert_event"
 
 
 def violating_rows(con, inc: Incident) -> list[tuple]:
-    """(khóa..., giá trị) của mọi dòng khung nhìn sạch còn vi phạm luật (cùng điều kiện với `violations`)."""
+    """(khóa..., giá trị) của mọi dòng khung nhìn sạch còn vi phạm luật kiểm lại của cột (`table`, không có thì
+    `rows` của khối `checks`: cùng luật mà phần dư dùng)."""
     T, col = S.MONITORED_TABLE, inc.column
-    keys = ", ".join(f"t.{k}" for k in S.KEYS[T])
-    if inc.drift_type == "new_value":
-        known = list(inc.params.get("known_values", []))
-        if not known:
-            return []
-        marks = ", ".join("?" for _ in known)
-        return con.execute(
-            f"SELECT {keys}, t.{col} FROM {VIEW}.{T} t WHERE t.{col} IS NOT NULL "
-            f"AND t.{col} NOT IN ({marks}) ORDER BY ALL",
-            known,
-        ).fetchall()
-    m = S.monitor(col)
-    _ensure_ppu(con, col)
-    per, group = m.p("per"), m.p("group")
-    return con.execute(
-        f"SELECT {keys}, t.{col} FROM {VIEW}.{T} t JOIN {ppu_table(col)} p USING ({group}) "
-        f"WHERE t.{per} <> 0 AND p.ppu > 0 AND (CAST(t.{col} AS DOUBLE) / "
-        f"CAST(t.{per} AS DOUBLE)) / p.ppu >= {m.p('ratio')} ORDER BY ALL"
-    ).fetchall()
+    q = batch_sql(fill(table_rule(col), 0), f"{VIEW}.{T}")
+    keys = ", ".join(S.KEYS[T])
+    return con.execute(f"SELECT {keys}, {col} FROM ({q}) ORDER BY ALL").fetchall()
 
 
 def key_events(con, B: int, keys: list[tuple]) -> dict[tuple, list[dict]]:

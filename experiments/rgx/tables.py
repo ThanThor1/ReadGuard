@@ -415,12 +415,9 @@ def e5(c: Ctx) -> None:
         variants = [
             replace(MAIN[t], recall=r, precision=p) for r in plan.RECALLS for p in plan.PRECISIONS
         ]
-        variants += [replace(MAIN[t], detector=d) for d in ("rules", "gx")]
         for sc in variants:
             xs = {me: c.get(sc, me) for me in ("warn", "drop", "wap", "rg")}
-            name = {"rules": "bộ luật", "gx": "Great Expectations"}.get(
-                sc.detector, f"oracle, recall {num(sc.recall, 2)}, precision {num(sc.precision, 2)}"
-            )
+            name = f"oracle, recall {num(sc.recall, 2)}, precision {num(sc.precision, 2)}"
             r = {"loai": t, "detector": sc.detector, "recall": sc.recall, "precision": sc.precision}
             s = {"Dạng lỗi": TEN_LOI[t], "Bộ phát hiện": name}
             d = xs["rg"].err_mean.to_numpy() - xs["wap"].err_mean.to_numpy()

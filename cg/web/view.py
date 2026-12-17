@@ -21,11 +21,7 @@ from cg.ops import actions as A
 from cg.ops.signature import DRIFT_TEXT
 
 # Bộ phát hiện đang chạy (`detector` của cấu hình) → tên hiển thị ở đầu trang.
-DETECTOR_TEXT = {
-    "rules": "bộ luật của ReadGuard",
-    "gx": "Great Expectations",
-    "sql": "luật SQL chạy trên DuckDB",
-}
+DETECTOR_TEXT = {"gx": "Great Expectations", "sql": "luật SQL chạy trên DuckDB"}
 
 # Kiểu lỗi → luật đã báo lỗi, bằng lời. Với gx/sql, mọi luật là câu SQL của khối `checks` trong readguard.yaml
 # (cg/detect/checks.py), chạy bằng công cụ ghi ở `RUNNER_TEXT`; ghi kèm tên luật (rows, lot).
@@ -40,11 +36,11 @@ _LOT = "trung vị r của cả lô vượt 1,05 hai lô liên tiếp (không ch
 
 
 def rule_text(drift_type: str, certainty: str, detector: str | None) -> str:
-    """Luật nào đã mở sự cố, bằng lời. Sự cố 'low' của kiểu đổi đơn vị đến từ luật mức lô (không chỉ ra dòng nào):
-    với bộ luật dựng sẵn, luật này nằm trong ReadGuard; với gx/sql, đó là luật SQL `lot` của đội dữ liệu."""
+    """Luật nào đã mở sự cố, bằng lời. Sự cố 'low' của kiểu đổi đơn vị đến từ luật SQL `lot` (mức lô, không chỉ ra
+    dòng nào). Bộ phát hiện bên ngoài (external) chỉ có lời mô tả theo kiểu lỗi."""
     runner = RUNNER_TEXT.get(detector or "")
     if drift_type == "unit" and certainty == "low":
-        return f"{runner}, luật SQL lot: {_LOT}" if runner else f"luật mức lô của ReadGuard: {_LOT}"
+        return f"{runner}, luật SQL lot: {_LOT}" if runner else f"luật mức lô: {_LOT}"
     text = _RULE.get(drift_type, drift_type)
     if runner and drift_type in _RULE:
         return f"{runner}, luật SQL rows: {text}"

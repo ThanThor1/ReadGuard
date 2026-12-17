@@ -1,6 +1,6 @@
 """Bộ phát hiện theo luật kiểm tra của đội dữ liệu (SPEC §7.5): luật SQL của khối `checks`, chạy bằng hai lớp chạy
-luật khác nhau (GX: UnexpectedRowsExpectation; sql: DuckDB thuần), cho cùng sự kiện nghi lỗi, sự cố và quyết định; và
-tương đương RulesDetector (cùng ngưỡng). cg chạy được khi chưa cài GX.
+luật khác nhau (GX: UnexpectedRowsExpectation; sql: DuckDB thuần), cho cùng sự kiện nghi lỗi, sự cố và quyết định. cg
+chạy được khi chưa cài GX.
 
 Phần GX bỏ qua nếu chưa cài GX (`pytest.importorskip`); phần sql và test "thiếu thư viện" luôn chạy.
 """
@@ -18,9 +18,8 @@ from bench.run import simulate_batch
 from bench.sim import Simulation
 from bench.thuc_nghiem.kich_ban import BY_ID, cau_hinh
 from cg import config, schema
-from cg.cli import main
+from cg.cli import main, make_detector
 from cg.detect.checks import CheckDetector, SqlDetector, SqlRunner
-from cg.detect.rules import RulesDetector
 from cg.ops import actions as A
 from cg.overview import ReadGuard
 from cg.state.incremental import init_state
@@ -44,7 +43,7 @@ def _co_gx() -> bool:
     return True
 
 
-# Bộ phát hiện đem so với RulesDetector: sql luôn chạy; gx khi đã cài GX.
+# Lớp chạy luật có thể dùng: sql luôn chạy; gx khi đã cài GX.
 KINDS = ["sql"] + (["gx"] if _co_gx() else [])
 
 
@@ -98,25 +97,22 @@ def _shop(det, store_dir):
         schema._cfg = old
 
 
-def test_tuong_duong_vi_du_cua_hang(tmp_path):
-    """Hai lớp chạy luật (GX, DuckDB thuần) cho kết quả giống hệt nhau và giống RulesDetector."""
-    rules = _shop(RulesDetector(), tmp_path / "rules")
-    for kind in KINDS:
-        from cg.cli import make_detector
-
-        got = _shop(make_detector(kind), tmp_path / kind)
-        for B in rules:
-            assert got[B] == rules[B], (kind, B)
+def test_tuong_duong_vi_du_cua_hang(gx, tmp_path):
+    """Hai lớp chạy luật (GX, DuckDB thuần) cho kết quả giống hệt nhau ở mọi lô."""
+    rules = _shop(SqlDetector(), tmp_path / "sql")
+    got = _shop(gx(), tmp_path / "gx")
+    for B in rules:
+        assert got[B] == rules[B], B
     # Kịch bản thật sự có cả ba kiểu sự cố và có dòng nghi lỗi, để phép so có nghĩa.
     kinds = {k[2] for B in rules for k in rules[B][1][0]}
     assert {"new_value", "unit"} <= kinds and rules[LAST][0]
 
 
 @pytest.mark.parametrize("nhanh", ["tn2_new_value", "tn3b_luat", "tn3b_luat_x2", "tn2_null_spike"])
-def test_tuong_duong_benchmark(nhanh):
+def test_tuong_duong_benchmark(gx, nhanh):
     """new_value, unit × 1000, unit × 2, null_spike (SF 0,01, seed 0): cùng sự kiện nghi lỗi, sự cố, quyết định."""
     runs = {}
-    for kind in ["rules"] + KINDS:
+    for kind in ("sql", "gx"):
         cfg = cau_hinh(BY_ID[nhanh], 0)
         cfg.sf, cfg.detector.kind = 0.01, kind
         reps = config_reports(cfg)
@@ -135,9 +131,8 @@ def test_tuong_duong_benchmark(nhanh):
                     _decisions(sim.gate.decide(B, st, reps)),
                 )
         runs[kind] = out
-    for kind in KINDS:
-        for B in runs["rules"]:
-            assert runs[kind][B] == runs["rules"][B], (nhanh, kind, B)
+    for B in runs["sql"]:
+        assert runs["gx"][B] == runs["sql"][B], (nhanh, B)
 
 
 def test_gx_luu_va_nap_lai_duoc(gx):
@@ -160,8 +155,12 @@ def test_cau_hinh_nhan_gx_va_bao_loi_tieng_viet():
     }
     assert config.from_dict({**raw, "detector": "gx"}).detector == "gx"
     assert config.from_dict({**raw, "detector": "sql"}).detector == "sql"
-    with pytest.raises(config.ConfigError, match="detector phải là rules, gx, sql hoặc external"):
-        config.from_dict({**raw, "detector": "ml"})
+    with pytest.raises(config.ConfigError, match="detector phải là sql, gx hoặc external"):
+        config.from_dict({**raw, "detector": "rules"})
+    # Tham số luật phát hiện cũ ở cột giám sát: báo rằng luật nằm ở khối checks.
+    mon = {"table": "t", "columns": {"c": {"rule": "unit", "per": "id", "group": "c"}}}
+    with pytest.raises(config.ConfigError, match="khối `checks`"):
+        config.from_dict({**raw, "monitor": mon})
     with pytest.raises(config.ConfigError, match="đã đổi tên thành `checks`"):
         config.from_dict({**raw, "gx": {"rules": {}}})
 
@@ -301,8 +300,6 @@ def test_cau_hinh_checks_bao_loi_tieng_viet():
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_khong_co_luat_thi_bao_loi(kind):
-    from cg.cli import make_detector
-
     old = schema._cfg
     d = yaml.safe_load((ROOT / "bench" / "readguard.yaml").read_text(encoding="utf-8"))
     schema.use(config.from_dict({k: v for k, v in d.items() if k != "checks"}))

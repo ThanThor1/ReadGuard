@@ -17,7 +17,7 @@ import pyarrow as pa
 import pytest
 
 from cg import config, schema
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.engines.duck import run_report
 from cg.ops import actions as A
 from cg.overview import ReadGuard
@@ -147,7 +147,7 @@ def _story(cfg, store_dir, reports, accept=True, at6=None):
         {t: f"(SELECT * FROM dirty_{t}_log WHERE _batch_id = 0)" for t in schema.LOGGED_TABLES},
     )
     store = A.DuckActions(store_dir / "actions.duckdb")
-    gate = ReadGuard(con, RulesDetector(), actions=store)
+    gate = ReadGuard(con, SqlDetector(), actions=store)
     out = {}
     clean6 = expect6 = None
     for B in range(LAST + 1):

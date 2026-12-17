@@ -94,7 +94,6 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `cg/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? Khung nhìn sạch theo phạm vi sự cố (M16)? |
 | `cg/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
 | `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
-| `cg/detect/rules.py` | Bộ phát hiện bằng luật thống kê |
 | `cg/detect/checks.py` | Luật kiểm tra của đội dữ liệu (khối `checks`): kết quả của luật → sự cố, độ chắc chắn (Q2, `CheckDetector`); hợp đồng lớp chạy luật (`CheckRunner`) và lớp chạy SQL thuần (`SqlRunner`, `detector: sql`) (SPEC §7.5) |
 | `cg/detect/gx.py` | Lớp chạy luật bằng Great Expectations (`GXRunner`, `UnexpectedRowsExpectation`); `GXDetector` = `CheckDetector(GXRunner())` (SPEC §7.5) |
 | `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |

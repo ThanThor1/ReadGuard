@@ -508,7 +508,9 @@ def test_hien_bo_phat_hien_va_luat_da_bao_loi(web):
 
 def test_luat_bang_loi():
     assert V.rule_text("unit", "high", "gx").startswith("UnexpectedRowsExpectation (Great")
-    assert V.rule_text("unit", "high", "rules").startswith("tỉ số r")
-    # sự cố 'low' của đổi đơn vị đến từ luật mức lô: của ReadGuard (rules), luật SQL lot (gx)
+    assert V.rule_text("unit", "high", "sql").startswith("DuckDB, luật SQL rows: tỉ số r")
+    # bộ phát hiện bên ngoài: chỉ lời mô tả theo kiểu lỗi
+    assert V.rule_text("unit", "high", "external").startswith("tỉ số r")
+    # sự cố 'low' của đổi đơn vị đến từ luật SQL lot (mức lô)
     assert "luật SQL lot" in V.rule_text("unit", "low", "gx")
-    assert "luật mức lô của ReadGuard" in V.rule_text("unit", "low", "rules")
+    assert V.rule_text("unit", "low", None).startswith("luật mức lô:")

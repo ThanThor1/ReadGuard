@@ -16,7 +16,7 @@ Cách dùng (một kết nối DuckDB; ví dụ đầy đủ trên dữ liệu k
 
     S.use(config.load("readguard.yaml"))    # một lần: bảng, cột giám sát, luật (config.py, SPEC §20)
     init_state(con, ...)                       # một lần: trạng thái lô 0 (state/incremental.py)
-    gate = ReadGuard(con, RulesDetector())  # tạo cổng với một bộ phát hiện (detect/rules.py)
+    gate = ReadGuard(con, SqlDetector())    # tạo cổng; luật phát hiện là SQL của khối checks (detect/checks.py)
     for B in các lô:                           # nguồn CDC đã ghi lô B vào dirty_*_log
         st = gate.ingest(B, events)            # bước 1: nhận lô  → sự cố đang mở và trạng thái của chúng
         quyet_dinh = gate.decide(B, st, reports)  # bước 2: mỗi báo cáo hiện gì
@@ -89,8 +89,8 @@ class ReadGuard:
         cố, nên tạo khi cần (`ensure_hyp_views`).
         """
         self.con = con
-        # Bộ phát hiện: interface `Detector` (detect/base.py). Sản phẩm dùng `RulesDetector` (detect/rules.py); benchmark
-        # truyền `OracleDetector`. `observe` nằm ở lớp cụ thể đó, `after_apply` ở lớp cha `BaseDetector`.
+        # Bộ phát hiện: interface `Detector` (detect/base.py). Sản phẩm: `SqlDetector`, `GXDetector` (detect/checks.py);
+        # benchmark: `OracleDetector`. `observe` nằm ở lớp cụ thể đó, `after_apply` ở lớp cha `BaseDetector`.
         self.detector = detector
         # state/views.py: full và ba khung nhìn sạch (revert, drop, revert_event), là view nên luôn theo lô mới nhất
         create_static_views(con)
@@ -121,7 +121,7 @@ class ReadGuard:
             # ops/override.py: áp dụng thao tác đang chờ, hiệu lực từ lô B (§19.2)
             self.ops.begin(B, self._last_incidents)
         with clock("detect"):
-            # detect/rules.py::RulesDetector.observe: xem sự kiện của lô, đánh dấu sự kiện nghi lỗi, mở sự cố (§7)
+            # detect/checks.py::CheckDetector.observe: chạy luật trên sự kiện của lô, đánh dấu nghi lỗi, mở sự cố (§7)
             _, suspects = self.detector.observe(B, _monitored_events(events), self.con)
             # detect/base.py: ghi vào suspect_events (bảng mà mọi khung nhìn sạch dựa vào)
             sus = record_suspects(self.con, suspects)

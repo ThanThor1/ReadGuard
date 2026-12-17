@@ -20,5 +20,62 @@ monitor:
     VendorID: {rule: new_value}
     payment_type: {rule: new_value}
     RatecodeID: {rule: null_spike}
-    fare_amount: {rule: unit, per: trip_distance, group: PULocationID}
-detector: rules
+    fare_amount: {rule: unit}
+detector: sql
+# Luật phát hiện (Q1, SPEC §7.5), viết lại bằng SQL ngày 2026-12-17 theo đúng bộ luật v3 (lớp TlcRules cũ): giá
+# trị chưa có ở lô 0; RatecodeID trống vượt lô 0 quá 0,10 (mở) / 0,01 (đóng); cước mỗi dặm gấp ≥ 5 lần trung vị lô 0
+# của điểm đón, bỏ chuyến 0 dặm; luật mức lô: trung vị hai lô liền > 1,05. Luật `table` của cước (phần dư, đóng sự
+# cố) còn bỏ nhóm có mốc ≤ 0, như hàm phần dư cũ.
+checks:
+  setup:
+    - |
+      CREATE OR REPLACE TABLE moc_cuoc AS
+      SELECT PULocationID, median(fare_amount / trip_distance) AS gia
+      FROM {log} WHERE _batch_id = 0 GROUP BY 1
+  rules:
+    VendorID:
+      rows: |
+        SELECT * FROM {batch}
+        WHERE VendorID IS NOT NULL
+          AND VendorID NOT IN (SELECT VendorID FROM {log} WHERE _batch_id = 0 AND VendorID IS NOT NULL)
+    payment_type:
+      rows: |
+        SELECT * FROM {batch}
+        WHERE payment_type IS NOT NULL
+          AND payment_type NOT IN (SELECT payment_type FROM {log} WHERE _batch_id = 0 AND payment_type IS NOT NULL)
+    RatecodeID:
+      lot: |
+        SELECT 1 AS lech FROM (
+          SELECT avg(CASE WHEN RatecodeID IS NULL THEN 1 ELSE 0 END) AS ti_le
+          FROM {batch} WHERE _batch_id = {lot} AND _op = 'c') x
+        WHERE x.ti_le > (SELECT avg(CASE WHEN RatecodeID IS NULL THEN 1 ELSE 0 END)
+                         FROM {batch} WHERE _batch_id = 0) + 0.10
+      rows: SELECT * FROM {batch} WHERE RatecodeID IS NULL
+      table: |
+        SELECT 1 AS lech FROM (
+          SELECT avg(CASE WHEN RatecodeID IS NULL THEN 1 ELSE 0 END) AS ti_le FROM {batch}) x
+        WHERE x.ti_le > (SELECT avg(CASE WHEN RatecodeID IS NULL THEN 1 ELSE 0 END)
+                         FROM {log} WHERE _batch_id = 0) + 0.01
+    fare_amount:
+      rows: |
+        SELECT * FROM (
+          SELECT b.*, (CAST(b.fare_amount AS DOUBLE) / CAST(b.trip_distance AS DOUBLE)) / g.gia AS factor
+          FROM {batch} b LEFT JOIN moc_cuoc g ON g.PULocationID = b.PULocationID
+          WHERE b.fare_amount IS NOT NULL AND b.trip_distance IS NOT NULL AND b.trip_distance <> 0
+        ) WHERE factor >= 5
+      lot: |
+        WITH r AS (
+          SELECT b._batch_id AS lo, (CAST(b.fare_amount AS DOUBLE) / CAST(b.trip_distance AS DOUBLE)) / g.gia AS r
+          FROM {batch} b LEFT JOIN moc_cuoc g ON g.PULocationID = b.PULocationID
+          WHERE b._batch_id IN ({lot} - 1, {lot}) AND b._op IN ('c', 'u')
+            AND b.fare_amount IS NOT NULL AND b.trip_distance IS NOT NULL AND b.trip_distance <> 0),
+        t AS (SELECT lo, median(r) AS med FROM r GROUP BY lo)
+        SELECT med AS factor FROM t
+        WHERE lo = {lot} AND {lot} >= 2 AND med > 1.05
+          AND (SELECT med FROM t WHERE lo = {lot} - 1) > 1.05
+      table: |
+        SELECT * FROM (
+          SELECT b.*, (CAST(b.fare_amount AS DOUBLE) / CAST(b.trip_distance AS DOUBLE)) / g.gia AS factor
+          FROM {batch} b JOIN moc_cuoc g ON g.PULocationID = b.PULocationID
+          WHERE b.trip_distance <> 0 AND g.gia > 0
+        ) WHERE factor >= 5

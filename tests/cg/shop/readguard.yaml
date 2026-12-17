@@ -21,10 +21,11 @@ monitor:
   table: sales
   columns:
     channel: {rule: new_value}
-    amount: {rule: unit, per: qty, group: product, reference: {table: products, key: code, column: list_price}}
-    coupon: {rule: null_spike, margin: 0.2}
-detector: rules
-# Luật kiểm tra của đội dữ liệu cho bộ phát hiện gx/sql (SPEC §7.5): cùng ngưỡng với bộ luật dựng sẵn; coupon dùng margin 0,2 như trên.
+    amount: {rule: unit}
+    coupon: {rule: null_spike}
+detector: sql
+# Luật kiểm tra của đội dữ liệu cho bộ phát hiện sql/gx (SPEC §7.5): đổi đơn vị ≥ 5 lần so với giá chuẩn của sản phẩm;
+# coupon trống vượt lô 0 quá 0,2.
 checks:
   setup:
     - |

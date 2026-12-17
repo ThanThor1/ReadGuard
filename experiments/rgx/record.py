@@ -17,7 +17,6 @@ from bench.config import config_reports
 from bench.run import simulate_batch
 from bench.sim import Simulation, variant_schema
 from cg import schema as S
-from cg.detect.base import violations
 from cg.engines.duck import run_report
 from cg.gate.hypotheses import default_hypotheses
 from cg.gate.lineage import columns_read, tables_read
@@ -110,7 +109,7 @@ def simulate(sc: Scen, seed: int, reports: list | None = None) -> Run:
             run.cell_residual[B] = {
                 i.incident_id: 0
                 if i.drift_type == "null_spike"
-                else violations(con, f"v_cell.{T}", i)
+                else sim.detector.violations(con, f"v_cell.{T}", i)
                 for i in st.incidents
             }
             run.batch_log.append(

@@ -33,7 +33,7 @@ def serve(
     """Xử lý các lô đã nạp; `once` thì dừng khi hết lô đang chờ, `until` thì dừng sau lô đó. Trả lô cuối đã xử lý.
 
     `store`: nơi lưu thao tác (mặc định bảng Iceberg `incident_actions` của namespace hiện tại). `detector`: bộ phát
-    hiện chạy trong dịch vụ (ví dụ `RulesDetector()`); None thì đọc sự cố, sự kiện nghi lỗi từ Iceberg (SPEC §20.3).
+    hiện chạy trong dịch vụ (ví dụ `SqlDetector()`); None thì đọc sự cố, sự kiện nghi lỗi từ Iceberg (SPEC §20.3).
     Cấu hình (`cg.schema.use`) phải nạp trước."""
     from cg.engines.trino import TrinoGate
     from cg.ops.iceberg import IcebergActions

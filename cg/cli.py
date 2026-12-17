@@ -67,10 +67,6 @@ def _serve(a) -> int:
 
 def make_detector(kind: str):
     """Bộ phát hiện chạy trong dịch vụ theo `detector` của cấu hình; None = external (đọc từ Iceberg)."""
-    if kind == "rules":
-        from cg.detect.rules import RulesDetector
-
-        return RulesDetector()
     if kind == "gx":
         from cg.detect.gx import GXDetector  # thiếu thư viện thì báo "cần cài cg[gx]"
 
@@ -145,10 +141,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     s.add_argument(
         "--detector",
-        choices=["rules", "gx", "sql", "external"],
-        help="ghi đè `detector` của cấu hình: rules (luật chạy trong dịch vụ) | gx (luật SQL của khối checks "
-        "chạy bằng Great Expectations, cần cg[gx]) | sql (cùng luật đó chạy thẳng trên DuckDB) | external "
-        "(đọc từ Iceberg)",
+        choices=["sql", "gx", "external"],
+        help="ghi đè `detector` của cấu hình: sql (luật SQL của khối checks chạy thẳng trên DuckDB) | gx (cùng "
+        "luật đó chạy bằng Great Expectations, cần cg[gx]) | external (đọc từ Iceberg)",
     )
     default_state = Path(os.environ.get("CG_STATE_DIR", "cg_state")) / "serve_state.duckdb"
     s.add_argument("--state", default=str(default_state), help="file sổ sách cục bộ của cổng")

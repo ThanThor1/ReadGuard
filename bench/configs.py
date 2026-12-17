@@ -106,14 +106,15 @@ def variants() -> list[Config]:
             mk("precision", p, lambda c, p=p: setattr(c.detector, "event_precision", p))
         for r in (0.9, 0.7, 0.5):
             mk("recall", r, lambda c, r=r: setattr(c.detector, "event_recall", r))
-        mk("detector", "rules", lambda c: setattr(c.detector, "kind", "rules"))
+        mk("detector", "sql", lambda c: setattr(c.detector, "kind", "sql"))
         if short == "unit":
-            # Chốt khóa luận (DECISIONS.md, 2026-11-10): giá nhân 2 với bộ phát hiện bằng luật của sản phẩm, để đo trường
-            # hợp RulesDetector khó thấy (ngưỡng r ≥ 5); so cổng với circuit breaker từng nhánh.
+            # Chốt khóa luận (DECISIONS.md, 2026-11-10): giá nhân 2 với bộ phát hiện của sản phẩm (luật SQL của khối
+            # checks, chạy bằng SqlDetector), để đo trường hợp luật khó thấy (ngưỡng r ≥ 5); so cổng với circuit
+            # breaker từng nhánh.
             c = copy.deepcopy(base)
             c.drift.params["factor"] = 2
-            c.detector.kind = "rules"
-            c.id = "unit__factor_2__detector_rules"
+            c.detector.kind = "sql"
+            c.id = "unit__factor_2__detector_sql"
             out.append(_finish(c))
         if short == "new_value":
 
@@ -140,9 +141,9 @@ HOLDOUT_CONFIGS = [
     "base_new_value",
     "base_unit",
     "new_value__type_null_spike",
-    "new_value__detector_rules",
-    "unit__detector_rules",
-    "unit__factor_2__detector_rules",
+    "new_value__detector_sql",
+    "unit__detector_sql",
+    "unit__factor_2__detector_sql",
 ]
 # Nghĩa hỗn hợp (§21.4): mỗi dòng lỗi mang một nghĩa thật trong {R, A} theo trọng số.
 MIXED = {"70_30": {"R": 0.7, "A": 0.3}, "50_50": {"R": 0.5, "A": 0.5}}

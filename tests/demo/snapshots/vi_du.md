@@ -1,6 +1,6 @@
 # Ví dụ cửa hàng: số liệu sinh từ code (`python -m demo vi-du`)
 
-Cửa hàng 3.000 đơn sau lô 1; giá lưu theo nghìn đồng. Số liệu chạy qua sản phẩm thật (`ReadGuard`, `RulesDetector`); cột đáp án chỉ demo biết. `cb_branch` giữ số của lô 0 cho báo cáo đọc cột lỗi. `gate_policy` dùng `clean_policy: {new_value: drop, unit: revert_event}`.
+Cửa hàng 3.000 đơn sau lô 1; giá lưu theo nghìn đồng. Số liệu chạy qua sản phẩm thật (`ReadGuard`, `SqlDetector`); cột đáp án chỉ demo biết. `cb_branch` giữ số của lô 0 cho báo cáo đọc cột lỗi. `gate_policy` dùng `clean_policy: {new_value: drop, unit: revert_event}`.
 
 ## (a) Trạng thái mới: 60 đơn trả hàng bị ghi thành `PENDING_REFUND` (tổng 3.000 đơn)
 

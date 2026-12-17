@@ -13,7 +13,7 @@ import pytest
 from test_shop import CFG, PRICES, Shop
 
 from cg import config, schema
-from cg.detect.rules import RulesDetector
+from cg.detect.checks import SqlDetector
 from cg.ops import actions as A
 from cg.overview import ReadGuard
 from cg.reports.registry import Report
@@ -64,7 +64,7 @@ def run(tmp: Path, accept_channel: bool):
         con, {t: f"(SELECT * FROM dirty_{t}_log WHERE _batch_id = 0)" for t in schema.LOGGED_TABLES}
     )
     store = A.DuckActions(tmp / "actions.duckdb")
-    gate = ReadGuard(con, RulesDetector(), actions=store)
+    gate = ReadGuard(con, SqlDetector(), actions=store)
     out = {}
     for B in range(LAST + 1):
         st = gate.ingest(B, None if B == 0 else shop.batch(B))

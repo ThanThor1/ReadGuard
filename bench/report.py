@@ -1452,7 +1452,7 @@ def sec_ch3(d: Data) -> str:
     k += 1
     rows = []
     for base in ("new_value", "unit"):
-        for label, cid in (("oracle", f"base_{base}"), ("rules", f"{base}__detector_rules")):
+        for label, cid in (("oracle", f"base_{base}"), ("sql", f"{base}__detector_sql")):
             rows.append(
                 [
                     base,
@@ -1466,7 +1466,7 @@ def sec_ch3(d: Data) -> str:
                 ]
             )
     parts.append(
-        f"### 6.{k} RulesDetector so với oracle (CH4: đánh dấu dòng)\n\n"
+        f"### 6.{k} Luật SQL của sản phẩm (SqlDetector) so với oracle (CH4: đánh dấu dòng)\n\n"
         + _table(
             [
                 "Drift",
