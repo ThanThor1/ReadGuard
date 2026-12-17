@@ -3,7 +3,8 @@
 Video quay màn hình kèm lời nói. Mỗi cảnh có hai phần: **Làm** (thao tác trên màn hình) và **Nói** (lời đọc). Chỗ nào
 phải chờ máy chạy thì ghi **[CẮT]**: dừng quay hoặc cắt đoạn chờ khi dựng video.
 
-Mọi con số dưới đây đo trên chính đường ống ngày 2026-12-14, bộ phát hiện Great Expectations, SF 0,1, seed 0, ở lô 10.
+Mọi con số dưới đây đo trên chính đường ống ngày 2026-12-14, bộ phát hiện Great Expectations, SF 0,1, seed 0, ở lô 10;
+đo lại ngày 2026-12-17 với bộ phát hiện chạy luật SQL (UnexpectedRowsExpectation), ra đúng các số này.
 Chạy lại sẽ ra đúng các số này.
 
 | Báo cáo | Không có ReadGuard | Đáp án | ReadGuard hiện |
@@ -78,14 +79,15 @@ Great Expectations đánh dấu **697 dòng nghi lỗi** ở lô 10, mức chắ
 > biến. Cách làm của nó là **khai báo luật**: mỗi 'expectation' là một điều dữ liệu phải thỏa mãn."
 
 **Làm:** ở khung sự cố đang mở, bấm vào sự cố **l_extendedprice** để mở trang sự cố. Chỉ lần lượt các dòng: **Kiểu
-lỗi: đổi đơn vị (chắc chắn: high)**, **Luật đã báo lỗi: ExpectColumnValuesToBeBetween**, **Dòng nghi lỗi hiện tại:
+lỗi: đổi đơn vị (chắc chắn: high)**, **Luật đã báo lỗi: UnexpectedRowsExpectation (Great Expectations), luật SQL rows**, **Dòng nghi lỗi hiện tại:
 697**.
 
 **Nói:**
 > "Nhưng nếu chỉ đặt luật 'giá không được quá X' thì không dùng được: một dòng hàng 15 triệu có thể là thật, vì khách
-> mua nhiều món đắt. Nên trước khi đưa cho Great Expectations kiểm, ReadGuard tính cho mỗi dòng một tỉ số: **giá trên
-> dòng, chia số lượng, chia giá niêm yết của chính sản phẩm đó**. Dòng bình thường có tỉ số bằng 1. Expectation đặt
-> ra là tỉ số này phải nhỏ hơn 5.
+> mua nhiều món đắt. Nên đội dữ liệu viết luật bằng một câu SQL: với mỗi dòng, tính tỉ số **giá trên dòng, chia số
+> lượng, chia giá chuẩn của chính sản phẩm đó** (giá chuẩn cũng do đội dữ liệu khai báo, lấy từ ngày đầu). Dòng bình
+> thường có tỉ số bằng 1; câu SQL trả về những dòng có tỉ số từ 5 trở lên. Great Expectations chạy câu SQL đó: trả về
+> dòng nào thì dòng đó vi phạm. Luật nằm trong file cấu hình, không nằm trong code của ReadGuard.
 > Ở lô 10, có **697 dòng** có tỉ số khoảng **1.000**. Great Expectations chỉ ra đúng từng dòng đó, và vì tỉ số tròn
 > 1.000, ReadGuard đoán được luôn đây là lỗi đổi đơn vị, với mức chắc chắn cao."
 
@@ -180,12 +182,14 @@ lỗi: đổi đơn vị (chắc chắn: high)**, **Luật đã báo lỗi: Expe
 
 ## Nếu người xem hỏi (để trả lời trong phần hỏi đáp, không đưa vào video)
 
-- **"Great Expectations tự học được luật này à?"** Không. Expectation là luật khai báo. ReadGuard học mốc bình thường
-  (giá đơn vị của từng sản phẩm) ở lô đầu tiên và tính tỉ số; Great Expectations kiểm tỉ số đó theo luật đã khai báo.
+- **"Great Expectations tự học được luật này à?"** Không. Expectation là luật khai báo. Luật ở đây là câu SQL do đội
+  dữ liệu viết trong file cấu hình `readguard.yaml` (khối `gx`): cả bảng giá chuẩn lấy từ ngày đầu lẫn tỉ số đều nằm
+  trong SQL. Great Expectations chạy câu SQL bằng `UnexpectedRowsExpectation`; ReadGuard chỉ nhận kết quả (dòng nào
+  vi phạm) để quyết định cho từng báo cáo.
   Muốn đổi luật thì sửa file cấu hình `readguard.yaml`, không sửa mã.
 - **"Lỗi nhỏ hơn thì sao, ví dụ giá gồm thêm VAT 10%?"** Tỉ số chỉ là 1,1, dưới ngưỡng 5, nên không chỉ ra được dòng
   nào sai. ReadGuard chỉ thấy giá trung bình cả lô cao bất thường hai lô liền, và tạm giữ số cũ cho các báo cáo đọc
-  cột giá. Đây là giới hạn đã biết: phát hiện muộn một lô, và cảnh báo tắt khi nguồn ngừng ghi sai dù dòng sai cũ vẫn
+  cột giá (luật SQL `lot`, cũng chạy bằng Great Expectations). Đây là giới hạn đã biết: phát hiện muộn một lô, và cảnh báo tắt khi nguồn ngừng ghi sai dù dòng sai cũ vẫn
   còn.
 - **"Bỏ dòng nghi lỗi thì số có còn đúng không?"** Không tuyệt đối: lệch 0,13% vì các dòng bị bỏ là giao dịch thật.
   Nhưng 0,13% có đánh dấu rõ, so với 149% mà không ai biết. Khi nguồn sửa xong, số đúng hoàn toàn.
