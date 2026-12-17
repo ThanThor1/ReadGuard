@@ -32,14 +32,14 @@ import numpy as np
 import pandas as pd
 
 from bench.config import config_reports, load_config
-from cg import schema as S
-from cg.detect.base import NO_STATS, Incident, IncidentStats
-from cg.gate import deviation as dv
-from cg.gate.decide import decide_core
-from cg.gate.hypotheses import report_hypotheses
-from cg.gate.lineage import columns_read, tables_read
-from cg.gate.policy import clean_view
-from cg.reports.registry import Report
+from readguard import schema as S
+from readguard.detect.base import NO_STATS, Incident, IncidentStats
+from readguard.gate import deviation as dv
+from readguard.gate.decide import decide_core
+from readguard.gate.hypotheses import report_hypotheses
+from readguard.gate.lineage import columns_read, tables_read
+from readguard.gate.policy import clean_view
+from readguard.reports.registry import Report
 
 # Chiến lược cổng → khung nhìn sạch của chế độ clean; phần dư cũng tính trên khung nhìn đó (C13).
 GATE_CLEAN_VIEW = {

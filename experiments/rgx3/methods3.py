@@ -15,9 +15,9 @@ import yaml
 from rgx import methods as M
 from rgx.scenario import EPS, EXP
 
-import cg.gate.decide as D
-from cg.gate import deviation as dv
-from cg.gate.hypotheses import report_hypotheses
+import readguard.gate.decide as D
+from readguard.gate import deviation as dv
+from readguard.gate.hypotheses import report_hypotheses
 
 LAMBDAS = {"rg_b": 3.0, "rg_b_l1": 1.0, "rg_b_l10": 10.0}
 GROUP_METHOD = "rg_c"

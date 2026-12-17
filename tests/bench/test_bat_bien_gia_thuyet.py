@@ -10,11 +10,11 @@ import pytest
 from bench import BENCH_DIR
 from bench.config import config_reports
 from bench.configs import variants
-from cg import schema as S
-from cg.detect.base import Incident
-from cg.gate.decide import trivial
-from cg.gate.hypotheses import report_hypotheses
-from cg.gate.lineage import columns_read
+from readguard import schema as S
+from readguard.detect.base import Incident
+from readguard.gate.decide import trivial
+from readguard.gate.hypotheses import report_hypotheses
+from readguard.gate.lineage import columns_read
 
 # Lần chạy của thực nghiệm thử nghiệm, lưu ở archive/ từ 2026-11-18 (DECISIONS.md).
 RUNS = BENCH_DIR.parent / "archive" / "2026-11-18_pilot" / "runs"

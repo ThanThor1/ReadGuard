@@ -4,7 +4,7 @@
    trị cột) theo đúng thứ tự. `_lsn` so theo thứ hạng trong lô (kể cả thứ tự xen giữa hai bảng), không so giá trị.
    Thêm: `_lsn` tăng ngặt qua các lô, và bảng tĩnh trùng nhau.
 2. Quyết định: chế độ và `read_batch` mà dịch vụ ReadGuard ghi (`report_results`) cho mọi cặp (báo cáo, lô) phải trùng
-   với ReadGuard chạy trên DuckDB (`cg.overview.ReadGuard`, bộ phát hiện bằng luật như dịch vụ) trên nhật ký của bộ
+   với ReadGuard chạy trên DuckDB (`readguard.overview.ReadGuard`, bộ phát hiện bằng luật như dịch vụ) trên nhật ký của bộ
    mô phỏng.
 
 Kỳ vọng 0 khác biệt. Có khác biệt thì liệt kê đủ (`<thư mục làm việc>/check_pipeline.json`), không sửa cho khớp.
@@ -20,15 +20,15 @@ from pathlib import Path
 import duckdb
 
 from bench.config import Config
-from cg import schema as S
-from cg.detect.checks import SqlDetector
-from cg.engines.trino import iceberg_catalog, loaded_batch, ns
-from cg.overview import ReadGuard
-from cg.reports.registry import load_reports
-from cg.state.incremental import init_state
 from demo.load import m7_dir, stage_con
 from demo.pipeline.app import run_dir
 from demo.pipeline.compare import REPORTS
+from readguard import schema as S
+from readguard.detect.checks import SqlDetector
+from readguard.engines.trino import iceberg_catalog, loaded_batch, ns
+from readguard.overview import ReadGuard
+from readguard.reports.registry import load_reports
+from readguard.state.incremental import init_state
 
 MAX_LIST = 200  # số khác biệt ghi chi tiết tối đa mỗi loại
 
@@ -106,7 +106,7 @@ def check_static(con, cat) -> dict:
 
 def duck_decisions(st: Path, upto: int, log=print) -> dict[tuple[str, int], tuple[str, int]]:
     """Quyết định của ReadGuard trên DuckDB, bộ phát hiện bằng luật (như dịch vụ: không có lô sửa F), trên nhật ký
-    của bộ mô phỏng. Cùng cách nạp như `cg/engines/local_detect.py`: lô 0 dựng trạng thái từ nhật ký lô 0."""
+    của bộ mô phỏng. Cùng cách nạp như `readguard/engines/local_detect.py`: lô 0 dựng trạng thái từ nhật ký lô 0."""
     src = stage_con(st)
     src.execute("SELECT 1").fetchall()
     con = duckdb.connect()

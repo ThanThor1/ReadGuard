@@ -14,9 +14,9 @@ from __future__ import annotations
 import importlib.util
 import json
 
-from cg.reports.registry import load_reports
 from demo import DEMO_DIR
 from demo.pipeline.compare import REPORTS
+from readguard.reports.registry import load_reports
 
 SLUG = "readguard-duong-ong"
 TITLE = "Kinh doanh · Tổng quan"

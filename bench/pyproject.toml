@@ -1,11 +1,11 @@
 # Benchmark của ReadGuard: sinh dữ liệu, chạy, dựng lại chiến lược, chỉ số, biểu đồ, báo cáo.
-# Cài cùng sản phẩm: uv pip install -e ./cg -e ./bench
+# Cài cùng sản phẩm: uv pip install -e ./readguard -e ./bench
 [project]
-name = "cg-bench"
+name = "readguard-bench"
 version = "0.2.0"
 description = "Benchmark của ReadGuard (SPEC §5, §10–§13)"
 requires-python = ">=3.11"
-dependencies = ["cg", "duckdb>=1.1", "pandas", "pyarrow", "numpy", "pyyaml", "matplotlib"]
+dependencies = ["readguard", "duckdb>=1.1", "pandas", "pyarrow", "numpy", "pyyaml", "matplotlib"]
 
 [build-system]
 requires = ["setuptools>=68"]

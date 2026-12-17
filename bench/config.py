@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from bench import BENCH_DIR
-from cg.reports.registry import Report, load_reports
+from readguard.reports.registry import Report, load_reports
 
 
 @dataclass

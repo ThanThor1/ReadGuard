@@ -18,7 +18,7 @@ from bench.config import config_reports
 from bench.run import RunRecorder, is_done, run_dir, simulate_batch
 from bench.sim import Simulation, stream_cache_dir
 from bench.thuc_nghiem.kich_ban import BY_ID, cau_hinh
-from cg import schema as S
+from readguard import schema as S
 
 
 def chay_mot(nhanh_id: str, seed: int, runs: Path, sf: float | None = None) -> Path:

@@ -1,4 +1,4 @@
-"""`python -m demo serve-trino`: chạy cổng của sản phẩm (`cg.engines.trino.TrinoGate`) trên dữ liệu đã nạp, cộng
+"""`python -m demo serve-trino`: chạy cổng của sản phẩm (`readguard.engines.trino.TrinoGate`) trên dữ liệu đã nạp, cộng
 những gì chỉ demo và phần kiểm chứng cần (SPEC §14):
 
 - chạy thêm `truth` (đáp án) và khung nhìn sạch đối chứng (`revert`, `drop`) để vẽ và so sánh;
@@ -22,11 +22,11 @@ import yaml
 
 from bench.config import Config, config_reports, load_config
 from bench.report import t4_path
-from cg import schema as S
-from cg.engines.trino import WORKERS, TrinoGate, ns, prefix, scalar, table
-from cg.gate import deviation as dv
-from cg.reports.registry import Report
 from demo.load import m7_dir, run_seed
+from readguard import schema as S
+from readguard.engines.trino import WORKERS, TrinoGate, ns, prefix, scalar, table
+from readguard.gate import deviation as dv
+from readguard.reports.registry import Report
 
 COMPARE_SCHEMA = pa.schema(
     [
@@ -81,7 +81,7 @@ def serve_trino(
     # quyết định không đổi (SPEC §19, M12).
     store = None
     if actions:
-        from cg.ops.iceberg import IcebergActions
+        from readguard.ops.iceberg import IcebergActions
 
         store = IcebergActions()
     gate = TrinoGate(reports, out_dir / "serve_state.duckdb", reset, actions=store)

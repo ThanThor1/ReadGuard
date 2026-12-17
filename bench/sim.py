@@ -1,7 +1,7 @@
 """Nguồn dữ liệu giả lập của một lần chạy (SPEC §10.2): kết nối DuckDB, bộ sinh luồng, bộ phát hiện, cổng.
 
 `Simulation` đóng vai hệ thống thật quanh ReadGuard: sinh sự kiện của lô ở hai luồng và ghi nhật ký (như nguồn
-CDC), duy trì luồng sạch làm đáp án. Phần cổng là `cg.overview.ReadGuard` (`self.gate`), đúng như sản phẩm.
+CDC), duy trì luồng sạch làm đáp án. Phần cổng là `readguard.overview.ReadGuard` (`self.gate`), đúng như sản phẩm.
 Thứ tự các bước trong một lô nằm ở `bench/run.py::simulate_batch` (gọi từ `bench/overview.py::run_one`).
 
 v2 (C12, §10.4): khi có cache luồng (`bench/cache/streams/<khóa>/`), sự kiện của mỗi lô được nạp từ log đã lưu thay
@@ -29,19 +29,19 @@ from bench.config import Config
 from bench.gen.initial import _AUTO, TRUTH_COLS, default_cache_dir, load_initial
 from bench.gen.streams import BatchEvents, StreamGenerator, write_log
 from bench.oracle import OracleDetector
-from cg import schema as S
-from cg.overview import ReadGuard
-from cg.state.incremental import apply_batch
-from cg.state.views import create_variant, schema_of
+from readguard import schema as S
+from readguard.overview import ReadGuard
+from readguard.state.incremental import apply_batch
+from readguard.state.views import create_variant, schema_of
 
 TRUTH_ARROW = S.arrow_schema(TRUTH_COLS)
 # Biến thể đáp án: báo cáo chạy trên luồng sạch. Chỉ benchmark có (sản phẩm không biết dữ liệu đúng).
 TRUTH_VIEW = "v_truth"
 # Mã nguồn quyết định nội dung luồng và kết quả truth/full: đổi mã thì khóa cache đổi theo, không dùng nhầm cache cũ.
 _KEY_SOURCES = [
-    (BENCH_DIR.parent, "cg/schema.py"),
+    (BENCH_DIR.parent, "readguard/schema.py"),
     (BENCH_DIR, "readguard.yaml"),
-    (BENCH_DIR.parent, "cg/state/views.py"),
+    (BENCH_DIR.parent, "readguard/state/views.py"),
     (BENCH_DIR, "config.py"),
     (BENCH_DIR, "gen/*.py"),
     (BENCH_DIR, "reports/*.yaml"),
@@ -49,7 +49,7 @@ _KEY_SOURCES = [
 
 
 def variant_schema(variant: str) -> str:
-    """Schema DuckDB của một biến thể: `truth` của benchmark, hoặc biến thể của sản phẩm (`cg/state/views.py`)."""
+    """Schema DuckDB của một biến thể: `truth` của benchmark, hoặc biến thể của sản phẩm (`readguard/state/views.py`)."""
     return TRUTH_VIEW if variant == "truth" else schema_of(variant)
 
 
@@ -57,13 +57,13 @@ def make_detector(cfg: Config, seed: int):
     if cfg.detector.kind == "oracle":
         return OracleDetector(cfg, seed)
     if cfg.detector.kind == "gx":
-        # Luật SQL của khối checks chạy bằng Great Expectations (SPEC §7.5), cần cài cg[gx].
-        from cg.detect.gx import GXDetector
+        # Luật SQL của khối checks chạy bằng Great Expectations (SPEC §7.5), cần cài readguard[gx].
+        from readguard.detect.gx import GXDetector
 
         return GXDetector()
     if cfg.detector.kind == "sql":
         # Cùng luật đó chạy thẳng trên DuckDB (SPEC §7.5).
-        from cg.detect.checks import SqlDetector
+        from readguard.detect.checks import SqlDetector
 
         return SqlDetector()
     raise ValueError(f"detector.kind không hợp lệ: {cfg.detector.kind}")

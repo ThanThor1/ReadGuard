@@ -1,0 +1,9 @@
+# Hợp đồng báo cáo (SPEC §21.1) của cửa hàng; cùng nội dung với REPORTS trong tests/readguard/test_shop.py.
+id: total_amount
+dashboard: shop
+kind: scalar
+keys: []
+owner: Phòng tài chính
+description: Tổng tiền bán được (mọi kênh).
+sql: |
+  SELECT SUM(amount) AS v FROM sales

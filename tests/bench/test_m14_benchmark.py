@@ -21,9 +21,9 @@ from bench.replay import (
     _metrics,
     _wap_table,
 )
-from cg.detect.base import Incident
-from cg.gate import deviation as dv
-from cg.reports.registry import Report
+from readguard.detect.base import Incident
+from readguard.gate import deviation as dv
+from readguard.reports.registry import Report
 
 REFRESH = [1, 3]
 COMBOS = [(0.0, r, 0.0, 0.0, "default", None) for r in REFRESH]

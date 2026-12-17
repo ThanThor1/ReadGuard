@@ -21,7 +21,7 @@ from rgx.scenario import MAIN, config  # noqa: E402
 
 from bench.run import simulate_batch  # noqa: E402
 from bench.sim import Simulation  # noqa: E402
-from cg import schema as S  # noqa: E402
+from readguard import schema as S  # noqa: E402
 
 OUT = EXP / "results" / "tables" / "bo_sung_e4_su_kien_moi_lo"
 COLS = ["SF", "Sự kiện lineitem mỗi lô (TB lô 1–3, seed 0)", "Số dòng lineitem sau lô 3"]

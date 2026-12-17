@@ -10,9 +10,9 @@ import numpy as np
 import pandas as pd
 
 from bench.config import Config
-from cg import schema as S
-from cg.detect.base import BaseDetector, Incident, baseline
-from cg.detect.checks import SqlRunner, fill, run_setup, table_rule
+from readguard import schema as S
+from readguard.detect.base import BaseDetector, Incident, baseline
+from readguard.detect.checks import SqlRunner, fill, run_setup, table_rule
 
 # Generator riêng của nhiễu precision/recall (§7.2): Generator(seed + 7919).
 NOISE_SEED_OFFSET = 7919

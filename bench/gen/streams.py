@@ -16,7 +16,7 @@ from bench.config import Config
 from bench.gen import inject
 from bench.gen.initial import TRUTH_COLS, InitialInfo
 from bench.gen.ops import GenContext, Op, generate_ops, money
-from cg import schema as S
+from readguard import schema as S
 
 # Generator của bộ chèn drift: Generator(seed + 1), tách khỏi Generator(seed) của bộ sinh thao tác, để thao tác giống
 # hệt nhau dù có drift hay không (§5.2).
@@ -234,12 +234,12 @@ def write_log(con, ev: BatchEvents) -> None:
 
 
 def generate_logs(cfg: Config, seed: int, out_dir=None, n_batches: int | None = None):
-    """`cg gen`: sinh lô 0 và các lô thay đổi cho hai luồng, không chạy bộ phát hiện. Trả về kết nối DuckDB;
+    """`python -m bench gen`: sinh lô 0 và các lô thay đổi cho hai luồng, không chạy bộ phát hiện. Trả về kết nối DuckDB;
     có `out_dir` thì xuất *_log và truth_events ra parquet (để so hash, §5.5)."""
     import duckdb
 
     from bench.gen.initial import load_initial
-    from cg.state.incremental import apply_batch
+    from readguard.state.incremental import apply_batch
 
     con = duckdb.connect()
     info = load_initial(con, cfg.sf)

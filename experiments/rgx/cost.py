@@ -20,7 +20,7 @@ import bench  # noqa: F401 - cấu hình bench/readguard.yaml
 from bench.config import config_reports
 from bench.run import simulate_batch
 from bench.sim import Simulation
-from cg.engines.duck import run_report
+from readguard.engines.duck import run_report
 from rgx.gen import ExpGenerator
 from rgx.runner import ben_vung
 from rgx.scenario import MAIN, config

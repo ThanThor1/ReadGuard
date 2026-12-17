@@ -7,7 +7,7 @@ dịch vụ ReadGuard quyết định → dashboard Superset. Trang chỉ đọc
 việc. Không có logic quyết định ở đây.
 
 Chỉ dùng thư viện chuẩn (`http.server`, `string.Template`): thư viện web (fastapi, jinja2) chỉ được dùng trong
-`cg/web/` (tests/test_architecture.py), để demo chạy được khi chưa cài `cg[web]`.
+`readguard/web/` (tests/test_architecture.py), để demo chạy được khi chưa cài `readguard[web]`.
 """
 
 from __future__ import annotations
@@ -28,11 +28,11 @@ from urllib.parse import parse_qs
 
 import pandas as pd
 
-from cg.engines.trino import loaded_batch, ns
 from demo import DEMO_DIR
 from demo.pipeline import app as A
 from demo.pipeline import ops
 from demo.pipeline.compare import catalog
+from readguard.engines.trino import loaded_batch, ns
 
 PAGE = Template(
     (Path(__file__).parent / "templates" / "dieu_khien.html").read_text(encoding="utf-8")
@@ -120,8 +120,8 @@ def state(cfg, seed: int) -> dict:
 @functools.cache
 def names() -> dict[str, str]:
     """Mã báo cáo → tên tiếng Việt (`description` trong hợp đồng báo cáo của demo)."""
-    from cg.reports.registry import load_reports
     from demo.pipeline.compare import REPORTS
+    from readguard.reports.registry import load_reports
 
     return {r.id: r.description or r.id for r in load_reports(REPORTS)}
 

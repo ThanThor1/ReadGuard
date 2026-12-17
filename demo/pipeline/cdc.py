@@ -1,6 +1,6 @@
 """Bộ nạp CDC của demo đủ đường ống (M18): Debezium nhúng (pydbzengine) đọc WAL của Postgres nguồn rồi GHI THÊM vào
 nhật ký Iceberg `dirty_<bảng>_log`, mỗi lô một snapshot gắn tag `b<B>` (định dạng của `demo/load.py`, đầu vào của
-`cg.engines.trino.TrinoGate`). Chạy liên tục trong container `cdc`: `python -m demo.pipeline.cdc`.
+`readguard.engines.trino.TrinoGate`). Chạy liên tục trong container `cdc`: `python -m demo.pipeline.cdc`.
 
     Postgres WAL --(Debezium, pgoutput)--> handler --ghi trước--> journal SQLite (fsync)
                                                                       |  luồng xả: gặp marker của lô B
@@ -15,7 +15,7 @@ Iceberg khi đủ lô. Ghi journal trước khi trả về nên offset chỉ ti�
 `_lsn` của nhật ký: số nguyên tăng ngặt theo thứ tự Debezium giao sự kiện (thứ tự WAL), toàn cục qua hai bảng, đánh
 khi gán lô và lưu trong journal (chạy lại cho cùng số). LSN gốc của Postgres chỉ giữ trong journal.
 
-Module này chỉ dùng `cg` và `demo.pipeline.source` (container không có `bench`).
+Module này chỉ dùng `readguard` và `demo.pipeline.source` (container không có `bench`).
 """
 
 from __future__ import annotations
@@ -34,8 +34,8 @@ from pathlib import Path
 
 import pyarrow as pa
 
-from cg import schema as S
 from demo.pipeline import source as P
+from readguard import schema as S
 
 log = logging.getLogger("cdc")
 
@@ -97,7 +97,7 @@ def typed(value, sql_type: str):
 
 
 def to_arrow(table: str, rows: list[tuple[list, int, int, str]]) -> pa.Table:
-    """Các dòng (row, _batch_id, _lsn, _op) của một bảng → bảng Arrow đúng `cg.schema.log_cols`."""
+    """Các dòng (row, _batch_id, _lsn, _op) của một bảng → bảng Arrow đúng `readguard.schema.log_cols`."""
     cols = S.COLS[table]
     data = {c: [typed(r[0][i], t) for r in rows] for i, (c, t) in enumerate(cols)}
     data["_batch_id"] = [r[1] for r in rows]
@@ -310,7 +310,7 @@ class Loader:
     """Xả từng lô đã đủ (đã thấy marker) từ journal vào Iceberg, đúng thứ tự lô."""
 
     def __init__(self, journal: Journal, pg: P.PgConfig, cat=None) -> None:
-        from cg.engines.trino import iceberg_catalog
+        from readguard.engines.trino import iceberg_catalog
 
         self.journal, self.pg = journal, pg
         self.cat = cat or iceberg_catalog()
@@ -319,7 +319,7 @@ class Loader:
     def flush(self, batch: int) -> None:
         from pyiceberg.exceptions import NamespaceAlreadyExistsError
 
-        from cg.engines.trino import ns, table, tag
+        from readguard.engines.trino import ns, table, tag
 
         n = self.journal.assign(batch)
         try:
@@ -434,7 +434,7 @@ def wait_source(pg: P.PgConfig) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    from cg import config
+    from readguard import config
 
     S.use(config.load(os.environ.get("CG_CONFIG", "/app/readguard.yaml")))
     from pydbzengine import BasePythonChangeHandler, DebeziumJsonEngine

@@ -6,7 +6,7 @@ import pytest
 
 from bench.config import Config, DriftSpec
 from bench.gen.streams import generate_logs
-from cg import schema as S
+from readguard import schema as S
 
 NV = DriftSpec(
     type="new_value",
@@ -109,7 +109,7 @@ def test_lsn_duy_nhat_tang_nghiem_ngat_va_c_dau_tien(nv_con):
 
 
 def test_ap_toan_bo_log_sach_so_don_bang_n0(nv_con):
-    from cg.state.reference import current_sql
+    from readguard.state.reference import current_sql
 
     n0 = nv_con.execute("SELECT COUNT(*) FROM clean_orders_log WHERE _batch_id = 0").fetchone()[0]
     n = nv_con.execute(f"SELECT COUNT(*) FROM ({current_sql('clean', 'orders', 10)})").fetchone()[0]

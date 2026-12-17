@@ -11,8 +11,8 @@ from bench.config import config_reports
 from bench.configs import base_new_value
 from bench.overview import simulate_batch
 from bench.sim import Simulation
-from cg.ops import actions as A
-from cg.overview import ReadGuard
+from readguard.ops import actions as A
+from readguard.overview import ReadGuard
 
 LAST = 18
 INC = "l_returnflag@10"

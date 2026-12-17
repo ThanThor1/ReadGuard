@@ -1,11 +1,11 @@
 # Demo của ReadGuard trên Iceberg + Trino + Superset. Hạ tầng: deploy/ (Docker).
-# Cài: uv pip install -e "./cg[trino]" -e ./bench -e ./demo
+# Cài: uv pip install -e "./readguard[trino]" -e ./bench -e ./demo
 [project]
-name = "cg-demo"
+name = "readguard-demo"
 version = "0.2.0"
 description = "Demo của ReadGuard (SPEC §14)"
 requires-python = ">=3.11"
-dependencies = ["cg[trino]", "cg-bench", "duckdb>=1.1", "pandas", "pyarrow", "pyyaml"]
+dependencies = ["readguard[trino]", "readguard-bench", "duckdb>=1.1", "pandas", "pyarrow", "pyyaml"]
 
 [project.optional-dependencies]
 # M18, demo đủ đường ống chạy từ máy (container app tự cài): ứng dụng ghi Postgres, trang điều khiển.

@@ -16,7 +16,7 @@ ARCHIVE = ROOT / "archive" / "2026-11-18_pilot"
 DOCS = [
     "README.md",
     "demo/docs/KICH_BAN_DEMO.md",
-    "cg/README.md",
+    "readguard/README.md",
     "archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md",
 ]
 # "40 cấu hình × 20 seed", "40 cấu hình vào bench/configs/": nói về toàn bộ bộ cấu hình ("1 cấu hình × 1 seed" thì không)

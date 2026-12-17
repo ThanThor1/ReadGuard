@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 
-from cg import schema as S
+from readguard import schema as S
 
 BASE_DAY = date(1998, 8, 2)
 CENT = Decimal("0.01")

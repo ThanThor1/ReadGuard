@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pyarrow as pa
 
-from cg import schema as S
-from cg.detect.base import Incident
-from cg.detect.checks import batch_sql, fill, table_rule
-from cg.state.reference import replay_event
+from readguard import schema as S
+from readguard.detect.base import Incident
+from readguard.detect.checks import batch_sql, fill, table_rule
+from readguard.state.reference import replay_event
 
 MAX_ROUNDS = 3
 VIEW = "v_revert_event"

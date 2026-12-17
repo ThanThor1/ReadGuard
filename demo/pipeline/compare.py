@@ -18,12 +18,12 @@ import time
 
 import pyarrow as pa
 
-from cg import schema as S
-from cg.engines.trino import iceberg_catalog, loaded_batch, ns, table
-from cg.gate.lineage import columns_read
-from cg.reports.registry import load_reports
 from demo import DEMO_DIR
 from demo.serve import COMPARE_SCHEMA
+from readguard import schema as S
+from readguard.engines.trino import iceberg_catalog, loaded_batch, ns, table
+from readguard.gate.lineage import columns_read
+from readguard.reports.registry import load_reports
 
 # Hợp đồng báo cáo của demo đủ đường ống: SQL, ngưỡng như bench/reports, thêm tên tiếng Việt (description) và phòng
 # phụ trách (owner). Container readguard gắn chính thư mục này vào /app/reports.

@@ -1,6 +1,6 @@
 """Dựng dashboard "ReadGuard" trên Superset qua REST API (M7, SPEC §14). Chỉ dùng thư viện chuẩn.
 
-Chạy khi Superset đã healthy và `cg serve-trino` (không `--production`) đã ghi ít nhất một lô:
+Chạy khi Superset đã healthy và `python -m demo serve-trino` (không `--production`) đã ghi ít nhất một lô:
     .venv-cg/bin/python demo/deploy/superset/build_dashboard.py [--ns cg] [--slug readguard] [--title ...] [--q1]
 
 Mỗi namespace Iceberg một dashboard (demo: màn 1 `cg_unit`, màn 2 `cg`). `--q1` thêm bảng q1 ở lô hiện tại theo nhóm
@@ -133,7 +133,7 @@ LINES = [
 BARS = [("vung_drift", "Lô drift"), ("lo_sua", "Lô sửa F")]
 BAND = [("khoang_duoi", "Khoảng của cổng: cận dưới"), ("khoang_rong", "Khoảng [min, max] của cổng")]
 F_POINT = ("lo_sua_gia", "Lô sửa F")
-# Màu cố định theo nhãn (cùng màu với hình của báo cáo benchmark, cg/bench/plots.py).
+# Màu cố định theo nhãn (cùng màu với hình của báo cáo benchmark, readguard/bench/plots.py).
 LABEL_COLORS = {
     "Đáp án": "#212121",
     "Không làm gì": "#9e9e9e",

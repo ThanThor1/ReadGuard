@@ -3,40 +3,40 @@
 Đặc tả: [`SPEC.md`](SPEC.md) (v2). Quyết định khi đặc tả chưa rõ: [`DECISIONS.md`](DECISIONS.md). Bản đồ code:
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-Repo có bốn folder, mỗi folder một môi trường riêng (`pyproject.toml`). Chiều phụ thuộc: `demo → bench → cg`.
+Repo có bốn folder, mỗi folder một môi trường riêng (`pyproject.toml`). Chiều phụ thuộc: `demo → bench → readguard`.
 
 | Folder | Là gì | Đọc trước |
 |---|---|---|
-| [`cg/`](cg/) | Sản phẩm: sau mỗi lô dữ liệu, quyết định mỗi báo cáo hiển thị gì | [`cg/overview.py`](cg/overview.py) |
+| [`readguard/`](readguard/) | Sản phẩm: sau mỗi lô dữ liệu, quyết định mỗi báo cáo hiển thị gì | [`readguard/overview.py`](readguard/overview.py) |
 | [`bench/`](bench/) | Benchmark: dữ liệu giả lập có đáp án, so sản phẩm với các cách làm khác | [`bench/overview.py`](bench/overview.py) |
 | [`demo/`](demo/) | Demo trên Iceberg + Trino + Superset (Docker) | [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md) |
-| [`tests/`](tests/) | Kiểm thử, chia `tests/cg`, `tests/bench`, `tests/demo` | [`tests/bench/test_hanh_trinh.py`](tests/bench/test_hanh_trinh.py) |
+| [`tests/`](tests/) | Kiểm thử, chia `tests/readguard`, `tests/bench`, `tests/demo` | [`tests/bench/test_hanh_trinh.py`](tests/bench/test_hanh_trinh.py) |
 
 ## Cài đặt và kiểm thử
 
 ```bash
 uv venv --python 3.11 .venv-cg
-uv pip install --python .venv-cg/bin/python -e "./cg[trino]" -e ./bench -e ./demo -r tests/requirements.txt
+uv pip install --python .venv-cg/bin/python -e "./readguard[trino]" -e ./bench -e ./demo -r tests/requirements.txt
 .venv-cg/bin/python -m pytest tests                                   # không cần Docker
-.venv-cg/bin/ruff check cg bench demo tests && .venv-cg/bin/ruff format cg bench demo tests
+.venv-cg/bin/ruff check readguard bench demo tests && .venv-cg/bin/ruff format readguard bench demo tests
 ```
 
-Chỉ dùng sản phẩm: `uv pip install -e ./cg` (thêm `[trino]` để chạy trên Trino + Iceberg, `[web]` cho trang theo dõi).
-Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của sản phẩm: [`cg/README.md`](cg/README.md) (M16).
+Chỉ dùng sản phẩm: `uv pip install -e ./readguard` (thêm `[trino]` để chạy trên Trino + Iceberg, `[web]` cho trang theo dõi).
+Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của sản phẩm: [`readguard/README.md`](readguard/README.md) (M16).
 
 ## Dùng ReadGuard cho dữ liệu của bạn (SPEC §20)
 
-`cg/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
+`readguard/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
 
 1. **`readguard.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và kiểu lỗi của từng cột giám sát
    (`new_value`, `unit`, `null_spike`), luật phát hiện viết bằng SQL (khối `checks`), bộ phát hiện (`sql` chạy luật
-   thẳng trên DuckDB, `gx` chạy bằng Great Expectations, cần `pip install './cg[gx]'`, hoặc `external`; SPEC §7.5).
-   Mã của ReadGuard không có luật phát hiện nào. Mẫu đầy đủ: `cg/config.py`; ví dụ
+   thẳng trên DuckDB, `gx` chạy bằng Great Expectations, cần `pip install './readguard[gx]'`, hoặc `external`; SPEC §7.5).
+   Mã của ReadGuard không có luật phát hiện nào. Mẫu đầy đủ: `readguard/config.py`; ví dụ
    [`bench/readguard.yaml`](bench/readguard.yaml) (TPC-H) và
-   [`tests/cg/shop/readguard.yaml`](tests/cg/shop/readguard.yaml) (cửa hàng).
+   [`tests/readguard/shop/readguard.yaml`](tests/readguard/shop/readguard.yaml) (cửa hàng).
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,
    `clean_variant`, `max_range_rel`, …; bảng trường ở SPEC §21.1), SQL đọc bảng không ghi schema. Kiểm trước khi triển
-   khai: `python -m cg contract check --config readguard.yaml --reports 'reports/*.yaml'` (lỗi in tiếng Việt, mã
+   khai: `python -m readguard contract check --config readguard.yaml --reports 'reports/*.yaml'` (lỗi in tiếng Việt, mã
    thoát 1 khi có lỗi). Khối tùy chọn `clean_policy` trong `readguard.yaml` chọn khung nhìn sạch theo kiểu lỗi
    (ví dụ `new_value: drop`, SPEC §21.2).
 3. **Nhật ký CDC trên Iceberg**: mỗi bảng nguồn một bảng `dirty_<bảng>_log` (cột của bảng + `_batch_id`, `_lsn`,
@@ -45,13 +45,13 @@ Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của 
 Rồi chạy dịch vụ (kèm trang theo dõi):
 
 ```bash
-export CG_NAMESPACE=<namespace Iceberg>   # và CG_TRINO_HOST, CG_ICEBERG_REST, CG_S3_ENDPOINT, … (cg/engines/trino.py)
-python -m cg serve --config readguard.yaml --reports 'reports/*.yaml' --web-port 8090
+export CG_NAMESPACE=<namespace Iceberg>   # và CG_TRINO_HOST, CG_ICEBERG_REST, CG_S3_ENDPOINT, … (readguard/engines/trino.py)
+python -m readguard serve --config readguard.yaml --reports 'reports/*.yaml' --web-port 8090
 ```
 
 Hoặc dùng image `demo/deploy/readguard/Dockerfile`, mount đè `/app/readguard.yaml` và `/app/reports/`.
-Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/cg/test_shop.py`](tests/cg/test_shop.py)
-(`cg.schema.use(cg.config.load(...))`, `init_state`, `ReadGuard(con, SqlDetector())`, `ingest`, `decide`).
+Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/readguard/test_shop.py`](tests/readguard/test_shop.py)
+(`readguard.schema.use(readguard.config.load(...))`, `init_state`, `ReadGuard(con, SqlDetector())`, `ingest`, `decide`).
 
 ### Nhãn trên báo cáo (M17, SPEC §21.9)
 
@@ -188,15 +188,15 @@ Container `readguard` trong `demo/deploy/` chạy dịch vụ (xử lý từng l
 theo dõi ở <http://localhost:18090/>. Kịch bản trình bày: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md),
 "Màn 3"; ảnh chụp: `demo/docs/anh/m12/`.
 
-Chạy ngoài container (cần extra web: `uv pip install --python .venv-cg/bin/python -e "./cg[trino,web]"`):
+Chạy ngoài container (cần extra web: `uv pip install --python .venv-cg/bin/python -e "./readguard[trino,web]"`):
 
 ```bash
 PY=.venv-cg/bin/python
 export CG_NAMESPACE=cg_svc                               # namespace Iceberg đã nạp bằng demo load-trino
-$PY -m cg serve --config bench/readguard.yaml --reports 'bench/reports/*.yaml' --web-port 8090   # --once / --until B
-$PY -m cg incident accept l_returnflag@10 --by Lan --reason "mã trả hàng mới"   # hiệu lực từ lô kế tiếp
-$PY -m cg incident reopen l_returnflag@10 --by Lan --reason "xác nhận nhầm"
-$PY -m cg incident list                                           # nhật ký thao tác (bảng incident_actions)
+$PY -m readguard serve --config bench/readguard.yaml --reports 'bench/reports/*.yaml' --web-port 8090   # --once / --until B
+$PY -m readguard incident accept l_returnflag@10 --by Lan --reason "mã trả hàng mới"   # hiệu lực từ lô kế tiếp
+$PY -m readguard incident reopen l_returnflag@10 --by Lan --reason "xác nhận nhầm"
+$PY -m readguard incident list                                           # nhật ký thao tác (bảng incident_actions)
 ```
 
 Khi triển khai thật (M16, SPEC §23): đặt `CG_WEB_USER` và `CG_WEB_PASSWORD` để trang theo dõi đòi đăng nhập,

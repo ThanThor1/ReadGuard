@@ -10,11 +10,11 @@ import duckdb
 import pyarrow as pa
 import pytest
 
-import bench  # noqa: F401 - nạp cấu hình TPC-H (cg.schema.use)
-from cg import schema as S
+import bench  # noqa: F401 - nạp cấu hình TPC-H (readguard.schema.use)
 from demo.pipeline import app as A
 from demo.pipeline import cdc as C
 from demo.pipeline import source as P
+from readguard import schema as S
 
 LI = dict(
     l_orderkey=7,

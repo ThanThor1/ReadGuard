@@ -1,7 +1,7 @@
 """Số liệu cho ví dụ trên slide, sinh từ code (M14, SPEC §21.7): `python -m demo vi-du`.
 
 Mục đích: mọi con số của ví dụ cửa hàng trên slide phải lấy từ sản phẩm thật, không gõ tay. Lệnh dựng một cửa hàng
-3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`cg.overview.ReadGuard` với `SqlDetector`: luật SQL
+3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`readguard.overview.ReadGuard` với `SqlDetector`: luật SQL
 của khối `checks` bên dưới, không có đáp án), và in bảng Markdown cho hai ví dụ, năm báo cáo:
 
     (a) trạng thái mới: 60 đơn trả hàng bị ghi thành `PENDING_REFUND` thay vì `REFUNDED`
@@ -25,13 +25,13 @@ from decimal import Decimal
 import duckdb
 import pyarrow as pa
 
-from cg import config, schema
-from cg.detect.checks import SqlDetector
-from cg.engines.duck import run_report
-from cg.gate.decide import _fmt
-from cg.overview import ReadGuard
-from cg.reports.registry import Report
-from cg.state.incremental import init_state
+from readguard import config, schema
+from readguard.detect.checks import SqlDetector
+from readguard.engines.duck import run_report
+from readguard.gate.decide import _fmt
+from readguard.overview import ReadGuard
+from readguard.reports.registry import Report
+from readguard.state.incremental import init_state
 
 T = "shop_orders"
 CONFIG = {

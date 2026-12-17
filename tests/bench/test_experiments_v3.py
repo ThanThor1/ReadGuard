@@ -16,7 +16,7 @@ from rgx3 import methods3, record3, reflag, scen3  # noqa: E402
 
 from bench.run import simulate_batch  # noqa: E402
 from bench.sim import Simulation  # noqa: E402
-from cg import schema as S  # noqa: E402
+from readguard import schema as S  # noqa: E402
 
 SEED = 1000
 FAULTS = ["new_value", "unit"]

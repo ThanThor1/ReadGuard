@@ -25,12 +25,12 @@ import pandas as pd
 import pyarrow as pa
 
 from bench.config import Config, dump_config, load_config
-from cg import schema as S
-from cg.engines.duck import run_report
-from cg.state import reference as R
 from demo import DEMO_DIR
 from demo.load import m7_dir, stage, stage_con
 from demo.pipeline import source as P
+from readguard import schema as S
+from readguard.engines.duck import run_report
+from readguard.state import reference as R
 
 CONFIG_DIR = DEMO_DIR.parent / "archive" / "2026-11-18_pilot" / "configs"
 
@@ -151,8 +151,8 @@ def reference(cfg: Config, st: Path) -> pd.DataFrame:
     """Giá trị đúng (luồng sạch) và giá trị "không làm gì" (luồng có lỗi) của mọi báo cáo, ở mọi lô: báo cáo một số
     ở `value_*`, báo cáo nhiều dòng ở `rows_*` (JSON). Báo cáo lấy từ hợp đồng báo cáo của demo (`compare.REPORTS`,
     cũng là bộ dịch vụ ReadGuard chạy), không phải của benchmark."""
-    from cg.reports.registry import load_reports
     from demo.pipeline.compare import REPORTS
+    from readguard.reports.registry import load_reports
 
     n = json.loads((st / "meta.json").read_text(encoding="utf-8"))["n_batches"]
     reps = load_reports(REPORTS)
@@ -315,8 +315,8 @@ def check_lot0_order(con) -> None:
 
 def sync_reference(run: Path, upto: int) -> None:
     """Ghi các dòng đáp án của lô ≤ `upto` còn thiếu vào bảng Iceberg `app_reference` (chạy lại được)."""
-    from cg.engines.trino import evolved_table
     from demo.pipeline.compare import catalog
+    from readguard.engines.trino import evolved_table
 
     tbl = evolved_table(catalog(), REFERENCE, REFERENCE_SCHEMA)
     have = tbl.scan(selected_fields=("batch",)).to_arrow().column("batch").to_pylist()
@@ -380,7 +380,7 @@ def _timing(run: Path, b: int, k: int, t_app: float, t_cdc: float, t_rg: float) 
 def reset(cfg: Config, seed: int, log=print) -> None:
     """Đặt lại phía ứng dụng: Postgres nguồn và mọi bảng Iceberg của namespace. `cdc`, `readguard` phải đang dừng và
     trạng thái của chúng phải được xóa riêng (`demo/deploy/duong_ong.sh reset` làm đủ các bước)."""
-    from cg.engines.trino import iceberg_catalog, ns
+    from readguard.engines.trino import iceberg_catalog, ns
 
     with connect() as conn:
         reset_source(conn)

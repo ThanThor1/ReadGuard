@@ -7,20 +7,20 @@ câu hỏi gì, điều gì luôn đúng, và mỗi thuật ngữ của SPEC man
 
 | Folder | Là gì | Môi trường |
 |---|---|---|
-| [`cg/`](cg/) | **Sản phẩm** ReadGuard: nhận dữ liệu từng lô, quyết định mỗi báo cáo hiển thị gì. Mang sang hệ thống khác dùng được | `cg/pyproject.toml`: duckdb, sqlglot, pandas, pyarrow, numpy, pyyaml; `[trino]` thêm trino, pyiceberg |
+| [`readguard/`](readguard/) | **Sản phẩm** ReadGuard: nhận dữ liệu từng lô, quyết định mỗi báo cáo hiển thị gì. Mang sang hệ thống khác dùng được | `readguard/pyproject.toml`: duckdb, sqlglot, pandas, pyarrow, numpy, pyyaml; `[trino]` thêm trino, pyiceberg |
 | [`bench/`](bench/) | **Benchmark**: sinh dữ liệu giả lập có đáp án, chạy sản phẩm, so với các cách làm khác, chỉ số, biểu đồ, báo cáo. Kèm `configs/`, `reports/` (16 báo cáo), `runs*/`, `cache/`, `PILOT.md`, `BAO_CAO_BENCHMARK*.md` | `bench/pyproject.toml`: `cg` + matplotlib |
-| [`demo/`](demo/) | **Demo** trên hạ tầng thật: Docker (`deploy/`: MinIO, Iceberg REST, Trino, Superset), nạp dữ liệu, dashboard, kịch bản trình bày (`docs/`), cú pháp hạ tầng đã kiểm (`NOTES.md`) | `demo/pyproject.toml`: `cg[trino]` + `bench` |
-| [`tests/`](tests/) | **Kiểm thử**, chia theo khối: `tests/cg/`, `tests/bench/`, `tests/demo/` (cần hạ tầng), cộng `test_architecture.py` | `tests/pyproject.toml` (cấu hình pytest), `tests/requirements.txt` |
+| [`demo/`](demo/) | **Demo** trên hạ tầng thật: Docker (`deploy/`: MinIO, Iceberg REST, Trino, Superset), nạp dữ liệu, dashboard, kịch bản trình bày (`docs/`), cú pháp hạ tầng đã kiểm (`NOTES.md`) | `demo/pyproject.toml`: `readguard[trino]` + `bench` |
+| [`tests/`](tests/) | **Kiểm thử**, chia theo khối: `tests/readguard/`, `tests/bench/`, `tests/demo/` (cần hạ tầng), cộng `test_architecture.py` | `tests/pyproject.toml` (cấu hình pytest), `tests/requirements.txt` |
 
-**Chiều phụ thuộc chỉ đi một hướng: `demo → bench → cg`.** Sản phẩm không import benchmark hay demo và không biết chúng
+**Chiều phụ thuộc chỉ đi một hướng: `demo → bench → readguard`.** Sản phẩm không import benchmark hay demo và không biết chúng
 tồn tại; benchmark không import demo. `tests/test_architecture.py` kiểm điều này.
 
 ## Đọc theo thứ tự này
 
-1. [`cg/overview.py`](cg/overview.py): sản phẩm trong một trang. Lớp `ReadGuard` có hai bước, `ingest` (nhận một
+1. [`readguard/overview.py`](readguard/overview.py): sản phẩm trong một trang. Lớp `ReadGuard` có hai bước, `ingest` (nhận một
    lô) và `decide` (mỗi báo cáo hiển thị gì); mỗi dòng có chú thích chỉ tới file chi tiết.
-2. [`cg/gate/decide.py`](cg/gate/decide.py), hàm `decide_core`: lõi của đề tài, năm nấc quyết định.
-3. [`cg/state/views.py`](cg/state/views.py): bảng các biến thể (cách nhìn dữ liệu) mà báo cáo chạy trên đó.
+2. [`readguard/gate/decide.py`](readguard/gate/decide.py), hàm `decide_core`: lõi của đề tài, năm nấc quyết định.
+3. [`readguard/state/views.py`](readguard/state/views.py): bảng các biến thể (cách nhìn dữ liệu) mà báo cáo chạy trên đó.
 4. [`bench/overview.py`](bench/overview.py): benchmark đánh giá sản phẩm thế nào.
 5. [`tests/bench/test_hanh_trinh.py`](tests/bench/test_hanh_trinh.py): vòng đời một sự cố, kể bằng test.
 6. [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md): kịch bản trình bày trên Trino + Superset.
@@ -31,40 +31,40 @@ Xem sản phẩm chạy mà không cần Docker: `python -m demo decide --batch 
 
 ```
 nguồn CDC ghi nhật ký dirty_*_log                                    (benchmark giả lập; hệ thống thật: CDC)
-cg/overview.py  ReadGuard.ingest(B, events)
-  cg/detect/        bộ phát hiện đánh dấu sự kiện nghi lỗi, mở sự cố  → suspect_events
-  cg/state/incremental.py  áp lô lên trạng thái: cur, lastclean, replay
-  cg/detect/base.py  đóng sự cố khi dữ liệu đã sạch; lan rộng, phần dư
-cg/overview.py  ReadGuard.decide(B, state, reports)
-  cg/gate/lineage.py     báo cáo có đọc cột của sự cố không
-  cg/gate/hypotheses.py  các cách hiểu giá trị nghi lỗi → biến thể (cg/state/views.py)
-  cg/gate/deviation.py   kết quả lệch nhau bao nhiêu
-  cg/gate/decide.py      full | pass | warn | clean | pin
+readguard/overview.py  ReadGuard.ingest(B, events)
+  readguard/detect/        bộ phát hiện đánh dấu sự kiện nghi lỗi, mở sự cố  → suspect_events
+  readguard/state/incremental.py  áp lô lên trạng thái: cur, lastclean, replay
+  readguard/detect/base.py  đóng sự cố khi dữ liệu đã sạch; lan rộng, phần dư
+readguard/overview.py  ReadGuard.decide(B, state, reports)
+  readguard/gate/lineage.py     báo cáo có đọc cột của sự cố không
+  readguard/gate/hypotheses.py  các cách hiểu giá trị nghi lỗi → biến thể (readguard/state/views.py)
+  readguard/gate/deviation.py   kết quả lệch nhau bao nhiêu
+  readguard/gate/decide.py      full | pass | warn | clean | pin
 ```
 
-Trên Trino + Iceberg, `cg/engines/trino.py::TrinoGate.serve_batch` làm đúng các bước của `decide`, với dữ liệu nằm
+Trên Trino + Iceberg, `readguard/engines/trino.py::TrinoGate.serve_batch` làm đúng các bước của `decide`, với dữ liệu nằm
 trong Iceberg; kết quả ghi vào bảng `report_results`.
 
 Thao tác của người vận hành (M12, SPEC §19), cùng một lớp cho cả hai đường:
 
 ```
-python -m cg incident accept|reopen   cg/ops/actions.py::request   → incident_actions (dòng yêu cầu)
-đầu lô B   cg/ops/override.py::Overrides.begin   áp dụng yêu cầu đang chờ, hiệu lực từ B (dòng áp dụng)
+python -m readguard incident accept|reopen   readguard/ops/actions.py::request   → incident_actions (dòng yêu cầu)
+đầu lô B   readguard/ops/override.py::Overrides.begin   áp dụng yêu cầu đang chờ, hiệu lực từ B (dòng áp dụng)
 sau phát hiện   Overrides.view       sự cố khớp chữ ký lỗi đã xác nhận → bỏ qua; giá trị lạ mới → sự cố dẫn xuất
 sau decide_core Overrides.annotate   nhãn "kiểm tra SQL" trong K lô
-trang /bao-cao/<mã>   cg/ops/settings.py::request   → report_settings (chủ báo cáo đổi τ, cách xử lý; M19)
+trang /bao-cao/<mã>   readguard/ops/settings.py::request   → report_settings (chủ báo cáo đổi τ, cách xử lý; M19)
 đầu lô B   Overrides.begin cũng áp dụng cài đặt đang chờ; Overrides.report(rep) → τ, owner_mode đang hiệu lực
-python -m cg serve   cg/ops/service.py: vòng lặp TrinoGate.serve_batch trên mọi lô mới
+python -m readguard serve   readguard/ops/service.py: vòng lặp TrinoGate.serve_batch trên mọi lô mới
 ```
 
 ## Benchmark quanh sản phẩm
 
 ```
 bench/gen/      sinh thao tác của lô, áp lên hai luồng (sạch = đáp án, bẩn = có drift), ghi nhật ký như CDC
-bench/sim.py    luồng sạch cập nhật song song; luồng bẩn đưa cho cg.overview.ReadGuard.ingest
+bench/sim.py    luồng sạch cập nhật song song; luồng bẩn đưa cho readguard.overview.ReadGuard.ingest
 bench/run.py    mọi báo cáo trên truth, full; báo cáo ứng viên thêm khung nhìn sạch, giả thuyết → results.parquet
   ── hết phần chạy; phần dưới chỉ đọc log ──
-bench/replay.py mỗi chiến lược × tổ hợp tham số: báo cáo hiện gì; cổng gọi cg/gate/decide.py → metrics, trace
+bench/replay.py mỗi chiến lược × tổ hợp tham số: báo cáo hiện gì; cổng gọi readguard/gate/decide.py → metrics, trace
 bench/metrics.py, plots.py, report.py   gộp seed, biểu đồ, BAO_CAO_BENCHMARK.md
 ```
 
@@ -74,7 +74,7 @@ bench/metrics.py, plots.py, report.py   gộp seed, biểu đồ, BAO_CAO_BENCHM
 demo/deploy/    docker compose: MinIO, Iceberg REST, Trino, Superset, (M18) Postgres nguồn, bộ nạp CDC, dịch vụ ReadGuard
 demo/pipeline/  (M18) đủ đường ống: ứng dụng → Postgres → Debezium → Iceberg → ReadGuard → Superset
 demo/load.py    sinh lại một lần chạy của benchmark, nạp vào Iceberg, mỗi lô một snapshot
-demo/serve.py   chạy cg.engines.trino.TrinoGate từng lô, thêm bảng cho dashboard và so với DuckDB
+demo/serve.py   chạy readguard.engines.trino.TrinoGate từng lô, thêm bảng cho dashboard và so với DuckDB
 demo/deploy/superset/build_dashboard.py  dựng dashboard đọc report_results, report_compare
 ```
 
@@ -82,40 +82,40 @@ demo/deploy/superset/build_dashboard.py  dựng dashboard đọc report_results,
 
 Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` kiểm điều này.
 
-**Sản phẩm (`cg/`)**
+**Sản phẩm (`readguard/`)**
 
 | File | Trả lời câu hỏi |
 |---|---|
-| `cg/overview.py` | Một lô đi qua sản phẩm theo thứ tự nào? |
-| `cg/config.py` | File cấu hình `readguard.yaml` khai báo gì? (bảng, khóa, cột giám sát, luật) |
-| `cg/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột lấy ở đâu? (từ cấu hình đang dùng) |
-| `cg/clock.py` | Mỗi pha của một lô tốn bao lâu? |
-| `cg/state/incremental.py` | Trạng thái lô 0 dựng thế nào? Áp một lô lên `cur`, `lastclean`, `replay` ra sao? |
-| `cg/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? Khung nhìn sạch theo phạm vi sự cố (M16)? |
-| `cg/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
-| `cg/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
-| `cg/detect/checks.py` | Luật kiểm tra của đội dữ liệu (khối `checks`): kết quả của luật → sự cố, độ chắc chắn (Q2, `CheckDetector`); hợp đồng lớp chạy luật (`CheckRunner`) và lớp chạy SQL thuần (`SqlRunner`, `detector: sql`) (SPEC §7.5) |
-| `cg/detect/gx.py` | Lớp chạy luật bằng Great Expectations (`GXRunner`, `UnexpectedRowsExpectation`); `GXDetector` = `CheckDetector(GXRunner())` (SPEC §7.5) |
-| `cg/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
-| `cg/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? Mỗi cách hiểu nói bằng lời thế nào (`describe`, M17)? |
-| `cg/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
-| `cg/gate/decide.py` | Báo cáo hiển thị gì ở lô B? (năm chế độ, nhãn) |
-| `cg/gate/policy.py` | Chế độ clean dùng khung nhìn sạch nào? (`clean_policy` theo kiểu lỗi, M14) |
-| `cg/gate/guarantee.py` | Khoảng [min, max] có bảo đảm bao trọn đáp án khi nghĩa của dòng lỗi hỗn hợp không? (M14) |
-| `cg/reports/registry.py` | Một báo cáo (hợp đồng báo cáo) khai báo những gì? |
-| `cg/reports/contract.py` | `python -m cg contract check`: bộ hợp đồng báo cáo có lỗi gì? (M14) |
-| `cg/engines/duck.py` | Chạy SQL báo cáo trên một biến thể DuckDB |
-| `cg/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
-| `cg/engines/local_detect.py` | Bộ phát hiện chạy bên trong dịch vụ trên Trino (đầu vào chỉ là nhật ký CDC) |
-| `cg/ops/actions.py` | Thao tác của người vận hành lưu thế nào? Khi nào có hiệu lực? (`incident_actions`, file DuckDB) |
-| `cg/ops/iceberg.py` | `incident_actions`, `report_settings` trên Iceberg, ghi đồng thời từ nhiều tiến trình |
-| `cg/ops/signature.py` | "Xác nhận không phải lỗi" xác nhận cái gì? (chữ ký lỗi) |
-| `cg/ops/override.py` | Thao tác đổi quyết định của cổng ra sao? (lớp ghi đè, nhãn) |
-| `cg/ops/settings.py` | Chủ báo cáo đổi mức lệch τ và cách xử lý thế nào? (`report_settings`, xem trước, hiệu lực từ lô kế tiếp) |
-| `cg/ops/service.py` | Dịch vụ chạy liên tục `python -m cg serve` |
-| `cg/cli.py`, `cg/__main__.py` | Lệnh `python -m cg …` nào gọi hàm nào? |
-| `cg/web/app.py` | Trang theo dõi: đường dẫn nào, nút bấm gọi gì? (FastAPI + Jinja, `cg/web/templates/`) |
-| `cg/web/view.py` | Trang theo dõi hiện gì, lấy từ cột nào của bảng nào? |
+| `readguard/overview.py` | Một lô đi qua sản phẩm theo thứ tự nào? |
+| `readguard/config.py` | File cấu hình `readguard.yaml` khai báo gì? (bảng, khóa, cột giám sát, luật) |
+| `readguard/schema.py` | Tên bảng, khóa, cột giám sát, kiểu cột lấy ở đâu? (từ cấu hình đang dùng) |
+| `readguard/clock.py` | Mỗi pha của một lô tốn bao lâu? |
+| `readguard/state/incremental.py` | Trạng thái lô 0 dựng thế nào? Áp một lô lên `cur`, `lastclean`, `replay` ra sao? |
+| `readguard/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? Khung nhìn sạch theo phạm vi sự cố (M16)? |
+| `readguard/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
+| `readguard/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
+| `readguard/detect/checks.py` | Luật kiểm tra của đội dữ liệu (khối `checks`): kết quả của luật → sự cố, độ chắc chắn (Q2, `CheckDetector`); hợp đồng lớp chạy luật (`CheckRunner`) và lớp chạy SQL thuần (`SqlRunner`, `detector: sql`) (SPEC §7.5) |
+| `readguard/detect/gx.py` | Lớp chạy luật bằng Great Expectations (`GXRunner`, `UnexpectedRowsExpectation`); `GXDetector` = `CheckDetector(GXRunner())` (SPEC §7.5) |
+| `readguard/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
+| `readguard/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? Mỗi cách hiểu nói bằng lời thế nào (`describe`, M17)? |
+| `readguard/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
+| `readguard/gate/decide.py` | Báo cáo hiển thị gì ở lô B? (năm chế độ, nhãn) |
+| `readguard/gate/policy.py` | Chế độ clean dùng khung nhìn sạch nào? (`clean_policy` theo kiểu lỗi, M14) |
+| `readguard/gate/guarantee.py` | Khoảng [min, max] có bảo đảm bao trọn đáp án khi nghĩa của dòng lỗi hỗn hợp không? (M14) |
+| `readguard/reports/registry.py` | Một báo cáo (hợp đồng báo cáo) khai báo những gì? |
+| `readguard/reports/contract.py` | `python -m readguard contract check`: bộ hợp đồng báo cáo có lỗi gì? (M14) |
+| `readguard/engines/duck.py` | Chạy SQL báo cáo trên một biến thể DuckDB |
+| `readguard/engines/trino.py` | Cổng trên Trino + Iceberg (`TrinoGate`) |
+| `readguard/engines/local_detect.py` | Bộ phát hiện chạy bên trong dịch vụ trên Trino (đầu vào chỉ là nhật ký CDC) |
+| `readguard/ops/actions.py` | Thao tác của người vận hành lưu thế nào? Khi nào có hiệu lực? (`incident_actions`, file DuckDB) |
+| `readguard/ops/iceberg.py` | `incident_actions`, `report_settings` trên Iceberg, ghi đồng thời từ nhiều tiến trình |
+| `readguard/ops/signature.py` | "Xác nhận không phải lỗi" xác nhận cái gì? (chữ ký lỗi) |
+| `readguard/ops/override.py` | Thao tác đổi quyết định của cổng ra sao? (lớp ghi đè, nhãn) |
+| `readguard/ops/settings.py` | Chủ báo cáo đổi mức lệch τ và cách xử lý thế nào? (`report_settings`, xem trước, hiệu lực từ lô kế tiếp) |
+| `readguard/ops/service.py` | Dịch vụ chạy liên tục `python -m readguard serve` |
+| `readguard/cli.py`, `readguard/__main__.py` | Lệnh `python -m readguard …` nào gọi hàm nào? |
+| `readguard/web/app.py` | Trang theo dõi: đường dẫn nào, nút bấm gọi gì? (FastAPI + Jinja, `readguard/web/templates/`) |
+| `readguard/web/view.py` | Trang theo dõi hiện gì, lấy từ cột nào của bảng nào? |
 
 **Benchmark (`bench/`)**
 
@@ -174,23 +174,23 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 
 | Muốn | Mở |
 |---|---|
-| Đổi luật chọn chế độ | `cg/gate/decide.py`, hàm `decide_core` |
-| Thêm bộ phát hiện | `cg/detect/`, theo interface `Detector` trong `cg/detect/base.py` |
-| Đổi bảng hay cột | `cg/schema.py` (mọi file khác lấy tên từ đây) |
+| Đổi luật chọn chế độ | `readguard/gate/decide.py`, hàm `decide_core` |
+| Thêm bộ phát hiện | `readguard/detect/`, theo interface `Detector` trong `readguard/detect/base.py` |
+| Đổi bảng hay cột | `readguard/schema.py` (mọi file khác lấy tên từ đây) |
 | Thêm chiến lược để so sánh | `bench/replay.py`, bảng `STRATEGY_RULES` (thêm ở cuối để dòng cũ không đổi) |
-| Đổi khung nhìn sạch theo kiểu lỗi | `clean_policy` trong `readguard.yaml`; hợp đồng báo cáo `clean_variant`; `cg/gate/policy.py` |
-| Thêm trường cho hợp đồng báo cáo | `cg/reports/registry.py` (`Report`, `from_dict`), `cg/reports/contract.py` (`FIELDS`, kiểm kiểu) |
+| Đổi khung nhìn sạch theo kiểu lỗi | `clean_policy` trong `readguard.yaml`; hợp đồng báo cáo `clean_variant`; `readguard/gate/policy.py` |
+| Thêm trường cho hợp đồng báo cáo | `readguard/reports/registry.py` (`Report`, `from_dict`), `readguard/reports/contract.py` (`FIELDS`, kiểm kiểu) |
 | Thêm hoặc đổi chỉ số | `bench/replay.py`, hàm `_metrics` |
 | Đổi cách sinh dữ liệu | `bench/gen/ops.py`, hàm `generate_ops` |
-| Thêm kiểu drift | `bench/gen/inject.py`, `cg/detect/`, `cg/gate/hypotheses.py`, `cg/detect/base.py::violations` |
+| Thêm kiểu drift | `bench/gen/inject.py`, `readguard/detect/`, `readguard/gate/hypotheses.py`, `readguard/detect/base.py::violations` |
 | Thêm báo cáo | `bench/reports/*.yaml` |
 | Đổi dashboard | `demo/deploy/superset/build_dashboard.py` |
 
 ## Điều luôn đúng
 
-- **Sản phẩm không biết đáp án.** `cg/` chỉ đọc luồng bẩn (`dirty_*`), là dữ liệu thật mà nó thấy. Luồng sạch, nhãn
+- **Sản phẩm không biết đáp án.** `readguard/` chỉ đọc luồng bẩn (`dirty_*`), là dữ liệu thật mà nó thấy. Luồng sạch, nhãn
   thật (`truth_events`) và biến thể `truth` chỉ có trong `bench/`; bộ phát hiện oracle đọc nhãn thật nên nằm ở
-  `bench/oracle.py`, không ở `cg/detect/`.
+  `bench/oracle.py`, không ở `readguard/detect/`.
 - **Tất định.** Mọi lựa chọn ngẫu nhiên đi qua `numpy.random.Generator` có seed tường minh, không dùng `random`
   (test kiểm). Mỗi nguồn ngẫu nhiên có một độ lệch seed riêng:
 
@@ -206,9 +206,9 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 - **Một cổng, ba nơi dùng.** DuckDB (`ReadGuard.decide`), replay của benchmark và Trino (`TrinoGate`) đều gọi
   cùng hàm `decide_core`.
 - **Replay không chạy lại hệ thống.** Mọi kết quả cần thiết đã nằm trong `results.parquet`.
-- **Cache luồng tự hết hạn khi mã đổi.** Khóa cache gồm băm của `cg/schema.py`, `cg/state/views.py`,
+- **Cache luồng tự hết hạn khi mã đổi.** Khóa cache gồm băm của `readguard/schema.py`, `readguard/state/views.py`,
   `bench/config.py`, `bench/gen/`, `bench/reports/*.yaml` (`bench/sim.py::_KEY_SOURCES`).
-- **File tổng quan đứng trên cùng.** Trong `cg/` và `bench/`, file chi tiết không import ngược `overview.py` của
+- **File tổng quan đứng trên cùng.** Trong `readguard/` và `bench/`, file chi tiết không import ngược `overview.py` của
   chính nó (test kiểm).
 
 ## Thuật ngữ trong SPEC và tên trong code

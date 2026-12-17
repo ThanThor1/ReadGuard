@@ -271,7 +271,7 @@ def _table(header: list[str], rows: list[list[str]]) -> str:
 
 def _git() -> str:
     try:
-        # B1: kiểm từ gốc repo, trên mọi mã và cấu hình sinh ra số (cg/, bench/; đầu ra runs*/ bị .gitignore bỏ
+        # B1: kiểm từ gốc repo, trên mọi mã và cấu hình sinh ra số (readguard/, bench/; đầu ra runs*/ bị .gitignore bỏ
         # qua). Trước B1 lệnh kiểm `reports`, `configs` ở thư mục hiện tại, không còn đúng sau khi tách bốn folder.
         root = str(BENCH_DIR.parent)
         h = subprocess.run(
@@ -281,12 +281,12 @@ def _git() -> str:
             check=True,
         ).stdout.strip()
         dirty = subprocess.run(
-            ["git", "-C", root, "status", "--porcelain", "--", "cg", "bench"],
+            ["git", "-C", root, "status", "--porcelain", "--", "readguard", "bench"],
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-        return h + (" (có thay đổi chưa commit trong cg/ hoặc bench/)" if dirty else "")
+        return h + (" (có thay đổi chưa commit trong readguard/ hoặc bench/)" if dirty else "")
     except Exception:  # noqa: BLE001
         return "—"
 

@@ -20,13 +20,13 @@ import pandas as pd
 
 from bench.config import dump_config
 from bench.sim import Simulation, cache_ready, variant_schema, write_stream_cache
-from cg import schema as S
-from cg.clock import PhaseClock
-from cg.detect.base import NO_STATS, Incident, IncidentStats
-from cg.engines.duck import run_report_json
-from cg.gate.lineage import columns_read, tables_read
-from cg.overview import BatchState
-from cg.state.views import CLEAN_VARIANTS
+from readguard import schema as S
+from readguard.clock import PhaseClock
+from readguard.detect.base import NO_STATS, Incident, IncidentStats
+from readguard.engines.duck import run_report_json
+from readguard.gate.lineage import columns_read, tables_read
+from readguard.overview import BatchState
+from readguard.state.views import CLEAN_VARIANTS
 
 OUTPUT_FILES = [
     "results.parquet",
@@ -241,7 +241,7 @@ def simulate_batch(sim: Simulation, B: int) -> BatchState:
     with clock("apply"):
         # bench/sim.py: luồng sạch (đáp án) cập nhật song song
         sim.apply_truth(B, events)
-    # cg/overview.py: sản phẩm nhận lô của luồng bẩn: phát hiện → áp lô → đóng sự cố → thống kê
+    # readguard/overview.py: sản phẩm nhận lô của luồng bẩn: phát hiện → áp lô → đóng sự cố → thống kê
     st = sim.gate.ingest(B, events.events["dirty"] if events is not None else None)
     st.timing = {
         "gen": clock.seconds["gen"],

@@ -12,9 +12,9 @@ from bench.run import RunRecorder
 from bench.thuc_nghiem import bao_cao as BC
 from bench.thuc_nghiem import do_luong as D
 from bench.thuc_nghiem import kich_ban as K
-from cg import schema as S
-from cg.gate import deviation as dv
-from cg.gate.lineage import columns_read
+from readguard import schema as S
+from readguard.gate import deviation as dv
+from readguard.gate.lineage import columns_read
 
 
 def test_kich_ban_theo_seed_trong_mien_va_tat_dinh():

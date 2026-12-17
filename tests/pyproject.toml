@@ -1,5 +1,5 @@
-# Kiểm thử của cả ba khối: tests/cg (sản phẩm), tests/bench (benchmark), tests/demo (cần hạ tầng demo/deploy).
-# Môi trường: uv pip install -e "./cg[trino]" -e ./bench -e ./demo -r tests/requirements.txt
+# Kiểm thử của cả ba khối: tests/readguard (sản phẩm), tests/bench (benchmark), tests/demo (cần hạ tầng demo/deploy).
+# Môi trường: uv pip install -e "./readguard[trino]" -e ./bench -e ./demo -r tests/requirements.txt
 # Chạy: python -m pytest tests
 [tool.pytest.ini_options]
 # Test của demo cần Trino + Iceberg đang chạy: mặc định bỏ qua; chạy bằng `pytest tests -m integration`.

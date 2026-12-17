@@ -4,7 +4,7 @@
 `_batch_id = 0` ở cả hai luồng (giống hệt nhau), rồi bị xóa khỏi `main` để không báo cáo nào đọc nhầm bảng
 gốc thay cho khung nhìn. Các bảng tĩnh (`part`, `partsupp`, …) nằm lại `main`.
 
-Trạng thái của luồng bẩn (cái ReadGuard thấy) dựng bằng `cg.state.incremental.init_state`, như ở hệ thống thật;
+Trạng thái của luồng bẩn (cái ReadGuard thấy) dựng bằng `readguard.state.incremental.init_state`, như ở hệ thống thật;
 file này chỉ thêm phần mà benchmark có: luồng sạch (đáp án), nhật ký giả lập CDC và bảng nhãn thật.
 """
 
@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bench import BENCH_DIR
-from cg import schema as S
-from cg.state.incremental import init_current, init_tracking
+from readguard import schema as S
+from readguard.state.incremental import init_current, init_tracking
 
 LOT0_TABLES = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
 _AUTO = object()

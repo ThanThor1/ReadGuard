@@ -21,14 +21,14 @@ from rgx import tlc as T2
 from rgx.runner import ben_vung, paths
 from rgx.scenario import EXP, SEED_OFFSET_SCEN
 
-from cg import config, schema
-from cg.detect.checks import SqlDetector
-from cg.gate.lineage import columns_read, tables_read
-from cg.overview import ReadGuard
-from cg.state.incremental import init_state
-from cg.state.views import create_variant
 from demo.tlc import data as D
 from demo.tlc import study as ST
+from readguard import config, schema
+from readguard.detect.checks import SqlDetector
+from readguard.gate.lineage import columns_read, tables_read
+from readguard.overview import ReadGuard
+from readguard.state.incremental import init_state
+from readguard.state.views import create_variant
 from rgx3 import methods3 as M3
 from rgx3 import reflag
 

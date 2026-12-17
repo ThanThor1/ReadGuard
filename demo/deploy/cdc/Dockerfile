@@ -6,8 +6,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY cg /app/cg
-RUN pip install --no-cache-dir "/app/cg[trino]" "pyiceberg[s3fs]==0.12.0" pyarrow==26.0.1 duckdb==2.0.0 \
+COPY readguard /app/readguard
+RUN pip install --no-cache-dir "/app/readguard[trino]" "pyiceberg[s3fs]==0.12.0" pyarrow==26.0.1 duckdb==2.0.0 \
     trino==0.340.0 pydbzengine==3.6.3.0 "psycopg[binary]==3.3.6"
 COPY bench/readguard.yaml /app/readguard.yaml
 COPY demo/__init__.py /app/demo/__init__.py

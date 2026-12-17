@@ -1,13 +1,13 @@
-# Ngữ cảnh build (gốc repo) của các image demo: readguard (cg, bench/reports, bench/readguard.yaml), cdc (thêm
-# demo/pipeline) và app (M18: cg, bench, demo, cấu hình kịch bản). Không gửi cache, kết quả chạy, dữ liệu.
+# Ngữ cảnh build (gốc repo) của các image demo: readguard (readguard/, bench/reports, bench/readguard.yaml), cdc (thêm
+# demo/pipeline) và app (M18: readguard, bench, demo, cấu hình kịch bản). Không gửi cache, kết quả chạy, dữ liệu.
 *
-!cg/
+!readguard/
 !bench/
 !demo/
 !archive/2026-11-18_pilot/configs/
 **/__pycache__
 **/*.egg-info
-cg/cg.egg-info
+readguard/readguard.egg-info
 bench/cache
 bench/runs*
 bench/hinh_thuc_nghiem

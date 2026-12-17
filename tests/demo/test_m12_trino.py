@@ -1,4 +1,4 @@
-"""M12 (SPEC §19.6) trên Trino + Iceberg: dịch vụ `cg.ops.service.serve`, thao tác lưu ở Iceberg.
+"""M12 (SPEC §19.6) trên Trino + Iceberg: dịch vụ `readguard.ops.service.serve`, thao tác lưu ở Iceberg.
 
 Kịch bản 'X' của `base_new_value`, seed 0 (lần chạy chuẩn SF 0.1): hai người bấm "Xác nhận không phải lỗi" cùng lúc
 trong khi dịch vụ đang xử lý lô 12; dịch vụ dừng sau lô 14 rồi chạy lại; "Mở lại" sau lô 16. Quyết định so với vết
@@ -42,11 +42,11 @@ def served(tmp_path_factory):
         pytest.skip(f"chưa có lần chạy DuckDB {RUN}")
     mp = pytest.MonkeyPatch()
     mp.setenv("CG_M7_NS", NS)
-    from cg.engines import trino as T
-    from cg.ops import actions as A
-    from cg.ops import iceberg as I
-    from cg.ops.service import serve
     from demo.load import INPUT_TABLES, load_trino
+    from readguard.engines import trino as T
+    from readguard.ops import actions as A
+    from readguard.ops import iceberg as I
+    from readguard.ops.service import serve
 
     cat = T.iceberg_catalog()
     for t in [*INPUT_TABLES, *T.output_tables(), I.TABLE]:

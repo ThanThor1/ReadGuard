@@ -11,10 +11,12 @@ import pandas as pd
 
 from bench.config import config_reports, load_config
 from bench.sim import variant_schema
-from cg import schema as S
-from cg.detect.base import Incident
-from cg.engines.duck import run_report
-from cg.engines.trino import (
+from demo.load import m7_dir, stage_con
+from demo.serve import same_rows
+from readguard import schema as S
+from readguard.detect.base import Incident
+from readguard.engines.duck import run_report
+from readguard.engines.trino import (
     SUS_COLS,
     WORKERS,
     create_views,
@@ -26,12 +28,10 @@ from cg.engines.trino import (
     trino_conn,
     vschema,
 )
-from cg.gate.hypotheses import default_hypotheses
-from cg.state import reference as R
-from cg.state.incremental import apply_batch, init_state
-from cg.state.views import hyp_variant
-from demo.load import m7_dir, stage_con
-from demo.serve import same_rows
+from readguard.gate.hypotheses import default_hypotheses
+from readguard.state import reference as R
+from readguard.state.incremental import apply_batch, init_state
+from readguard.state.views import hyp_variant
 
 
 def _init_lot0(con, ev) -> None:

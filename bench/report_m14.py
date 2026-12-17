@@ -344,8 +344,8 @@ def _cov_by_report(d: Data, cid: str, strategy: str) -> dict[str, tuple]:
 
 def sec_mixed(d: Data) -> str:
     from bench.config import config_reports
-    from cg import schema as S
-    from cg.gate.guarantee import range_guaranteed
+    from readguard import schema as S
+    from readguard.gate.guarantee import range_guaranteed
 
     cfg = d.cfg("base_new_value")
     reports = config_reports(cfg)
@@ -368,7 +368,7 @@ def sec_mixed(d: Data) -> str:
         "Khoảng [min, max] của cổng lấy min, max qua các giả thuyết, mỗi giả thuyết gán **cùng** một cách hiểu cho "
         "mọi dòng lỗi (§18). Nó là **khoảng độ nhạy**, không phải cận chắc chắn. SPEC §21.4 chứng minh khoảng bao "
         "trọn đáp án ngay cả khi mỗi dòng lỗi mang một nghĩa khác, với báo cáo chỉ dùng COUNT/SUM theo các dạng cho "
-        "phép (không chia, không AVG, không HAVING, không top-k); phân loại bằng sqlglot (`cg/gate/guarantee.py`). "
+        "phép (không chia, không AVG, không HAVING, không top-k); phân loại bằng sqlglot (`readguard/gate/guarantee.py`). "
         "Thí nghiệm: `new_value__mixed_70_30`, `new_value__mixed_50_50` như `base_new_value` nhưng mỗi lần trả hàng "
         "R hoặc A bị ghi thành 'X' với xác suất rate × trọng số, nên các dòng 'X' mang nghĩa thật R hoặc A.",
         "### 13.1 Phân loại 16 báo cáo theo cột lỗi của từng kiểu drift\n\n"
@@ -455,8 +455,8 @@ WAP_METRICS = [
 
 def sec_wap(d: Data) -> str:
     from bench.config import config_reports
-    from cg import schema as S
-    from cg.gate.lineage import tables_read
+    from readguard import schema as S
+    from readguard.gate.lineage import tables_read
 
     reps = config_reports(d.cfg("base_new_value"))
     schema = {t: dict(c) for t, c in S.COLS.items()}

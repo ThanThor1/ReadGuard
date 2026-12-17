@@ -40,12 +40,12 @@ def runs(tmp_path_factory):
     mp.setenv("CG_NAMESPACE", NS)
     from bench.overview import simulate_batch
     from bench.sim import Simulation, stream_cache_dir
-    from cg.detect.checks import SqlDetector
-    from cg.engines import trino as T
-    from cg.ops import iceberg as I
-    from cg.ops.service import serve
-    from cg.overview import ReadGuard
     from demo.load import INPUT_TABLES, load_trino
+    from readguard.detect.checks import SqlDetector
+    from readguard.engines import trino as T
+    from readguard.ops import iceberg as I
+    from readguard.ops.service import serve
+    from readguard.overview import ReadGuard
 
     cfg = load_config(RUN / "config.yaml")
     reports = config_reports(cfg)

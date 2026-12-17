@@ -8,8 +8,8 @@ import pandas as pd
 from bench.config import Config, DetectorCfg, DriftSpec
 from bench.overview import simulate_batch
 from bench.sim import Simulation
-from cg import schema as S
-from cg.detect.base import BaseDetector
+from readguard import schema as S
+from readguard.detect.base import BaseDetector
 
 NV = DriftSpec(
     type="new_value",

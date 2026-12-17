@@ -15,8 +15,8 @@ from bench.gen.streams import generate_logs
 from bench.overview import replay_seed, run_one, simulate_batch
 from bench.replay import RunLog
 from bench.sim import Simulation
-from cg import schema as S
-from cg.state.views import create_hyp_view, hyp_variant, schema_of
+from readguard import schema as S
+from readguard.state.views import create_hyp_view, hyp_variant, schema_of
 
 SF = 0.01
 HELD = {"clean", "pin", "hold"}

@@ -1,6 +1,6 @@
 """Postgres nguồn (OLTP) của demo đủ đường ống (M18): kết nối, bảng, và cách biến sự kiện thành câu SQL.
 
-Bảng nhật ký (`orders`, `lineitem`) lấy đúng tên cột, kiểu, khóa từ cấu hình ReadGuard đang dùng (`cg.schema`,
+Bảng nhật ký (`orders`, `lineitem`) lấy đúng tên cột, kiểu, khóa từ cấu hình ReadGuard đang dùng (`readguard.schema`,
 `bench/readguard.yaml`), `REPLICA IDENTITY FULL` để sự kiện xóa của Debezium mang cả dòng. `batch_marker` đánh dấu
 cuối mỗi lô: câu cuối của giao dịch lô B là `INSERT INTO batch_marker VALUES (B, now())`.
 
@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
-from cg import schema as S
+from readguard import schema as S
 
 PUBLICATION = "readguard_pub"
 SLOT = "readguard_slot"
@@ -45,7 +45,7 @@ class PgConfig:
 
 
 def table_ddl(table: str) -> str:
-    """`CREATE TABLE` của một bảng nhật ký theo cấu hình: kiểu của `cg.schema` (BIGINT, DECIMAL(15,2), VARCHAR, DATE,
+    """`CREATE TABLE` của một bảng nhật ký theo cấu hình: kiểu của `readguard.schema` (BIGINT, DECIMAL(15,2), VARCHAR, DATE,
     INTEGER) đều là kiểu hợp lệ của Postgres; khóa chính theo `key` của cấu hình."""
     body = ", ".join(f"{c} {t}" for c, t in S.COLS[table])
     return f"CREATE TABLE {table} ({body}, PRIMARY KEY ({', '.join(S.KEYS[table])}))"

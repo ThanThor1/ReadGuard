@@ -63,7 +63,7 @@ sẽ được áp lại. Xóa nhật ký thao tác của riêng màn 1 rồi m�
 set -a; . demo/deploy/.env; set +a
 CG_S3_KEY="$MINIO_USER" CG_S3_SECRET="$MINIO_PASSWORD" CG_NAMESPACE=cg_unit $PY -c "
 import bench
-from cg.engines.trino import iceberg_catalog
+from readguard.engines.trino import iceberg_catalog
 c = iceberg_catalog()
 c.table_exists('cg_unit.incident_actions') and c.drop_table('cg_unit.incident_actions')"
 CG_M7_NS=cg_unit $PY -m demo serve-trino $M1 --reset --until 9
@@ -144,14 +144,14 @@ Mở <http://localhost:18090/> (cổng `CG_WEB_PORT`). Trang tự tải lại m�
    có thêm M dòng nghi lỗi", nút **Mở lại**. Lô 10–12 trên lưới không đổi: thao tác không sửa ngược.
 4. (Tùy chọn) Bấm **Mở lại**, nạp thêm một lô: báo cáo quay lại "Hoàn tác" như trước khi xác nhận.
 
-Lệnh tương đương không cần web: `$PY -m cg incident accept l_returnflag@10 --by Lan --reason "…"`,
-`$PY -m cg incident reopen …`, `$PY -m cg incident list` (cùng hàm với nút bấm).
+Lệnh tương đương không cần web: `$PY -m readguard incident accept l_returnflag@10 --by Lan --reason "…"`,
+`$PY -m readguard incident reopen …`, `$PY -m readguard incident list` (cùng hàm với nút bấm).
 
 **Làm lại từ đầu** (xóa sổ sách của dịch vụ, nạp lại dữ liệu, xóa nhật ký thao tác):
 
 ```bash
 cd demo/deploy && docker compose rm -sf readguard && docker volume rm cg-m7_cgstate && cd ../..
-CG_NAMESPACE=cg_svc $PY -c "from cg.ops.iceberg import drop; drop()"
+CG_NAMESPACE=cg_svc $PY -c "from readguard.ops.iceberg import drop; drop()"
 CG_NAMESPACE=cg_svc $PY -m demo load-trino --run archive/2026-11-18_pilot/runs/base_new_value/seed=0 --until 12 --reset --logs-only
 cd demo/deploy && docker compose up -d readguard
 ```

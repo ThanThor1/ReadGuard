@@ -16,7 +16,7 @@ from rgx.gen import ExpGenerator  # noqa: E402
 from bench.config import config_reports  # noqa: E402
 from bench.run import simulate_batch  # noqa: E402
 from bench.sim import Simulation  # noqa: E402
-from cg.state.views import create_variant  # noqa: E402
+from readguard.state.views import create_variant  # noqa: E402
 
 LOAI = ["new_value", "unit", "null"]
 

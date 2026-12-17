@@ -16,11 +16,11 @@ from dataclasses import dataclass, field
 from bench.config import config_reports
 from bench.run import simulate_batch
 from bench.sim import Simulation, variant_schema
-from cg import schema as S
-from cg.engines.duck import run_report
-from cg.gate.hypotheses import default_hypotheses
-from cg.gate.lineage import columns_read, tables_read
-from cg.state.views import clean_schema_for, create_variant, hyp_variant, schema_of
+from readguard import schema as S
+from readguard.engines.duck import run_report
+from readguard.gate.hypotheses import default_hypotheses
+from readguard.gate.lineage import columns_read, tables_read
+from readguard.state.views import clean_schema_for, create_variant, hyp_variant, schema_of
 from rgx.gen import ExpGenerator
 from rgx.scenario import Scen, config, draw
 

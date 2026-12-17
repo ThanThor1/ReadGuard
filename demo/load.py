@@ -3,7 +3,7 @@
 - `stage`: sinh lại lần chạy (cùng cấu hình, cùng seed, dùng cache luồng nếu có) → `<run>/m7/stage/`: log hai luồng,
   sự kiện nghi lỗi và sự cố (đầu ra của bộ phát hiện), bảng tĩnh.
 - `load_trino`: đẩy dữ liệu đã stage vào namespace Iceberg bằng PyIceberg, mỗi lô một snapshot gắn tag `b<B>`: các
-  bảng đầu vào của `cg.engines.trino.TrinoGate`, cộng `truth_lineitem`, `truth_orders` (trạng thái sạch, chỉ để demo
+  bảng đầu vào của `readguard.engines.trino.TrinoGate`, cộng `truth_lineitem`, `truth_orders` (trạng thái sạch, chỉ để demo
   vẽ đáp án; ReadGuard không đọc).
 """
 
@@ -20,8 +20,8 @@ import pandas as pd
 from bench.config import load_config
 from bench.overview import simulate_batch
 from bench.sim import Simulation, stream_cache_dir
-from cg import schema as S
-from cg.engines.trino import (
+from readguard import schema as S
+from readguard.engines.trino import (
     INC_COLS,
     SUS_COLS,
     duck_arrow,
@@ -31,7 +31,7 @@ from cg.engines.trino import (
     table,
     tag,
 )
-from cg.state import reference as R
+from readguard.state import reference as R
 
 INPUT_TABLES = [
     "dirty_lineitem_log",

@@ -6,5 +6,5 @@
 - `compare.py`: bảng `report_compare` cho dashboard (đáp án do ứng dụng tính, số của cổng do dịch vụ ghi);
 - `check.py`: kiểm tra cầu nối với benchmark (nhật ký và quyết định phải trùng đường DuckDB).
 
-Module này không import `bench` ở mức package: container `cdc` chỉ có `cg` và `demo/pipeline`.
+Module này không import `bench` ở mức package: container `cdc` chỉ có `readguard` và `demo/pipeline`.
 """

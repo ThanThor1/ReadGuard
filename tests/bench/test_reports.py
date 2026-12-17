@@ -6,12 +6,12 @@ from bench import BENCH_DIR
 from bench.config import Config
 from bench.overview import simulate_batch
 from bench.sim import Simulation
-from cg import schema as S
-from cg.detect.base import Incident
-from cg.engines.duck import run_report
-from cg.gate.hypotheses import default_hypotheses
-from cg.gate.lineage import columns_read
-from cg.reports.registry import load_reports
+from readguard import schema as S
+from readguard.detect.base import Incident
+from readguard.engines.duck import run_report
+from readguard.gate.hypotheses import default_hypotheses
+from readguard.gate.lineage import columns_read
+from readguard.reports.registry import load_reports
 
 IDS = [
     "avg_discount",

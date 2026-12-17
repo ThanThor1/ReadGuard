@@ -6,11 +6,11 @@ Mẫu nhỏ chỉ để kiểm đường đi của dữ liệu thật qua sản 
 import duckdb
 import pytest
 
-from cg import schema
-from cg.reports.registry import load_reports
 from demo.tlc import data as D
 from demo.tlc import report as R
 from demo.tlc import study as S
+from readguard import schema
+from readguard.reports.registry import load_reports
 
 
 @pytest.fixture(scope="module")

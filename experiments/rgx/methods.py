@@ -1,6 +1,6 @@
 """Dựng cái mỗi phương pháp HIỂN THỊ từ một `Run` (Bước 5) và ghi từng cặp (phương pháp, báo cáo, lô).
 
-ReadGuard gọi đúng `cg.gate.decide.decide_core` của sản phẩm. Các biến thể ablation:
+ReadGuard gọi đúng `readguard.gate.decide.decide_core` của sản phẩm. Các biến thể ablation:
 - noCLEAN: quyết định của ReadGuard, mọi `clean` đổi thành `pin`;
 - noPASS: không phép thử độ nhạy: `clean` nếu đủ điều kiện CLEAN, không thì `pin`;
 - noFULL: bỏ lọc lineage, mọi báo cáo đi qua phép thử độ nhạy với mọi sự cố đang mở.
@@ -12,11 +12,11 @@ import json
 import time
 from contextlib import contextmanager
 
-import cg.gate.decide as D
+import readguard.gate.decide as D
 from bench.thuc_nghiem.do_luong import lech_khong_cat
-from cg import schema as S
-from cg.gate import deviation as dv
-from cg.gate.hypotheses import report_hypotheses
+from readguard import schema as S
+from readguard.gate import deviation as dv
+from readguard.gate.hypotheses import report_hypotheses
 from rgx.record import Run
 from rgx.scenario import EPS, TAIL
 

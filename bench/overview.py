@@ -1,4 +1,4 @@
-"""Benchmark trong một trang. Đọc `cg/overview.py` trước (sản phẩm), rồi file này (cách đánh giá sản phẩm).
+"""Benchmark trong một trang. Đọc `readguard/overview.py` trước (sản phẩm), rồi file này (cách đánh giá sản phẩm).
 
 Để biết ReadGuard tốt tới đâu cần đáp án, mà dữ liệu thật không có. Benchmark tự sinh dữ liệu (SPEC §5): mỗi lần
 chạy sinh hai luồng cùng seed, luồng sạch (đáp án) và luồng bẩn (có drift chèn vào). ReadGuard chỉ thấy luồng bẩn,
@@ -83,7 +83,7 @@ def replay_seed(
     for combo in all_combos() if combos is None else combos:
         # nothing, alert_only, cb_single, cb_branch, pin_only, gate_*, lin_clean, hyp_pin (§11.2)
         for strategy in STRATEGIES:
-            # mỗi lô, mỗi báo cáo đang hiện gì (cổng: cg/gate/decide.py::decide_core)
+            # mỗi lô, mỗi báo cáo đang hiện gì (cổng: readguard/gate/decide.py::decide_core)
             shown = rp.play(strategy, combo)
             # err_mean, unnecessary_holds, wrong_unlabeled, … (§11.4)
             rows += rp.metrics(shown, strategy, combo)

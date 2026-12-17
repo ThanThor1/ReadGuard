@@ -1,10 +1,10 @@
 # Ứng dụng nghiệp vụ + trang điều khiển của demo đủ đường ống (M18): sinh luồng của bộ mô phỏng, ghi vào source-db mỗi
 # lô một giao dịch, cổng 18095. Ngữ cảnh build là gốc repo (.dockerignore ở gốc). Ba lệnh đầu giống hệt image readguard
-# nên dùng chung lớp (không tốn thêm đĩa cho cg và thư viện của nó).
+# nên dùng chung lớp (không tốn thêm đĩa cho readguard và thư viện của nó).
 FROM python:3.11.11-slim
 WORKDIR /app
-COPY cg /app/cg
-RUN pip install --no-cache-dir "/app/cg[trino,web]"
+COPY readguard /app/readguard
+RUN pip install --no-cache-dir "/app/readguard[trino,web]"
 RUN pip install --no-cache-dir "psycopg[binary]==3.3.6" matplotlib \
  && python -c "import duckdb; duckdb.connect().execute('INSTALL tpch')"
 COPY bench /app/bench

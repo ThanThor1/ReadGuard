@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from cg import config, schema
-from cg.gate.lineage import columns_read
 from demo.tlc import study as ST
+from readguard import config, schema
+from readguard.gate.lineage import columns_read
 
 BIEN_THE = [  # (tên, operator_delay, τ của ReadGuard)
     ("truoc", None, "contract"),

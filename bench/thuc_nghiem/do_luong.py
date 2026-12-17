@@ -15,8 +15,8 @@ import yaml
 
 from bench import BENCH_DIR
 from bench.replay import Replayer, RunLog, Shown
-from cg import schema as S
-from cg.gate import deviation as dv
+from readguard import schema as S
+from readguard.gate import deviation as dv
 
 EPS = 0.01  # ε của kế hoạch
 TOL = 1e-9  # so sánh số theo SPEC §0.7
@@ -43,7 +43,7 @@ def nhan(path: Path = NHAN_FILE) -> dict[str, dict[str, str]]:
     return {col: {r: k for k in ("b", "c") for r in (v.get(k) or [])} for col, v in raw.items()}
 
 
-# ---- lệch không cắt (giá trị cắt dùng cg.gate.deviation.deviation_rows) -------------------------------------
+# ---- lệch không cắt (giá trị cắt dùng readguard.gate.deviation.deviation_rows) -------------------------------------
 def _max_rel(ra: dict, rb: dict, cols: list[str]) -> float:
     m = 0.0
     for c in cols:

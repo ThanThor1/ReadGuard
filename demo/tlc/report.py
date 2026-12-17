@@ -10,9 +10,9 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from cg.reports.registry import load_reports
 from demo.tlc import data as D
 from demo.tlc import study as S
+from readguard.reports.registry import load_reports
 
 OUT = D.TLC_DIR / "BAO_CAO_TLC.md"
 SCENARIOS = [

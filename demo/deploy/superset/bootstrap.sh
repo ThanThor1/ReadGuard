@@ -1,5 +1,5 @@
 #!/bin/bash
-# Khởi tạo Superset lần đầu (idempotent) rồi chạy web server. Dashboard tạo bằng `cg superset` sau khi có dữ liệu.
+# Khởi tạo Superset lần đầu (idempotent) rồi chạy web server. Dashboard tạo bằng `build_dashboard.py` sau khi có dữ liệu.
 set -e
 superset db upgrade
 superset fab create-admin --username admin --firstname Admin --lastname CG \
