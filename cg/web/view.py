@@ -23,30 +23,31 @@ from cg.ops.signature import DRIFT_TEXT
 # Bộ phát hiện đang chạy (`detector` của cấu hình) → tên hiển thị ở đầu trang.
 DETECTOR_TEXT = {"rules": "bộ luật của ReadGuard", "gx": "Great Expectations"}
 
-# Kiểu lỗi → luật đã báo lỗi, bằng lời; với Great Expectations ghi kèm tên expectation (cg/detect/gx.py).
+# Kiểu lỗi → luật đã báo lỗi, bằng lời. Với Great Expectations, mọi luật là câu SQL của khối `gx` trong
+# readguard.yaml, chạy bằng UnexpectedRowsExpectation (cg/detect/gx.py); ghi kèm tên luật (rows, lot).
+GX_EXPECTATION = "UnexpectedRowsExpectation (Great Expectations)"
 _RULE = {
-    "new_value": ("ExpectColumnValuesToBeInSet", "giá trị phải thuộc tập giá trị đã thấy ở lô 0"),
-    "unit": (
-        "ExpectColumnValuesToBeBetween",
-        "tỉ số r = giá trị ÷ đơn vị tính ÷ giá đơn vị chuẩn của nhóm phải nhỏ hơn ngưỡng (mặc định 5 lần)",
-    ),
-    "null_spike": (
-        "ExpectColumnValuesToNotBeNull",
-        "ô không được trống khi tỉ lệ ô trống tăng vọt so với lô 0",
-    ),
+    "new_value": "giá trị phải thuộc tập giá trị đã thấy ở lô 0",
+    "unit": "tỉ số r = giá trị ÷ đơn vị tính ÷ giá đơn vị chuẩn của nhóm phải nhỏ hơn ngưỡng (mặc định 5 lần)",
+    "null_spike": "ô không được trống khi tỉ lệ ô trống tăng vọt so với lô 0",
 }
+_LOT = "trung vị r của cả lô vượt 1,05 hai lô liên tiếp (không chỉ ra được dòng nào lỗi)"
 
 
 def rule_text(drift_type: str, certainty: str, detector: str | None) -> str:
-    """Luật nào đã mở sự cố, bằng lời. Sự cố 'low' của kiểu đổi đơn vị đến từ luật mức lô (không chỉ ra dòng nào),
-    luật này nằm trong ReadGuard, không phải một expectation."""
+    """Luật nào đã mở sự cố, bằng lời. Sự cố 'low' của kiểu đổi đơn vị đến từ luật mức lô (không chỉ ra dòng nào):
+    với bộ luật dựng sẵn, luật này nằm trong ReadGuard; với GX, đó là luật SQL `lot` của đội dữ liệu."""
+    gx = detector == "gx"
     if drift_type == "unit" and certainty == "low":
         return (
-            "luật mức lô của ReadGuard: trung vị r của cả lô vượt 1,05 hai lô liên tiếp "
-            "(không chỉ ra được dòng nào lỗi)"
+            f"{GX_EXPECTATION}, luật SQL lot: {_LOT}"
+            if gx
+            else f"luật mức lô của ReadGuard: {_LOT}"
         )
-    name, text = _RULE.get(drift_type, ("", drift_type))
-    return f"{name} (Great Expectations): {text}" if detector == "gx" and name else text
+    text = _RULE.get(drift_type, drift_type)
+    if gx and drift_type in _RULE:
+        return f"{GX_EXPECTATION}, luật SQL rows: {text}"
+    return text
 
 
 # Chế độ → (tên hiển thị bằng lời thường, màu nền, màu chữ). Mã chế độ (SPEC §21.10) vẫn hiện ở phần chi tiết và khi

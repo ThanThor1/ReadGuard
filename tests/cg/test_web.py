@@ -501,13 +501,14 @@ def test_hien_bo_phat_hien_va_luat_da_bao_loi(web):
         assert "Bộ phát hiện: <b>Great Expectations</b>" in get(u + "/")
         page = get(u + "/su-co/" + urllib.parse.quote(INC))
         assert "Luật đã báo lỗi" in page
-        assert "ExpectColumnValuesToBeInSet (Great Expectations)" in page
+        assert "UnexpectedRowsExpectation (Great Expectations), luật SQL rows" in page
     finally:
         server.should_exit = True
 
 
 def test_luat_bang_loi():
-    assert V.rule_text("unit", "high", "gx").startswith("ExpectColumnValuesToBeBetween (Great")
+    assert V.rule_text("unit", "high", "gx").startswith("UnexpectedRowsExpectation (Great")
     assert V.rule_text("unit", "high", "rules").startswith("tỉ số r")
-    # sự cố 'low' của đổi đơn vị đến từ luật mức lô, không phải expectation
-    assert "luật mức lô" in V.rule_text("unit", "low", "gx")
+    # sự cố 'low' của đổi đơn vị đến từ luật mức lô: của ReadGuard (rules), luật SQL lot (gx)
+    assert "luật SQL lot" in V.rule_text("unit", "low", "gx")
+    assert "luật mức lô của ReadGuard" in V.rule_text("unit", "low", "rules")

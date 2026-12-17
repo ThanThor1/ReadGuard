@@ -5,7 +5,7 @@ FROM python:3.11.11-slim
 WORKDIR /app
 COPY cg /app/cg
 # Great Expectations (cg[gx]) là bộ phát hiện của demo; ghim bản đã kiểm (DECISIONS.md).
-RUN pip install --no-cache-dir "/app/cg[trino,web,gx]" "great_expectations==1.25.0"
+RUN pip install --no-cache-dir "/app/cg[trino,web,gx]" "great_expectations==1.25.0" "sqlalchemy==2.1.10" "duckdb-engine==0.17.0"
 COPY bench/reports /app/reports
 COPY bench/readguard.yaml /app/readguard.yaml
 ENV CG_TRINO_HOST=trino CG_TRINO_PORT=8080 CG_ICEBERG_REST=http://iceberg-rest:8181 \

@@ -204,12 +204,14 @@ def violations(con, relation: str, inc: Incident) -> int:
     return 0
 
 
-def residual(con, inc: Incident, relation: str) -> int:
+def residual(con, inc: Incident, relation: str, detector=None) -> int:
     """Phần dư (§7.1, C5): số dòng của một khung nhìn sạch (`v_revert`, `v_drop` hoặc `v_revert_event`) vẫn vi
     phạm luật của kiểu drift. Mỗi chiến lược kiểm trên khung nhìn của chính nó (C13). null_spike không tính (luôn
-    `approx` nên luôn `pin`)."""
+    `approx` nên luôn `pin`). `detector`: kiểm bằng luật của bộ phát hiện đó (`violations`); None = luật mặc định."""
     if inc.drift_type == "null_spike":
         return 0
+    if detector is not None:
+        return detector.violations(con, relation, inc)
     return violations(con, relation, inc)
 
 
@@ -230,13 +232,14 @@ def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
     return sus
 
 
-def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
+def incident_stats(con, incidents: list[Incident], detector=None) -> dict[str, IncidentStats]:
     """Trạng thái cuối lô của mỗi sự cố đang mở: lan rộng chưa, bao nhiêu dòng nghi lỗi, phần dư của từng khung
     nhìn sạch (§7.1).
 
     Mục đích: cho bước 2 quyết định clean hay pin. Khung nhìn sạch chỉ đáng tin khi lỗi không lan rộng (hơn nửa
     bảng nghi lỗi thì "hoàn tác" gần như là dữ liệu cũ) và phần dư bằng 0 (không còn dòng sai bộ phát hiện bỏ sót).
-    Trong luồng: cuối `ReadGuard.ingest`, sau khi áp lô và đóng sự cố.
+    Trong luồng: cuối `ReadGuard.ingest`, sau khi áp lô và đóng sự cố. `detector`: phần dư kiểm bằng luật của bộ
+    phát hiện đó (bộ gx chạy luật SQL của đội dữ liệu); None = luật mặc định `violations`.
     """
     out = {}
     if not incidents:
@@ -252,7 +255,7 @@ def incident_stats(con, incidents: list[Incident]) -> dict[str, IncidentStats]:
             # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
             total > 0 and n / total > 0.5,
             int(n),
-            *(residual(con, inc, f"{VARIANT_SCHEMA[v]}.{T}") for v in CLEAN_VARIANTS),
+            *(residual(con, inc, f"{VARIANT_SCHEMA[v]}.{T}", detector) for v in CLEAN_VARIANTS),
         )
     return out
 
@@ -339,12 +342,17 @@ class BaseDetector:
             # (a) không còn dòng nghi lỗi; (b) đã qua lô sửa và kiểm lại toàn bộ dữ liệu không còn vi phạm.
             ok = n == 0
             if not ok and self.fix_batch is not None and B >= self.fix_batch:
-                ok = violations(con, cur, inc) == 0
+                ok = self.violations(con, cur, inc) == 0
             if ok:
                 inc.end_batch = B
                 self.closed.append(inc)
                 del self.open[col]
         return self.open_incidents()
+
+    def violations(self, con, relation: str, inc: Incident) -> int:
+        """Số dòng của `relation` vi phạm luật của sự cố (đóng sự cố, phần dư). Mặc định: luật dựng sẵn theo kiểu
+        drift (`violations`); bộ phát hiện có luật riêng (gx) thì thay hàm này."""
+        return violations(con, relation, inc)
 
     def open_incidents(self) -> list[Incident]:
         """Sự cố đang mở, theo thứ tự tên cột (để kết quả tất định)."""

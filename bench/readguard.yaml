@@ -40,3 +40,57 @@ monitor:
     l_extendedprice: {rule: unit, per: l_quantity, group: l_partkey, reference: {table: part, key: p_partkey, column: p_retailprice}}
     l_discount: {rule: null_spike}
 detector: external   # benchmark truyền bộ phát hiện của mình (OracleDetector hoặc RulesDetector)
+
+# Luật của bộ phát hiện gx (SPEC §7.5): Great Expectations chạy từng câu SQL bằng UnexpectedRowsExpectation; câu SQL
+# trả về dòng nào thì dòng đó vi phạm. {batch}: dữ liệu đang kiểm; {log}: nhật ký lineitem; {lot}: số lô.
+# Quy ước của GX: câu không có JOIN thì không đặt bí danh cho {batch} (GX tự đặt); có JOIN thì phải đặt.
+# Cùng ngưỡng với bộ luật dựng sẵn (cg/config.py): đổi đơn vị ≥ 5 lần, trung vị lô > 1,05 hai lô liền; NULL vượt lô 0
+# quá 0,10 (mở) / 0,01 (đóng).
+gx:
+  setup:
+    # Mốc giá đơn vị của từng sản phẩm: trung vị ở lô 0; sản phẩm chưa bán ở lô 0 lấy giá niêm yết.
+    - |
+      CREATE OR REPLACE TABLE gx_moc_gia AS
+      SELECT coalesce(m.l_partkey, p.p_partkey) AS l_partkey,
+             coalesce(m.gia, CAST(p.p_retailprice AS DOUBLE)) AS gia
+      FROM (SELECT l_partkey, median(l_extendedprice / l_quantity) AS gia
+            FROM {log} WHERE _batch_id = 0 GROUP BY 1) m
+      FULL JOIN main.part p ON p.p_partkey = m.l_partkey
+  rules:
+    l_returnflag:
+      rows: |
+        SELECT * FROM {batch}
+        WHERE l_returnflag IS NOT NULL
+          AND l_returnflag NOT IN (SELECT l_returnflag FROM {log}
+                                     WHERE _batch_id = 0 AND l_returnflag IS NOT NULL)
+    l_extendedprice:
+      rows: |
+        SELECT * FROM (
+          SELECT b.*, (CAST(b.l_extendedprice AS DOUBLE) / CAST(b.l_quantity AS DOUBLE)) / g.gia AS factor
+          FROM {batch} b LEFT JOIN gx_moc_gia g ON g.l_partkey = b.l_partkey
+          WHERE b.l_extendedprice IS NOT NULL AND b.l_quantity IS NOT NULL
+        ) WHERE factor >= 5
+      lot: |
+        WITH r AS (
+          SELECT b._batch_id AS lo,
+                 (CAST(b.l_extendedprice AS DOUBLE) / CAST(b.l_quantity AS DOUBLE)) / g.gia AS r
+          FROM {batch} b LEFT JOIN gx_moc_gia g ON g.l_partkey = b.l_partkey
+          WHERE b._batch_id IN ({lot} - 1, {lot}) AND b._op IN ('c', 'u')
+            AND b.l_extendedprice IS NOT NULL AND b.l_quantity IS NOT NULL),
+        t AS (SELECT lo, median(r) AS med FROM r GROUP BY lo)
+        SELECT med AS factor FROM t
+        WHERE lo = {lot} AND {lot} >= 2 AND med > 1.05
+          AND (SELECT med FROM t WHERE lo = {lot} - 1) > 1.05
+    l_discount:
+      lot: |
+        SELECT 1 AS lech FROM (
+          SELECT avg(CASE WHEN l_discount IS NULL THEN 1 ELSE 0 END) AS ti_le
+          FROM {batch} WHERE _batch_id = {lot} AND _op = 'c') x
+        WHERE x.ti_le > (SELECT avg(CASE WHEN l_discount IS NULL THEN 1 ELSE 0 END)
+                         FROM {batch} WHERE _batch_id = 0) + 0.10
+      rows: SELECT * FROM {batch} WHERE l_discount IS NULL
+      table: |
+        SELECT 1 AS lech FROM (
+          SELECT avg(CASE WHEN l_discount IS NULL THEN 1 ELSE 0 END) AS ti_le FROM {batch}) x
+        WHERE x.ti_le > (SELECT avg(CASE WHEN l_discount IS NULL THEN 1 ELSE 0 END)
+                         FROM {log} WHERE _batch_id = 0) + 0.01

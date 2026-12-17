@@ -133,7 +133,7 @@ class ReadGuard:
             # detect/base.py::BaseDetector.after_apply: đóng sự cố khi dữ liệu đã sạch (§7.1)
             incidents = self.detector.after_apply(B, self.con)
             # detect/base.py: lỗi lan rộng, phần dư của mỗi khung nhìn sạch (bước 2 dùng để chọn clean hay pin)
-            stats = incident_stats(self.con, incidents)
+            stats = incident_stats(self.con, incidents, self.detector)
         st = BatchState(B, incidents, sus, stats, dict(clock.seconds))
         self._last_incidents = list(incidents)
         if self.ops is not None:

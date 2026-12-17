@@ -69,7 +69,7 @@ class LocalDetection:
             sus = record_suspects(con, suspects)
             apply_batch(con, "dirty", b, ev, sus)
             incidents = self.detector.after_apply(b, con)
-            stats = incident_stats(con, incidents)
+            stats = incident_stats(con, incidents, self.detector)
 
         rows = [
             {

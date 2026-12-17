@@ -1,4 +1,5 @@
-"""Bộ phát hiện dùng Great Expectations (SPEC §7.5): tương đương RulesDetector, và cg chạy được khi chưa cài GX.
+"""Bộ phát hiện dùng Great Expectations (SPEC §7.5): luật SQL của khối gx chạy bằng UnexpectedRowsExpectation cho
+kết quả tương đương RulesDetector (cùng ngưỡng), và cg chạy được khi chưa cài GX.
 
 Test tương đương bỏ qua nếu chưa cài GX (`pytest.importorskip`); test "thiếu thư viện" luôn chạy (giả lập thiếu GX).
 """
@@ -8,6 +9,7 @@ import sys
 
 import duckdb
 import pytest
+import yaml
 from test_shop import CFG, LAST, PRICES, REPORTS, Shop
 
 from bench.config import config_reports
@@ -121,10 +123,15 @@ def test_tuong_duong_benchmark(gx, nhanh):
 
 def test_gx_luu_va_nap_lai_duoc(gx):
     """LocalDetection (Trino) lưu bộ phát hiện bằng pickle sau mỗi lô: phần GX không lưu, tạo lại khi nạp."""
-    d = gx()
-    d.base, d.null_rate0 = {"c": {"known_values": ["A"]}}, {"c": 0.1}
-    d2 = pickle.loads(pickle.dumps(d))
-    assert d2.base == d.base and d2.null_rate0 == d.null_rate0 and d2._bd is None
+    old = schema._cfg
+    schema.use(config.load(ROOT / "bench" / "readguard.yaml"))
+    try:
+        d = gx()
+        d.base, d._ds = {"c": {"known_values": ["A"]}}, ("ket noi", "nguon", {})
+        d2 = pickle.loads(pickle.dumps(d))
+        assert d2.base == d.base and d2._ds is None and d2._gxe is not None
+    finally:
+        schema._cfg = old
 
 
 def test_cau_hinh_nhan_gx_va_bao_loi_tieng_viet():
@@ -165,52 +172,104 @@ def test_cg_chay_duoc_khi_khong_co_gx(monkeypatch, capsys):
 
 @pytest.mark.parametrize(
     "nhanh, can",
-    [
-        ("tn3b_luat_x2", {"ExpectColumnValuesToBeBetween", "ExpectColumnMedianToBeBetween"}),
-        ("tn2_null_spike", {"ExpectColumnValuesToNotBeNull"}),
-    ],
+    [("tn3b_luat_x2", {"lot"}), ("tn2_null_spike", {"rows", "lot"})],
 )
-def test_tin_hieu_theo_lo_do_gx_quyet_dinh(gx, nhanh, can, monkeypatch):
-    """Luật mức lô (unit) và điều kiện mở sự cố NULL cũng chạy bằng expectation của GX, không chỉ bước theo dòng.
+def test_tin_hieu_do_luat_sql_qua_gx_quyet_dinh(gx, nhanh, can, monkeypatch):
+    """Mọi tín hiệu (theo dòng, theo lô, đóng sự cố, phần dư) là luật SQL của khối gx, chạy bằng
+    UnexpectedRowsExpectation của GX.
 
-    Đảo kết quả của expectation theo lô thì quyết định của bộ phát hiện đổi theo: chứng tỏ tín hiệu đến từ GX.
-    Vá vào đúng lớp mà bộ mô phỏng dùng (`type(sim.detector)`): test khác có thể đã nạp lại module `cg.detect.gx`.
+    Ghi lại luật nào đã chạy; rồi cho luật `lot` luôn "đạt" thì không còn sự cố nào: chứng tỏ tín hiệu mức lô đến
+    từ luật đó. Vá vào đúng lớp mà bộ mô phỏng dùng (`type(sim.detector)`).
     """
     cfg = cau_hinh(BY_ID[nhanh], 0)
     cfg.sf, cfg.detector.kind = 0.01, "gx"
     if "x2" in nhanh:
         cfg.drift.rate = 1.0  # 30% dòng ×2 không đẩy trung vị lô lên; luật mức lô cần mọi dòng lỗi
 
-    def chay(validate):
+    def chay(check):
         with Simulation(cfg, 0) as sim:
             cls = type(sim.detector)
             assert cls.__name__ == "GXDetector"
-            goc = cls._validate
+            goc = cls.check
+            luat = {
+                sql: (col, k)
+                for col, r in schema.config().gx["rules"].items()
+                for k, sql in r.items()
+            }
             monkeypatch.setattr(
-                cls, "_validate", lambda self, *a, **k: validate(goc, self, *a, **k)
+                cls,
+                "check",
+                lambda self, con, rel, sql, rows=False: check(
+                    goc, luat[sql], self, con, rel, sql, rows
+                ),
             )
             for B in range(cfg.n_batches + 1):
                 simulate_batch(sim, B)
             monkeypatch.undo()
             return {i.drift_type for i in sim.detector.closed + sim.detector.open_incidents()}
 
-    dung: list[str] = []
+    dung: set = set()
 
-    def ghi(goc, self, df, exp, result_format=None):
-        dung.append(type(exp).__name__)
-        return goc(self, df, exp, result_format)
+    def ghi(goc, ten, self, con, rel, sql, rows):
+        n, got = goc(self, con, rel, sql, rows)
+        if n:
+            dung.add(ten[1])
+        return n, got
 
     assert chay(ghi) == {"unit" if "x2" in nhanh else "null_spike"}
-    assert can <= set(dung)
+    assert can <= dung
 
-    # Expectation theo lô luôn "đạt" → không còn sự cố nào (×2 không có dòng nào vượt ngưỡng 5).
-    class Dat:
-        success = True
-        result = {"observed_value": 1.0}
+    def lo_luon_dat(goc, ten, self, con, rel, sql, rows):
+        return (0, []) if ten[1] == "lot" else goc(self, con, rel, sql, rows)
 
-    def luon_dat(goc, self, df, exp, result_format=None):
-        if type(exp).__name__ == "ExpectColumnMedianToBeBetween" or getattr(exp, "mostly", 1) < 1:
-            return Dat()
-        return goc(self, df, exp, result_format)
+    assert chay(lo_luon_dat) == set()
 
-    assert chay(luon_dat) == set()
+
+def test_gx_tra_du_dong_vi_pham_khi_qua_200(gx):
+    """GX chỉ trả 200 dòng mẫu; bộ phát hiện vẫn phải có đủ mọi dòng vi phạm (để khung nhìn sạch loại đúng dòng)."""
+    old = schema._cfg
+    schema.use(config.load(ROOT / "bench" / "readguard.yaml"))
+    try:
+        con = duckdb.connect()
+        con.execute("CREATE TABLE t AS SELECT i AS _lsn, i % 3 AS x FROM range(1000) r(i)")
+        d = gx()
+        n, rows = d.check(con, "t", "SELECT * FROM {batch} WHERE x = 0", rows=True)
+        assert n == 334 and sorted(r["_lsn"] for r in rows) == list(range(0, 1000, 3))
+        n, rows = d.check(con, "t", "SELECT * FROM {batch} WHERE x = 5", rows=True)
+        assert (n, rows) == (0, [])
+        with pytest.raises(RuntimeError, match="Luật GX lỗi"):
+            d.check(con, "t", "SELECT * FROM {batch} WHERE khong_co_cot = 1")
+    finally:
+        schema._cfg = old
+
+
+def test_cau_hinh_gx_bao_loi_tieng_viet():
+    raw = config.load(ROOT / "bench" / "readguard.yaml")
+    d = yaml.safe_load((ROOT / "bench" / "readguard.yaml").read_text(encoding="utf-8"))
+    assert raw.gx["rules"]["l_discount"]["table"]
+
+    def loi(sua, khop):
+        x = yaml.safe_load(yaml.safe_dump(d))
+        sua(x["gx"])
+        with pytest.raises(config.ConfigError, match=khop):
+            config.from_dict(x)
+
+    loi(lambda g: g["rules"].pop("l_returnflag"), "thiếu luật")
+    loi(lambda g: g["rules"]["l_discount"].pop("lot"), "cần luật `lot`")
+    loi(lambda g: g["rules"]["l_returnflag"].update(lot="SELECT 1 FROM {batch}"), "chỉ nhận")
+    loi(lambda g: g["rules"]["l_returnflag"].update(rows="SELECT 1"), r"có \{batch\}")
+    loi(lambda g: g["rules"].update(l_tax={"rows": "SELECT * FROM {batch}"}), "không được giám sát")
+    # Không có khối gx: cấu hình vẫn đọc được (detector khác), nhưng tạo GXDetector thì báo thiếu luật.
+    x = {k: v for k, v in d.items() if k != "gx"}
+    assert config.from_dict(x).gx == {}
+
+
+def test_gx_khong_co_luat_thi_bao_loi(gx):
+    old = schema._cfg
+    d = yaml.safe_load((ROOT / "bench" / "readguard.yaml").read_text(encoding="utf-8"))
+    schema.use(config.from_dict({k: v for k, v in d.items() if k != "gx"}))
+    try:
+        with pytest.raises(ValueError, match="cần khối `gx`"):
+            gx()
+    finally:
+        schema._cfg = old
