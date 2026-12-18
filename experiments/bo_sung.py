@@ -83,6 +83,8 @@ def main() -> None:
     else:
         import bo_sung_bao_cao
 
+        if not (OUT / "bo_sung_seed.parquet").exists():
+            bo_sung_bao_cao.tinh(a.jobs)
         bo_sung_bao_cao.build()
 
 

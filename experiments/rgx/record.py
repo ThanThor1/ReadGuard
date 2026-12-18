@@ -52,8 +52,9 @@ def cell_select() -> str:
 class SelfResidualOracle(OracleDetector):
     """Bộ phát hiện biết đáp án có nhiễu, nhưng phần dư của khung nhìn sạch tính bằng chính nó thay cho luật SQL
     (phân tích bổ sung ngoài kế hoạch). Bộ phát hiện chỉ biết các sự kiện nó đã đánh dấu, nên phần dư = số dòng của
-    khung nhìn vẫn mang giá trị mà một sự kiện được đánh dấu đã ghi (khóa có cờ nghi lỗi ở bảng hiện tại và giá trị
-    cột bằng giá trị hiện tại). Đóng sự cố vẫn dùng luật SQL như cũ."""
+    khung nhìn vẫn mang giá trị mà một sự kiện được đánh dấu đã ghi: khóa có cờ nghi lỗi ở bảng hiện tại, giá trị cột
+    trong khung nhìn bằng giá trị hiện tại, và giá trị đó khác giá trị sạch gần nhất (sự kiện bị đánh dấu mà không đổi
+    cột thì không để lại gì). Đóng sự cố vẫn dùng luật SQL như cũ."""
 
     CLEAN_SCHEMAS = ("v_revert.", "v_drop.", "v_revert_event.", "v_cell.")
 
@@ -62,9 +63,12 @@ class SelfResidualOracle(OracleDetector):
             return super().violations(con, relation, inc)
         c, keys = inc.column, S.KEYS[T]
         on = " AND ".join(f"r.{k} = d.{k}" for k in keys)
+        on_lc = " AND ".join(f"lc.{k} = d.{k}" for k in keys)
         return con.execute(
             f"SELECT COUNT(*) FROM {relation} r JOIN main.{S.cur_table('dirty', T)} d ON {on} "
-            f"WHERE d.{S.sus_col(c)} AND r.{c} IS NOT DISTINCT FROM d.{c}"
+            f"LEFT JOIN main.{S.LASTCLEAN} lc ON {on_lc} "
+            f"WHERE d.{S.sus_col(c)} AND r.{c} IS NOT DISTINCT FROM d.{c} "
+            f"AND NOT (coalesce(lc.{S.has_col(c)}, false) AND lc.{c} IS NOT DISTINCT FROM d.{c})"
         ).fetchone()[0]
 
 
