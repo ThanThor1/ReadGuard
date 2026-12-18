@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 from bench.config import config_reports
+from bench.oracle import OracleDetector
 from bench.run import simulate_batch
 from bench.sim import Simulation, variant_schema
 from readguard import schema as S
@@ -48,6 +49,25 @@ def cell_select() -> str:
     )
 
 
+class SelfResidualOracle(OracleDetector):
+    """Bộ phát hiện biết đáp án có nhiễu, nhưng phần dư của khung nhìn sạch tính bằng chính nó thay cho luật SQL
+    (phân tích bổ sung ngoài kế hoạch). Bộ phát hiện chỉ biết các sự kiện nó đã đánh dấu, nên phần dư = số dòng của
+    khung nhìn vẫn mang giá trị mà một sự kiện được đánh dấu đã ghi (khóa có cờ nghi lỗi ở bảng hiện tại và giá trị
+    cột bằng giá trị hiện tại). Đóng sự cố vẫn dùng luật SQL như cũ."""
+
+    CLEAN_SCHEMAS = ("v_revert.", "v_drop.", "v_revert_event.", "v_cell.")
+
+    def violations(self, con, relation: str, inc) -> int:
+        if not relation.startswith(self.CLEAN_SCHEMAS):
+            return super().violations(con, relation, inc)
+        c, keys = inc.column, S.KEYS[T]
+        on = " AND ".join(f"r.{k} = d.{k}" for k in keys)
+        return con.execute(
+            f"SELECT COUNT(*) FROM {relation} r JOIN main.{S.cur_table('dirty', T)} d ON {on} "
+            f"WHERE d.{S.sus_col(c)} AND r.{c} IS NOT DISTINCT FROM d.{c}"
+        ).fetchone()[0]
+
+
 @dataclass
 class Run:
     scen: Scen
@@ -77,7 +97,9 @@ def simulate(sc: Scen, seed: int, reports: list | None = None) -> Run:
     s, d, w = draw(sc, seed)
     reports = reports if reports is not None else config_reports(cfg)
     with Simulation(cfg, seed) as sim:
-        sim.gen = ExpGenerator(sim.con, cfg, seed, sim.info, sc.q)
+        sim.gen = ExpGenerator(sim.con, cfg, seed, sim.info, sc.q, sc.null_mode)
+        if sc.residual == "self":
+            sim.detector.__class__ = SelfResidualOracle  # cổng giữ cùng đối tượng bộ phát hiện
         con = sim.con
         create_variant(con, "v_cell", {T: cell_select()})
         schema = S.sqlglot_schema(con)

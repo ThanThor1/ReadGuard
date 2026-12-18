@@ -26,9 +26,10 @@ COMPANION = {"l_linestatus": "F"}
 
 
 class ExpGenerator(StreamGenerator):
-    def __init__(self, con, cfg, seed: int, info, q: float) -> None:
+    def __init__(self, con, cfg, seed: int, info, q: float, null_mode: str = "random") -> None:
         super().__init__(con, cfg, seed, info)
         self.q = q
+        self.null_zero = null_mode == "zero"
         self.rng_q = np.random.Generator(np.random.PCG64(seed + SEED_OFFSET_Q))
         self.n_fault_updates = 0
         self.n_fault_updates_companion = 0
@@ -52,7 +53,7 @@ class ExpGenerator(StreamGenerator):
                     fault = {
                         "l_extendedprice": inject.scale(values["l_extendedprice"], spec.factor)
                     }
-            elif spec.type == "null_spike" and self.rng_inj.random() < spec.rate:
+            elif spec.type == "null_spike" and self._null_hit(cur):
                 fault = {"l_discount": None}
         if fault:
             companion = bool(self.rng_q.random() < self.q)
@@ -68,3 +69,38 @@ class ExpGenerator(StreamGenerator):
             else:
                 values = values if companion else {}
         emit("lineitem", "u", {**cur, **values}, {**dirty, **values, **fault})
+
+    def _null_hit(self, row: dict) -> bool:
+        """Thao tác có bị ghi NULL không. Mặc định: rút ngẫu nhiên với xác suất p. `null_mode = zero` (NULL có hệ
+        thống): vẫn rút một số từ Generator như mặc định (để dữ liệu còn lại trùng với thí nghiệm chính) nhưng bỏ qua
+        nó; bị lỗi khi và chỉ khi chiết khấu thật bằng 0,00."""
+        hit = self.rng_inj.random() < self.cfg.drift.rate
+        return row["l_discount"] == 0 if self.null_zero else hit
+
+    def batch(self, b: int):
+        if not self.null_zero:
+            return super().batch(b)
+        # Dòng mới được chèn lỗi trong `StreamGenerator.batch` qua `inject.inject_line_insert`: thay tạm hàm đó.
+        from bench.gen import streams
+
+        orig = streams.inject
+        streams.inject = _NullZeroInject(orig, self)
+        try:
+            return super().batch(b)
+        finally:
+            streams.inject = orig
+
+
+class _NullZeroInject:
+    """Module `inject` thay thế khi NULL có hệ thống: chỉ đổi cách chèn lỗi vào dòng mới, còn lại như cũ."""
+
+    def __init__(self, orig, gen: ExpGenerator) -> None:
+        self._orig, self._gen = orig, gen
+
+    def __getattr__(self, name):
+        return getattr(self._orig, name)
+
+    def inject_line_insert(self, spec, batch: int, rng, row: dict) -> dict:
+        if spec.type != "null_spike" or not spec.active(batch):
+            return self._orig.inject_line_insert(spec, batch, rng, row)
+        return {**row, "l_discount": None} if self._gen._null_hit(row) else row

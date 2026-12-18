@@ -46,6 +46,9 @@ class Scen:
     recall: float = 1.0
     precision: float = 1.0
     sf: float = 0.1
+    # Phân tích bổ sung ngoài kế hoạch (bo_sung.py); giá trị mặc định giữ nguyên hành vi và id cũ.
+    null_mode: str = "random"  # random: NULL rút ngẫu nhiên theo p | zero: mọi thao tác có l_discount = 0,00 thành NULL
+    residual: str = "rule"  # rule: phần dư theo luật SQL | self: phần dư theo chính bộ phát hiện (sự kiện nó đánh dấu)
 
     @property
     def id(self) -> str:
@@ -61,6 +64,10 @@ class Scen:
             parts.append(f"r{self.recall:g}pr{self.precision:g}")
         if self.sf != 0.1:
             parts.append(f"sf{self.sf:g}")
+        if self.null_mode != "random":
+            parts.append(f"null{self.null_mode}")
+        if self.residual != "rule":
+            parts.append(f"res{self.residual}")
         return "_".join(parts)
 
     def to_dict(self) -> dict:
