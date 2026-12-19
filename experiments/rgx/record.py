@@ -101,8 +101,12 @@ def simulate(sc: Scen, seed: int, reports: list | None = None) -> Run:
     s, d, w = draw(sc, seed)
     reports = reports if reports is not None else config_reports(cfg)
     with Simulation(cfg, seed) as sim:
-        sim.gen = ExpGenerator(sim.con, cfg, seed, sim.info, sc.q, sc.null_mode)
-        if sc.residual == "self":
+        # Cờ của phân tích bổ sung; cấu hình v3 (`rgx3`) không có hai thuộc tính này và thay `ExpGenerator` bằng hàm
+        # năm tham số, nên chỉ truyền `null_mode` khi khác mặc định.
+        null_mode = getattr(sc, "null_mode", "random")
+        kw = {} if null_mode == "random" else {"null_mode": null_mode}
+        sim.gen = ExpGenerator(sim.con, cfg, seed, sim.info, sc.q, **kw)
+        if getattr(sc, "residual", "rule") == "self":
             sim.detector.__class__ = SelfResidualOracle  # cổng giữ cùng đối tượng bộ phát hiện
         con = sim.con
         create_variant(con, "v_cell", {T: cell_select()})
