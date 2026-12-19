@@ -1,7 +1,7 @@
 # Thực nghiệm ReadGuard: CH1, CH2, CH3, CH5
 
 Mô tả thiết kế và kết quả đo của bốn câu hỏi CH1, CH2, CH3, CH5 trong thực nghiệm chính (mục 4.4 của khóa luận).
-Mọi số lấy từ `muc_4_4_viet_lai.md` (Bảng 4.5–4.8, 4.10, 4.11, Hình 4.7) và `results/metrics_seed.parquet`.
+Mọi số lấy từ khóa luận (Bảng 4.5–4.8, 4.10, 4.11, Hình 4.7) và `results/metrics_seed.parquet`.
 
 ---
 

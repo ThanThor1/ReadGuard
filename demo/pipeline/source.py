@@ -5,7 +5,7 @@ Bảng nhật ký (`orders`, `lineitem`) lấy đúng tên cột, kiểu, khóa 
 cuối mỗi lô: câu cuối của giao dịch lô B là `INSERT INTO batch_marker VALUES (B, now())`.
 
 Debezium đọc qua publication `readguard_pub` và slot `readguard_slot`, cả hai do ứng dụng tạo cùng lúc với bảng, TRƯỚC
-khi ghi lô 0. Nhờ vậy mọi thay đổi, kể cả lô 0, đi qua WAL theo đúng thứ tự ghi, không cần snapshot (DECISIONS.md M18).
+khi ghi lô 0. Nhờ vậy mọi thay đổi, kể cả lô 0, đi qua WAL theo đúng thứ tự ghi, không cần snapshot.
 """
 
 from __future__ import annotations

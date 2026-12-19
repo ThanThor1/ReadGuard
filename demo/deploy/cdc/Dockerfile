@@ -1,6 +1,6 @@
 # Bộ nạp CDC của demo đủ đường ống (M18): Debezium nhúng (pydbzengine 3.6.3.0 = Debezium 3.6.3.Final, cần Java ≥ 17)
 # đọc WAL của source-db, ghi nhật ký vào Iceberg. Ngữ cảnh build là gốc repo (.dockerignore ở gốc). Base image và Java
-# như bộ nạp CDC cũ đã chạy được (NOTES.md, nhánh luu-he-thong-cu). Phiên bản thư viện ghim như .venv-cg.
+# như bộ nạp CDC cũ đã chạy được (nhánh luu-he-thong-cu). Phiên bản thư viện ghim như .venv-cg.
 FROM python:3.12.13-slim-bookworm
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless \

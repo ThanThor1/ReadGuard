@@ -1,6 +1,6 @@
 # Nghiên cứu trường hợp: ReadGuard trên dữ liệu Yellow Taxi của NYC TLC
 
-> Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `SqlDetector` của sản phẩm (luật SQL ở `demo/tlc/readguard.yaml`), không dùng oracle.
+> Sinh tự động bằng `python -m demo tlc`. Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `SqlDetector` của sản phẩm (luật SQL ở `demo/tlc/readguard.yaml`), không dùng oracle.
 
 ## 0. Dữ liệu
 
@@ -26,7 +26,7 @@
 | 2025-02 | 3.577.512 | 754.990 | 2.817.772 | 330 | 4.420 | 22,6% | 2025-02-01 | 2025-02-01 |
 | 2025-03 | 4.145.224 | 834.394 | 3.289.015 | 334 | 21.481 | 22,1% | 2025-03-01 | 2025-03-01 |
 
-Từ điển dữ liệu của TLC (bản 18/03/2025) ghi `VendorID` 6 = Myle Technologies Inc, 7 = Helix: hai mã mới là **thay đổi hợp lệ của nghiệp vụ**, không phải lỗi. Mọi chuyến có `RatecodeID` trống đều có `payment_type = 0` ("Flex Fare trip"); tỉ lệ này tăng từ khoảng 9% lên hơn 22%. Từ 2025-01 file có thêm cột `cbd_congestion_fee` (phí vào khu trung tâm, áp từ 05/01/2025): đây là thay đổi lược đồ, nằm ngoài phạm vi (§22.1).
+Từ điển dữ liệu của TLC (bản 18/03/2025) ghi `VendorID` 6 = Myle Technologies Inc, 7 = Helix: hai mã mới là **thay đổi hợp lệ của nghiệp vụ**, không phải lỗi. Mọi chuyến có `RatecodeID` trống đều có `payment_type = 0` ("Flex Fare trip"); tỉ lệ này tăng từ khoảng 9% lên hơn 22%. Từ 2025-01 file có thêm cột `cbd_congestion_fee` (phí vào khu trung tâm, áp từ 05/01/2025): đây là thay đổi lược đồ, nằm ngoài phạm vi.
 
 ## 2. Tám báo cáo
 

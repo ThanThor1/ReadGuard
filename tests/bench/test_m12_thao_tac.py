@@ -1,4 +1,4 @@
-"""M12 (SPEC §19.6): kịch bản 'X' trên đường DuckDB, chạy hai lần cùng seed: không thao tác, và có thao tác.
+"""M12: kịch bản 'X' trên đường DuckDB, chạy hai lần cùng seed: không thao tác, và có thao tác.
 
 `base_new_value` (SF 0.01): từ lô 10 mọi 'R' mới bị ghi thành 'X', sự cố l_returnflag@10 mở tới lô sửa 20. Lần có
 thao tác: người vận hành bấm "Xác nhận không phải lỗi" trong lúc lô 12 đang chạy (giữa nhận lô và quyết định), bấm

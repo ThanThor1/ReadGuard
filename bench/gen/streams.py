@@ -1,4 +1,4 @@
-"""Áp thao tác lên hai luồng sạch / bẩn → sự kiện CDC (SPEC §5.3).
+"""Áp thao tác lên hai luồng sạch / bẩn → sự kiện CDC.
 
 Hai luồng dùng cùng một chuỗi `_lsn`. Ảnh sau của sự kiện bẩn tính từ TRẠNG THÁI BẨN: cột mà thao tác không
 chạm tới giữ giá trị bẩn cũ (một dòng có 'X' rồi bị đổi giá thì sự kiện đổi giá vẫn mang 'X').
@@ -19,7 +19,7 @@ from bench.gen.ops import GenContext, Op, generate_ops, money
 from readguard import schema as S
 
 # Generator của bộ chèn drift: Generator(seed + 1), tách khỏi Generator(seed) của bộ sinh thao tác, để thao tác giống
-# hệt nhau dù có drift hay không (§5.2).
+# hệt nhau dù có drift hay không.
 INJECT_SEED_OFFSET = 1
 
 
@@ -106,7 +106,7 @@ class StreamGenerator:
         return state
 
     def _fix(self, col: str, state: dict, emit) -> None:
-        """Đội nguồn sửa dữ liệu ở lô F (§5.6): mỗi dòng lineitem đang lệch luồng sạch ở cột drift nhận một
+        """Đội nguồn sửa dữ liệu ở lô F: mỗi dòng lineitem đang lệch luồng sạch ở cột drift nhận một
         sự kiện 'u' đưa cột đó về giá trị sạch. Chạy sau mọi thao tác thường của lô và không dùng Generator
         nào, nên thao tác thường giống hệt nhau dù có sửa hay không."""
         touched = state["clean"]["lineitem"].keys() | self._deleted
@@ -155,7 +155,7 @@ class StreamGenerator:
             self.con, b, self.rng_ops, self.ctx, cfg.stream.rf_frac, cfg.stream.update_frac
         )
         state = self._load_state(ops)
-        self._deleted: set[tuple] = set()  # khóa lineitem bị xóa trong lô (cho bước sửa §5.6)
+        self._deleted: set[tuple] = set()  # khóa lineitem bị xóa trong lô (cho bước sửa)
         out = {s: {"lineitem": [], "orders": []} for s in S.STREAMS}
         truth: list[dict] = []
 
@@ -235,7 +235,7 @@ def write_log(con, ev: BatchEvents) -> None:
 
 def generate_logs(cfg: Config, seed: int, out_dir=None, n_batches: int | None = None):
     """`python -m bench gen`: sinh lô 0 và các lô thay đổi cho hai luồng, không chạy bộ phát hiện. Trả về kết nối DuckDB;
-    có `out_dir` thì xuất *_log và truth_events ra parquet (để so hash, §5.5)."""
+    có `out_dir` thì xuất *_log và truth_events ra parquet (để so hash)."""
     import duckdb
 
     from bench.gen.initial import load_initial

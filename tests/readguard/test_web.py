@@ -1,4 +1,4 @@
-"""M12 (SPEC §19.5): trang theo dõi và nút bấm, trên dữ liệu giả, qua HTTP thật (uvicorn trong một luồng).
+"""M12: trang theo dõi và nút bấm, trên dữ liệu giả, qua HTTP thật (uvicorn trong một luồng).
 
 Bỏ qua khi chưa cài extra `readguard[web]`. Gửi request bằng urllib của thư viện chuẩn.
 """
@@ -294,7 +294,7 @@ def test_web_ghi_gia_tri_da_thay_va_bao_gia_tri_moi(web):
     assert "Có giá trị mới sau khi bạn xác nhận: &#39;Y&#39;" in html
 
 
-# ---- M16 (SPEC §23.2): đăng nhập trang theo dõi ---------------------------------------------------------------------
+# ---- M16: đăng nhập trang theo dõi ---------------------------------------------------------------------
 def test_dang_nhap_khi_dat_bien_moi_truong(tmp_path, monkeypatch):
     """Đặt CG_WEB_USER, CG_WEB_PASSWORD: thiếu hoặc sai mật khẩu thì 401, đúng thì vào được; POST cũng bị chặn."""
     import base64
@@ -336,7 +336,7 @@ def test_dang_nhap_khi_dat_bien_moi_truong(tmp_path, monkeypatch):
 
 
 def test_thieu_extra_bao_cach_cai(monkeypatch, capsys):
-    """Thiếu thư viện của một extra: in cách cài, mã thoát 2, không traceback (SPEC §23.3)."""
+    """Thiếu thư viện của một extra: in cách cài, mã thoát 2, không traceback."""
     import readguard.cli as cli
 
     def boom(_):

@@ -1,6 +1,6 @@
 """Benchmark trong một trang. Đọc `readguard/overview.py` trước (sản phẩm), rồi file này (cách đánh giá sản phẩm).
 
-Để biết ReadGuard tốt tới đâu cần đáp án, mà dữ liệu thật không có. Benchmark tự sinh dữ liệu (SPEC §5): mỗi lần
+Để biết ReadGuard tốt tới đâu cần đáp án, mà dữ liệu thật không có. Benchmark tự sinh dữ liệu: mỗi lần
 chạy sinh hai luồng cùng seed, luồng sạch (đáp án) và luồng bẩn (có drift chèn vào). ReadGuard chỉ thấy luồng bẩn,
 như thấy dữ liệu thật; báo cáo chạy trên luồng sạch cho đáp án `truth`. Rồi so ReadGuard với các cách làm hiện có
 (không làm gì, cảnh báo, circuit breaker, …) trên cùng log.
@@ -40,10 +40,10 @@ RUNS = BENCH_DIR / "runs"
 # ---- 1. Một lô ---------------------------------------------------------------------------------------------------
 # ---- 2. Một lần chạy: một cấu hình × một seed --------------------------------------------------------------------
 def run_one(cfg: Config, seed: int, runs: Path = RUNS, quiet: bool = True, cache_dir=_AUTO) -> Path:
-    """`python -m bench run` (SPEC §10): mọi lô, mọi báo cáo trên mọi biến thể cần thiết → runs/<id>/seed=<s>/.
+    """`python -m bench run`: mọi lô, mọi báo cáo trên mọi biến thể cần thiết → runs/<id>/seed=<s>/.
 
     Cổng chưa quyết định ở đây: kết quả của mọi biến thể được ghi lại, để replay dựng lại mọi chiến lược và mọi
-    mức tham số mà không chạy lại. Có cache luồng (§10.4) thì sự kiện và kết quả truth/full nạp từ cache.
+    mức tham số mà không chạy lại. Có cache luồng thì sự kiện và kết quả truth/full nạp từ cache.
     """
     started = time.perf_counter()
     stream_cache = stream_cache_dir(cfg, seed, cache_dir)
@@ -61,7 +61,7 @@ def run_one(cfg: Config, seed: int, runs: Path = RUNS, quiet: bool = True, cache
             if not quiet and B % 10 == 0:
                 elapsed = time.perf_counter() - started
                 print(f"[{cfg.id} seed={seed}] lô {B}/{cfg.n_batches} ({elapsed:.1f}s)", flush=True)
-        # 6 file đầu ra (§10.3)
+        # 6 file đầu ra
         return rec.write(run_dir(runs, cfg.id, seed), stream_cache)
 
 
@@ -69,23 +69,23 @@ def run_one(cfg: Config, seed: int, runs: Path = RUNS, quiet: bool = True, cache
 def replay_seed(
     log: RunLog, combos=None, trace=True, coverage: list | None = None
 ) -> tuple[list[dict], pd.DataFrame]:
-    """Mọi tổ hợp tham số × chiến lược cho một seed → dòng metrics (+ vết từng lô) (SPEC §11).
+    """Mọi tổ hợp tham số × chiến lược cho một seed → dòng metrics (+ vết từng lô).
 
     `trace = True` ghi vết ở tham số mặc định; truyền một tổ hợp (tuple) để ghi vết của tổ hợp đó; False để bỏ.
-    `coverage` (danh sách): thêm vào đó từng cặp có khoảng [min, max] ở tổ hợp của vết (M14, §21.4).
+    `coverage` (danh sách): thêm vào đó từng cặp có khoảng [min, max] ở tổ hợp của vết (M14).
     """
     trace_combo = DEFAULT_COMBO if trace is True else (trace or None)
     # bench/replay.py: ghi nhớ quyết định của cổng giữa các tổ hợp tham số
     rp = Replayer(log)
     rows: list[dict] = []
     traces: list[dict] = []
-    # combo = (tau, refresh_every, batch_fp, batch_fn, hyp_set, max_hold), §11.1
+    # combo = (tau, refresh_every, batch_fp, batch_fn, hyp_set, max_hold)
     for combo in all_combos() if combos is None else combos:
-        # nothing, alert_only, cb_single, cb_branch, pin_only, gate_*, lin_clean, hyp_pin (§11.2)
+        # nothing, alert_only, cb_single, cb_branch, pin_only, gate_*, lin_clean, hyp_pin
         for strategy in STRATEGIES:
             # mỗi lô, mỗi báo cáo đang hiện gì (cổng: readguard/gate/decide.py::decide_core)
             shown = rp.play(strategy, combo)
-            # err_mean, unnecessary_holds, wrong_unlabeled, … (§11.4)
+            # err_mean, unnecessary_holds, wrong_unlabeled, …
             rows += rp.metrics(shown, strategy, combo)
             if trace_combo is not None and combo == trace_combo:
                 traces += rp.trace(shown, strategy)
@@ -124,7 +124,7 @@ def _replay_one(seed_dir: str) -> str:
     pd.DataFrame(rows).to_parquet(d / "metrics.parquet", index=False)
     if len(trace):
         trace.to_parquet(d / "trace.parquet", index=False)
-    # M14 (§21.4): đáp án có trong khoảng không, theo từng báo cáo; file mới, không đổi các file cũ.
+    # M14: đáp án có trong khoảng không, theo từng báo cáo; file mới, không đổi các file cũ.
     cols = ["strategy", "report_id", "batch", "mode", "guaranteed", "covered", "width_rel"]
     pd.DataFrame(cov, columns=cols).to_parquet(d / "coverage.parquet", index=False)
     return seed_dir
@@ -141,10 +141,10 @@ def run_all(
     only: list[str] | None = None,
     seed_list: list[int] | None = None,
 ) -> None:
-    """`python -m bench run-all` (SPEC §12): chạy mọi cấu hình × seed (bỏ qua lần chạy đã đủ file), rồi replay và gộp chỉ số.
+    """`python -m bench run-all`: chạy mọi cấu hình × seed (bỏ qua lần chạy đã đủ file), rồi replay và gộp chỉ số.
 
     `only`: chỉ các cấu hình có id trong danh sách; `seed_list`: thay danh sách seed của cấu hình (tập seed giữ lại
-    của M14, §21.2: `python -m bench run-holdout`)."""
+    của M14: `python -m bench run-holdout`)."""
     tasks, ids = [], []
     # bench/configs/*.yaml: sinh bằng `python -m bench gen-configs` (bench/configs.py)
     for p in sorted(Path(configs).glob("*.yaml")):
@@ -177,7 +177,7 @@ def run_all(
 
 def _task_order(task) -> tuple:
     """Cấu hình tạo cache luồng (bộ phát hiện mặc định) chạy trước, để các cấu hình chỉ khác bộ phát hiện dùng lại
-    cache (§10.4); trong mỗi nhóm, lần chạy dài (nhiều lô) xếp trước để các tiến trình xong gần cùng lúc."""
+    cache; trong mỗi nhóm, lần chạy dài (nhiều lô) xếp trước để các tiến trình xong gần cùng lúc."""
     c = load_config(task[0])
     det = c.detector
     default_det = det.kind == "oracle" and det.event_precision == 1 and det.event_recall == 1

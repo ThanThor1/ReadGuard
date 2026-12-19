@@ -1,7 +1,7 @@
-"""M14 (SPEC §21.7): ảnh chụp bảng số liệu ví dụ cửa hàng của slide. Không cần Docker.
+"""M14: ảnh chụp bảng số liệu ví dụ cửa hàng của slide. Không cần Docker.
 
 Số trên slide lấy từ `python -m demo vi-du`; test này giữ bảng không đổi. Đổi số có chủ đích thì sinh lại ảnh chụp
-(`python -m demo vi-du --out tests/demo/snapshots/vi_du.md`) và ghi lý do vào DECISIONS.md.
+(`python -m demo vi-du --out tests/demo/snapshots/vi_du.md`).
 """
 
 from pathlib import Path

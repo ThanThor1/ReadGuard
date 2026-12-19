@@ -1,4 +1,4 @@
-"""M14 (SPEC §21) phía benchmark: gate_policy, wap_table, chỉ số err_now / bad_unlabeled_or_stale, nghĩa hỗn hợp."""
+"""M14 phía benchmark: gate_policy, wap_table, chỉ số err_now / bad_unlabeled_or_stale, nghĩa hỗn hợp."""
 
 import json
 from types import SimpleNamespace
@@ -29,7 +29,7 @@ REFRESH = [1, 3]
 COMBOS = [(0.0, r, 0.0, 0.0, "default", None) for r in REFRESH]
 
 
-# ---- chiến lược mới chạy cùng bất biến §11.5 ----------------------------------------------------------------------
+# ---- chiến lược mới chạy cùng bất biến ----------------------------------------------------------------------
 def _replay(cfg, tmp_path):
     cfg.sf, cfg.n_batches = 0.01, 40
     out = run_one(cfg, 0, tmp_path, cache_dir=None)
@@ -84,7 +84,7 @@ def test_gate_policy_trung_gate_drop_o_new_value_va_gate_revert_event_o_unit(nv,
 
 
 def test_err_now_bang_err_mean(nv, unit):
-    """err_mean đã so với đáp án ở lô hiện tại, nên err_now_mean trùng err_mean (DECISIONS.md, M14)."""
+    """err_mean đã so với đáp án ở lô hiện tại, nên err_now_mean trùng err_mean."""
     for m, _, _ in (nv, unit):
         for r in REFRESH:
             x = m[r]

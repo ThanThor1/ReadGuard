@@ -1,5 +1,5 @@
 """Tích hợp: hai sự cố chồng lấn trên hai cột mà một báo cáo cùng đọc; pin phải giữ lô trước sự cố sớm nhất đã từng
-ảnh hưởng, kể cả khi sự cố đó đã đóng (SPEC §8.4, DECISIONS.md "Pin theo chuỗi sự cố").
+ảnh hưởng, kể cả khi sự cố đó đã đóng.
 
 Cửa hàng bán lẻ của test_shop: `channel@4` ('kiosk', lô 4–5) đóng ở lô 7 khi nguồn sửa các đơn đó; `amount@6` (giá nhân
 100) không bao giờ được sửa. Báo cáo `web_amount` đọc cả hai cột.

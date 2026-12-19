@@ -25,7 +25,7 @@ class _FakeData:
 def test_doi_dau_chi_dem_cap_ca_hai_clean():
     rows = []
     # lô 1: cả ba cổng clean; sự kiện 0.1, drop 0.3 → sự kiện tốt hơn
-    # lô 2: cả hai clean, bằng nhau trong dung sai §0.7
+    # lô 2: cả hai clean, bằng nhau trong dung sai
     # lô 3: drop đang hold → không tính vào đối đầu với drop
     # lô 4: sự kiện 0.3, drop 0.1, nothing 1.0 → kém hơn, và vi phạm vế (b)
     for b, ev, dr, dmode in (

@@ -1,4 +1,4 @@
-"""Báo cáo nghiên cứu trường hợp NYC TLC (M15, SPEC §22.4): `python -m demo tlc` → `demo/tlc/BAO_CAO_TLC.md`.
+"""Báo cáo nghiên cứu trường hợp NYC TLC (M15): `python -m demo tlc` → `demo/tlc/BAO_CAO_TLC.md`.
 
 Mẫu cố định, mọi số sinh từ `demo/tlc/study.py` trên mẫu 1/20 (`demo/tlc/cache/`, dựng bằng `python -m demo
 tlc-fetch`) và từ bảng đếm toàn bộ dữ liệu `demo/tlc/mau/dem_theo_thang.csv`. Không có số nào gõ tay; không có chỉ số
@@ -69,7 +69,7 @@ def markdown(sample: Path = D.STUDY_SAMPLE, every: int = D.STUDY_EVERY) -> str:
     w = out.append
     w("# Nghiên cứu trường hợp: ReadGuard trên dữ liệu Yellow Taxi của NYC TLC\n")
     w(
-        "> Sinh tự động bằng `python -m demo tlc` (SPEC §22). Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo "
+        "> Sinh tự động bằng `python -m demo tlc`. Dữ liệu thật, **không chèn lỗi, không có đáp án**: báo "
         "cáo này không có chỉ số sai số so với đáp án. Bộ phát hiện là `SqlDetector` của sản phẩm (luật SQL ở `demo/tlc/readguard.yaml`), không dùng "
         "oracle.\n"
     )
@@ -112,7 +112,7 @@ def markdown(sample: Path = D.STUDY_SAMPLE, every: int = D.STUDY_EVERY) -> str:
         "là **thay đổi hợp lệ của nghiệp vụ**, không phải lỗi. Mọi chuyến có `RatecodeID` trống đều có "
         '`payment_type = 0` ("Flex Fare trip"); tỉ lệ này tăng từ khoảng 9% lên hơn 22%. Từ 2025-01 file có thêm '
         "cột `cbd_congestion_fee` (phí vào khu trung tâm, áp từ 05/01/2025): đây là thay đổi lược đồ, nằm ngoài "
-        "phạm vi (§22.1).\n"
+        "phạm vi.\n"
     )
 
     w("## 2. Tám báo cáo\n")

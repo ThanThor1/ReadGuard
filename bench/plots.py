@@ -1,4 +1,4 @@
-"""Biểu đồ (SPEC §13) → runs/figures/*.png và *.pdf.
+"""Biểu đồ → runs/figures/*.png và *.pdf.
 
 Đọc runs/<config_id>/metrics_summary.csv (trung bình qua seed) và trace.parquet (từng lô, một seed). Tham số
 replay mặc định: tau = 0, refresh_every = 1, batch_fp = batch_fn = 0, hyp_set = default, max_hold = None (-1).

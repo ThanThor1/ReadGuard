@@ -1,4 +1,4 @@
-"""Lineage (SPEC §8.1): báo cáo đọc (bảng, cột) nào, bằng sqlglot.
+"""Lineage: báo cáo đọc (bảng, cột) nào, bằng sqlglot.
 
 Mục đích: nấc đầu tiên của cổng. Báo cáo không đọc cột của sự cố nào thì chắc chắn không bị ảnh hưởng (chế độ full),
 không cần chạy gì thêm. Đây là chỗ giúp cổng không chặn những báo cáo không liên quan.
@@ -64,7 +64,7 @@ def columns_read_cached(sql: str, schema: dict[str, dict[str, str]]) -> frozense
 
 def tables_read(sql: str, schema: dict[str, dict[str, str]]) -> set[str]:
     """Tập bảng gốc mà truy vấn đọc (kể cả khi không đọc cột nào, ví dụ `COUNT(*)`). Benchmark dùng cho đối chứng
-    cách ly theo cả bảng `wap_table` (SPEC §21.5)."""
+    cách ly theo cả bảng `wap_table`."""
     tree = qualify(sqlglot.parse_one(sql, dialect="duckdb"), schema=schema, dialect="duckdb")
     names = _spelling(schema)
     return {

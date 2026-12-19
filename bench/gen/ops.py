@@ -1,4 +1,4 @@
-"""Sinh "thao tác" nghiệp vụ mỗi lô (SPEC §5.2), độc lập luồng.
+"""Sinh "thao tác" nghiệp vụ mỗi lô, độc lập luồng.
 
 Thao tác được sinh một lần từ trạng thái của luồng sạch rồi áp lên cả hai luồng (`streams.py`). Mọi lựa chọn
 ngẫu nhiên đi qua một `numpy.random.Generator` truyền tường minh; thao tác không phụ thuộc vào drift.
@@ -43,7 +43,7 @@ class GenContext:
     n0: int
     max_orderkey: int
     partkeys: np.ndarray
-    retail: dict[int, Decimal]  # giá hiện tại (đổi theo bảng giá, §5.2 bước 0); lô 0 theo dbgen
+    retail: dict[int, Decimal]  # giá hiện tại (đổi theo bảng giá, bước 0); lô 0 theo dbgen
     part_supps: dict[int, list[int]]
     custkeys: np.ndarray
     n_clerks: int
@@ -148,12 +148,12 @@ def _new_order(rng, ctx: GenContext, day: date) -> list[Op]:
         "o_shippriority": 0,
         "o_comment": _pick(rng, ctx.o_comments),
     }
-    # Chèn đơn trước, sau đó chèn các dòng hàng của đơn (§5.2).
+    # Chèn đơn trước, sau đó chèn các dòng hàng của đơn.
     return [Op("ins_order", (ok,), order), *lines]
 
 
 def _change_prices(rng, ctx: GenContext) -> None:
-    """Đổi bảng giá (§5.2 bước 0): với xác suất 0.02, 1% số part tăng giá vĩnh viễn (1 + U[0.1, 0.5])."""
+    """Đổi bảng giá (bước 0): với xác suất 0.02, 1% số part tăng giá vĩnh viễn (1 + U[0.1, 0.5])."""
     if rng.random() >= PRICE_CHANGE_PROB:
         return
     n = max(1, int(round(PRICE_CHANGE_FRAC * len(ctx.partkeys))))

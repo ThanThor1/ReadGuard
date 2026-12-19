@@ -1,4 +1,4 @@
-"""Kiểm thử bất biến M6 (SPEC §11.5).
+"""Kiểm thử bất biến M6.
 
 Oracle hoàn hảo, hyp_set = default, tau = 0, batch_fp = batch_fn = 0, max_hold = None. v2 (C6): `wrong_unlabeled`
 so với đáp án ở lô dữ liệu đang hiện, nên bất biến phải đúng ở cả `refresh_every = 1` và `3`.

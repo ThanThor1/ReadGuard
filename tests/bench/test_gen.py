@@ -1,4 +1,4 @@
-"""Kiểm thử M1 (SPEC §5.5)."""
+"""Kiểm thử M1."""
 
 import hashlib
 

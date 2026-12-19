@@ -1,4 +1,4 @@
-"""Nghiên cứu trường hợp NYC TLC (M15, SPEC §22): dữ liệu thật đi qua sản phẩm, không có đáp án, không chèn lỗi.
+"""Nghiên cứu trường hợp NYC TLC (M15): dữ liệu thật đi qua sản phẩm, không có đáp án, không chèn lỗi.
 
 Mỗi lô (một tuần chuyến đi) đi qua đúng đường của sản phẩm: `readguard.overview.ReadGuard` với `SqlDetector`, cấu hình
 `demo/tlc/readguard.yaml`, tám hợp đồng báo cáo `demo/tlc/reports/`. Ghi lại theo từng lô: sự cố bộ phát hiện mở,

@@ -47,7 +47,7 @@ STRAT_VI = {
     "gate_revert_event": "Cổng + hoàn tác theo sự kiện (đề tài)",
     "lin_clean": "Ablation: lineage + hoàn tác theo sự kiện, không phép thử",
     "hyp_pin": "Ablation: phép thử độ nhạy + pin, không làm sạch",
-    # M14 (SPEC §21): chỉ có ở bảng chính và các mục 12–16 (bench/report_m14.py)
+    # M14: chỉ có ở bảng chính và các mục 12–16 (bench/report_m14.py)
     "wap_table": "Write-Audit-Publish theo cả bảng (đối chứng, M14)",
     "gate_policy": "Cổng + khung nhìn sạch theo kiểu lỗi (M14)",
 }
@@ -124,7 +124,7 @@ def fmt(mean: float, ci: float, metric: str, with_ci: bool = True) -> str:
 
 
 def _close(a: float, b: float) -> bool:
-    """So sánh số theo SPEC §0.7."""
+    """So sánh số."""
     return abs(a - b) <= 1e-9 * max(1.0, abs(b))
 
 
@@ -632,20 +632,20 @@ def sec_setup(d: Data) -> str:
             ("cb_single", "có sự cố mở → mọi báo cáo giữ kết quả lần trước"),
             ("cb_branch", "báo cáo đọc cột của sự cố → giữ kết quả lần trước"),
             ("pin_only", "báo cáo đọc cột của sự cố → `full` ở lô start_batch − 1"),
-            ("gate_drop", "cổng §8.4, chế độ `clean` dùng biến thể `drop`"),
+            ("gate_drop", "cổng, chế độ `clean` dùng biến thể `drop`"),
             (
                 "gate_revert",
-                "cổng §8.4, chế độ `clean` dùng hoàn tác theo cột (V_revert, §6); đối chứng",
+                "cổng, chế độ `clean` dùng hoàn tác theo cột (V_revert); đối chứng",
             ),
             (
                 "gate_revert_event",
-                "cổng §8.4, chế độ `clean` dùng hoàn tác theo sự kiện (V_revert_event, §6.4); "
+                "cổng, chế độ `clean` dùng hoàn tác theo sự kiện (V_revert_event); "
                 "chiến lược chính",
             ),
             (
                 "lin_clean",
-                "ablation: báo cáo đọc cột của sự cố → `clean` (V_revert_event) nếu điều kiện clean của "
-                "§8.4 đạt (certainty, widespread, phần dư), ngược lại `pin`; không chạy phép thử độ nhạy",
+                "ablation: báo cáo đọc cột của sự cố → `clean` (V_revert_event) nếu điều kiện clean "
+                "đạt (certainty, widespread, phần dư), ngược lại `pin`; không chạy phép thử độ nhạy",
             ),
             (
                 "hyp_pin",
@@ -708,9 +708,9 @@ def sec_setup(d: Data) -> str:
     return (
         "## 1. Thiết lập thí nghiệm\n\n"
         + _table(["Mục", "Giá trị"], rows)
-        + "\n\n**Chiến lược so sánh (§11.2)**\n\n"
+        + "\n\n**Chiến lược so sánh**\n\n"
         + _table(["Mã", "Tên", "Ở mỗi lô làm mới"], strat)
-        + "\n\n**Chỉ số (§11.4)**\n\n"
+        + "\n\n**Chỉ số**\n\n"
         + _table(["Chỉ số", "Định nghĩa"], metr)
     )
 
@@ -898,8 +898,8 @@ DRIFT_TYPES = ["new_value", "unit", "null_spike"]
 
 def headtohead(d: Data, ids: list[str]) -> dict:
     """Đối đầu từng cặp (seed, báo cáo, lô) giữa gate_revert_event và một đối chứng, chỉ trên các cặp mà cả hai
-    đều ở chế độ clean; gộp mọi cấu hình cùng kiểu drift, tham số replay mặc định, mọi lô. Bằng nhau theo §0.7.
-    Kèm số cặp clean của gate_revert_event vi phạm điều kiện cổng (SPEC §12.1) theo (cấu hình, báo cáo)."""
+    đều ở chế độ clean; gộp mọi cấu hình cùng kiểu drift, tham số replay mặc định, mọi lô. Bằng nhau theo dung sai.
+    Kèm số cặp clean của gate_revert_event vi phạm điều kiện cổng theo (cấu hình, báo cáo)."""
     acc: dict = {}
     reports: set[str] = set()
     n_cfg = {t: 0 for t in DRIFT_TYPES}
@@ -960,7 +960,7 @@ def sec_headtohead(h: dict) -> str:
         "## 2d. Đối đầu từng cặp: hoàn tác theo sự kiện so với loại dòng và hoàn tác theo cột",
         "Bằng chứng chính cho khung nhìn sạch. Mỗi cặp là (seed, báo cáo, lô) mà **cả** gate_revert_event và "
         "chiến lược đối chứng đều ở chế độ clean; gộp mọi cấu hình cùng kiểu drift, tham số replay mặc định, "
-        'mọi lô. "Tốt hơn" là sai số của gate_revert_event nhỏ hơn đối chứng; bằng nhau theo dung sai §0.7 '
+        'mọi lô. "Tốt hơn" là sai số của gate_revert_event nhỏ hơn đối chứng; bằng nhau theo dung sai '
         "(`abs(a−b) ≤ 1e-9·max(1, abs(b))`). Hiệu trung bình = sai số gate_revert_event − sai số đối chứng "
         "(âm là hoàn tác theo sự kiện tốt hơn). Số cấu hình mỗi kiểu drift: "
         + ", ".join(f"{t} {h['n_cfg'].get(t, 0)}" for t in DRIFT_TYPES)
@@ -1024,7 +1024,7 @@ def sec_ablation(d: Data) -> str:
     """Ablation 2×2: {không, có} phép thử độ nhạy × {pin, khung nhìn sạch}."""
     parts = [
         "## 2e. Ablation 2×2: phép thử độ nhạy × khung nhìn sạch",
-        "Hai thành phần của gate_revert_event được bật/tắt riêng. **Phép thử giả thuyết** (§8.4): báo cáo mà "
+        "Hai thành phần của gate_revert_event được bật/tắt riêng. **Phép thử giả thuyết**: báo cáo mà "
         "mọi giả thuyết cho kết quả lệch `full` không quá tau thì `pass` (hiện số mới, có nhãn). **Khung nhìn "
         "sạch**: khi phải giữ và điều kiện clean đạt (certainty exact/high, không widespread, phần dư của "
         "V_revert_event bằng 0) thì hiện V_revert_event; không thì `pin` về lô start_batch − 1.\n\n"
@@ -1509,7 +1509,7 @@ def sec_cost(d: Data) -> str:
         + f"\n\nThời gian đo khi nhiều lần chạy song song trên cùng máy ({d.parallel()}); "
         "không phải số đo khi chạy một mình. Ba cấu hình trên không dùng cache luồng; các cấu hình chỉ "
         "khác bộ phát hiện nạp log và kết quả truth/full từ cache nên có phase gen, apply, run_full "
-        "thấp hơn (§10.4)."
+        "thấp hơn."
     )
 
 
@@ -1537,7 +1537,7 @@ def sec_trino_cost(runs: Path) -> str:
 
     parts = [
         "## 7b. Chi phí trên Trino (chế độ production)",
-        "Đo bằng `python -m demo serve-trino --production` (M7, SPEC §14): chỉ chạy những gì sản phẩm cần để quyết định và "
+        "Đo bằng `python -m demo serve-trino --production` (M7): chỉ chạy những gì sản phẩm cần để quyết định và "
         "hiển thị (16 báo cáo trên `full`; `revert_event` và các giả thuyết cho báo cáo đọc cột của sự cố đang "
         "mở), Trino một nút, 4 truy vấn song song, seed 0, mọi lô 0–30. Lô có sự cố: có ít nhất một sự cố mở. "
         'Cột "÷ full" là tỉ lệ so với chạy 16 báo cáo trên `full` ở cùng loại lô. Nguồn: '
@@ -1613,7 +1613,7 @@ INV_REFRESH = (1, 3)
 
 
 def invariant_checks(runs: Path, cfg_ids: list[str] | None = None) -> dict:
-    """Bất biến §11.5 trên dữ liệu đã chạy, ở refresh_every 1 và 3 (v2). Trả {mã: [đạt, vi phạm, ví dụ]}."""
+    """Bất biến trên dữ liệu đã chạy, ở refresh_every 1 và 3 (v2). Trả {mã: [đạt, vi phạm, ví dụ]}."""
     d = Data(runs)
     cfgs = [d.cfg(c) for c in cfg_ids] if cfg_ids else [c for c in variants()]
     cfgs = [c for c in cfgs if _oracle_perfect(c)]
@@ -1698,7 +1698,7 @@ def sec_invariants(d: Data) -> str:
         status = "—" if n == 0 else ("ĐẠT" if bad == 0 else "KHÔNG ĐẠT")
         rows.append([title, str(n), str(bad), status, ", ".join(ex[:5]) or "—"])
     return (
-        "## 9. Kiểm tra bất biến §11.5 trên dữ liệu benchmark\n\n"
+        "## 9. Kiểm tra bất biến trên dữ liệu benchmark\n\n"
         "Áp cho mọi cấu hình có oracle hoàn hảo, tham số replay mặc định (tau = 0, batch_fp = batch_fn = 0, "
         "hyp_set = default, max_hold = None), refresh_every 1 và 3, tính trên mọi lô 1–n_batches. Một "
         "dòng kiểm = một (cấu hình, seed, refresh_every).\n\n"
@@ -1763,8 +1763,8 @@ def sec_limits(h: dict) -> str:
         "clean vì thế khác 0.",
         "Hoàn tác theo cột (gate_revert) chỉ đúng khi sự kiện gây lỗi chỉ đổi cột drift. Với new_value, sự kiện "
         "trả hàng đổi cả `l_returnflag` và `l_linestatus`: hoàn tác theo cột cho tổ hợp (N, F) không có trong dữ "
-        "liệu sạch. Hoàn tác theo sự kiện (gate_revert_event, §6.4) bỏ qua cả sự kiện gây lỗi; nó đúng dưới các "
-        "giả định của §6.4 (sự kiện không nghi lỗi được tin cả dòng).",
+        "liệu sạch. Hoàn tác theo sự kiện (gate_revert_event) bỏ qua cả sự kiện gây lỗi; nó đúng dưới các "
+        "giả định (sự kiện không nghi lỗi được tin cả dòng).",
         "Hoàn tác có thể làm số **tệ hơn** không làm gì. Ví dụ `nonreturned_lines` (`COUNT(*) WHERE "
         "l_returnflag IN ('A', 'N')`): giá trị lỗi 'X' và giá trị đúng 'R' đều bị bộ lọc loại, nên báo cáo đúng tuyệt "
         "đối trên dữ liệu bẩn; hoàn tác (theo cột hay theo sự kiện) đưa dòng về giá trị trước lỗi 'N' nên đếm thêm, "
@@ -1775,7 +1775,7 @@ def sec_limits(h: dict) -> str:
         "0.6. Mục 2c liệt kê các cặp này.",
         "**Giữ giá cũ** (hoàn tác theo sự kiện và theo cột, không có ở loại dòng). Khi sự kiện gây lỗi là một lần "
         "cập nhật thật (đổi giá) bị nhân hệ số, hoàn tác bỏ qua cả phần thay đổi thật bên trong sự kiện đó, nên dòng "
-        "giữ giá trước lần cập nhật; loại dòng thì bỏ hẳn dòng. Đây là tính chất của định nghĩa (§6.4: khung nhìn "
+        "giữ giá trước lần cập nhật; loại dòng thì bỏ hẳn dòng. Đây là tính chất của định nghĩa (khung nhìn "
         '"thiếu hoặc cũ" nhưng không chứa giá trị sai), không phải lỗi. Ví dụ `unit__duration_20`, seed 11, lô 22: '
         "`v_revert_event` có 1 206 dòng mà `l_extendedprice` lệch đáp án với tỉ lệ 0.91–1.11 (đều bằng một giá trị "
         "sạch có trước, không dòng nào mang giá × 1000), thiếu thêm 7 683 dòng chèn trong cửa sổ drift; ở "
@@ -1784,7 +1784,7 @@ def sec_limits(h: dict) -> str:
         + " Đây là đánh đổi, không "
         "phải một bên luôn hơn: ở `unit__duration_20`, `top10_parts`, trên 500 cặp mà cả hai cổng đều clean, hoàn tác "
         "thua loại dòng hơn 0.01 ở 17 cặp và hơn loại dòng hơn 0.01 ở 51 cặp; gộp mọi cấu hình unit, xem mục 2d.",
-        "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F (§5.6). Ngoài đời, sửa có thể từng phần "
+        "Đội nguồn trong mô phỏng sửa **mọi** dòng lỗi ở đúng một lô F. Ngoài đời, sửa có thể từng phần "
         "hoặc không bao giờ xảy ra; cấu hình `fix_after = null` đo trường hợp không sửa.",
         "Kiểm tra phần dư (`residual`) dùng chính luật của kiểu drift (giá trị lạ, r ≥ 5). Lỗi mà luật không "
         "thấy (ví dụ đổi đơn vị với hệ số nhỏ) không làm phần dư > 0; khi đó cổng dựa vào mức chắc chắn của "
@@ -1804,7 +1804,7 @@ def sec_limits(h: dict) -> str:
         "sản phẩm thương mại nào.",
         "Phép thử độ nhạy chỉ đảm bảo với các giả thuyết đã khai báo; mục 6 (hyp_set = no_truth) "
         "đo trường hợp thiếu cách hiểu đúng.",
-        "Mỗi sự cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17).",
+        "Mỗi sự cố được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố.",
         "Dữ liệu là TPC-H có chèn lỗi; tập 16 báo cáo do đặc tả chọn. Thời gian đo trên một máy, chạy song song.",
     ]
     from bench.report_m14 import limits_items
@@ -1820,8 +1820,8 @@ def write_report(runs: Path, out: Path) -> Path:
         "# Báo cáo benchmark ReadGuard (v2): cách ly theo từng báo cáo ở tầng đọc\n\n"
         "> Sinh tự động bằng `python -m bench report` từ `runs/`. **Mẫu cố định:** mọi mục, bảng, hàng, cột "
         "luôn có mặt theo cùng thứ tự qua mọi lần đo; ô chưa có dữ liệu ghi `—`. Số dạng "
-        "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Đặc tả: "
-        "`SPEC.md` (v2); quyết định: `DECISIONS.md`; nhật ký các bậc chạy: `PILOT.md`; kết quả v1: "
+        "`trung bình ± nửa KTC 95%`. Số liệu, trừ thời gian chạy, tất định theo seed. Nhật ký "
+        " các bậc chạy: `PILOT.md`; kết quả v1: "
         "`BAO_CAO_BENCHMARK_v1.md`."
     )
     from bench import report_b4 as b4

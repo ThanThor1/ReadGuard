@@ -1,4 +1,4 @@
-"""Lớp ghi đè ở cổng (SPEC §19.3): đặt giữa đầu ra của bộ phát hiện và `decide_core`, dùng chung cho hai đường
+"""Lớp ghi đè ở cổng: đặt giữa đầu ra của bộ phát hiện và `decide_core`, dùng chung cho hai đường
 (`overview.ReadGuard` trên DuckDB, `engines/trino.py::TrinoGate`). `decide_core` không đổi.
 
 Mỗi lô B, cổng gọi theo thứ tự:
@@ -13,7 +13,7 @@ Không có thao tác nào thì `view` trả lại đúng danh sách sự cố v�
 định giống hệt trước M12.
 
 Trạng thái của cổng (cờ nghi lỗi, khung nhìn sạch) không bị sửa: thao tác chỉ đổi cách cổng đọc đầu ra của bộ phát
-hiện. Hệ quả ghi ở DECISIONS.md (M12).
+hiện.
 """
 
 from __future__ import annotations
@@ -197,7 +197,7 @@ def accepted_ids(view: GateView | None, reads: set[tuple[str, str]]) -> list[str
 
 
 def accepted_note(a: Accepted) -> str:
-    """Nhãn cho báo cáo đọc cột của một lỗi đã được xác nhận hợp lệ (SPEC §19.3)."""
+    """Nhãn cho báo cáo đọc cột của một lỗi đã được xác nhận hợp lệ."""
     s = a.signature
     if s.drift_type == "new_value" and s.values:
         vals = ", ".join(f"'{v}'" for v in s.values)

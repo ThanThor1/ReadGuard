@@ -1,4 +1,4 @@
-"""M13 (SPEC §20): ReadGuard trên một bộ dữ liệu không phải TPC-H, chỉ bằng file cấu hình.
+"""M13: ReadGuard trên một bộ dữ liệu không phải TPC-H, chỉ bằng file cấu hình.
 
 Cửa hàng bán lẻ (`tests/readguard/shop/readguard.yaml`): bảng `sales` (khóa hai cột `store_id`, `sale_no`), `customers`,
 bảng tĩnh `products`; giám sát `channel` (giá trị lạ), `amount` (đổi đơn vị, theo `qty` và nhóm `product`, giá tham
@@ -234,7 +234,7 @@ def test_xac_nhan_kiosk_tu_lo_ke_tiep(story):
         assert "Giá trị 'kiosk' được xác nhận hợp lệ từ lô 7." in dec["web_share"].label
 
 
-# ---- M14 (SPEC §21.2): chọn khung nhìn sạch theo kiểu lỗi -----------------------------------------------------------
+# ---- M14: chọn khung nhìn sạch theo kiểu lỗi -----------------------------------------------------------
 WEB_AMOUNT = Report(
     "web_amount", "shop", "scalar", "SELECT SUM(amount) AS v FROM sales WHERE channel = 'web'"
 )
@@ -274,7 +274,7 @@ def test_clean_policy_gia_tri_la_loai_dong(story_policy):
 
 def test_clean_policy_bao_cao_doc_hai_kieu_loi_dung_mac_dinh(story_policy):
     """Báo cáo đọc cả `channel` (new_value → drop) và `amount` (unit → revert_event): hai khung nhìn khác nhau nên
-    dùng mặc định revert_event (DECISIONS.md, M14)."""
+    dùng mặc định revert_event."""
     out, *_ = story_policy
     st, dec = out[6]
     assert {i.drift_type for i in st.incidents} == {"new_value", "unit"}

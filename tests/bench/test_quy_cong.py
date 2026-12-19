@@ -1,4 +1,4 @@
-"""B4 (SPEC §24.2): bảng quy công. Số dựng tay, không cần `bench/runs/`. Không cần Docker."""
+"""B4: bảng quy công. Số dựng tay, không cần `bench/runs/`. Không cần Docker."""
 
 import math
 
@@ -56,7 +56,7 @@ def test_muc_17_du_thanh_phan_va_kieu_loi():
         assert f"| {name} (tau = 0.01) |" in text
     for cid, cname in b4.CFGS:
         assert f"· {cname} · `{cid}` · 20 seed" in text
-    # Thành phần lineage, khung nhìn sạch, phép thử độ nhạy, cách hoàn tác, pin đều có mặt (§24.2).
+    # Thành phần lineage, khung nhìn sạch, phép thử độ nhạy, cách hoàn tác, pin đều có mặt.
     joined = " ".join(n for n, _, _ in b4.COMPONENTS)
     for key in (
         "Lineage theo cột",

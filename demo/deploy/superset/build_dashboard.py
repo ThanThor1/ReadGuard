@@ -1,4 +1,4 @@
-"""Dựng dashboard "ReadGuard" trên Superset qua REST API (M7, SPEC §14). Chỉ dùng thư viện chuẩn.
+"""Dựng dashboard "ReadGuard" trên Superset qua REST API (M7). Chỉ dùng thư viện chuẩn.
 
 Chạy khi Superset đã healthy và `python -m demo serve-trino` (không `--production`) đã ghi ít nhất một lô:
     .venv-cg/bin/python demo/deploy/superset/build_dashboard.py [--ns cg] [--slug readguard] [--title ...] [--q1]
@@ -54,7 +54,7 @@ STATUS_SQL = """SELECT r.report_id, r.mode, r.read_batch, r.batch, r.label,
        WHEN 'pin' THEN 'Tạm giữ số cũ' ELSE 'Cần kiểm tra' END AS tinh_trang,
   CASE WHEN r.value IS NULL THEN '—' WHEN abs(r.value) >= 1000 THEN format('%,.0f', r.value)
        ELSE format('%.4f', r.value) END AS value_txt,
-  -- Ghi chú ngắn cho người xem dashboard (nhãn đầy đủ hiện khi rê chuột, và ở trang theo dõi). Cùng nghĩa §21.10.
+  -- Ghi chú ngắn cho người xem dashboard (nhãn đầy đủ hiện khi rê chuột, và ở trang theo dõi). Cùng nghĩa.
   CASE r.mode
     WHEN 'full' THEN CASE WHEN coalesce(r.accepted_incidents, '') NOT IN ('', '[]')
                           THEN 'Đã được xác nhận hợp lệ' ELSE '' END
@@ -149,7 +149,7 @@ LABEL_COLORS = {
 
 class Api:
     """REST API của Superset qua phiên đăng nhập (cookie). Không dùng JWT: khi có vai trò Public, FAB phục vụ mọi
-    endpoint mà Public được phép như người dùng ẩn danh trước khi đọc JWT, nên token admin bị bỏ qua (NOTES.md, M7)."""
+    endpoint mà Public được phép như người dùng ẩn danh trước khi đọc JWT, nên token admin bị bỏ qua."""
 
     def __init__(self, base: str, user: str, password: str) -> None:
         import http.cookiejar

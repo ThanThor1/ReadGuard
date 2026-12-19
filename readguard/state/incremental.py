@@ -1,4 +1,4 @@
-"""Trạng thái tăng dần (SPEC §4.4, §6.2, §6.4): `init_state` dựng ở lô 0, `apply_batch` áp từng lô (bước "áp lô"
+"""Trạng thái tăng dần: `init_state` dựng ở lô 0, `apply_batch` áp từng lô (bước "áp lô"
 của `overview.ReadGuard.ingest`).
 
 Mục đích: mọi khung nhìn (`views.py`) phải tính được ở mỗi lô mà không quét lại toàn bộ nhật ký (nhật ký lớn dần
@@ -10,7 +10,7 @@ theo thời gian). Nên mỗi lô, chỉ các khóa có sự kiện trong lô đ
 - `dirty_replay_<T>`: dòng "phát lại" nhật ký mà bỏ qua sự kiện gây lỗi. Cho `v_revert_event` (hoàn tác theo sự
   kiện, chế độ clean của sản phẩm).
 
-Ví dụ trên TPC-H của benchmark, một khóa, `l_returnflag`/`l_linestatus` (SPEC §6.3, khóa k8): c(N, O) → u(X*, F) trả hàng bị ghi 'X' →
+Ví dụ trên TPC-H của benchmark, một khóa, `l_returnflag`/`l_linestatus` (khóa k8): c(N, O) → u(X*, F) trả hàng bị ghi 'X' →
 u(X*, F, giá mới) đổi giá. Sau lô cuối:
     cur       = (X, F, giá mới), cờ nghi lỗi l_returnflag = true
     lastclean = l_returnflag 'N'   → v_revert       = (N, F, giá mới)  tổ hợp không có thật (trả hàng mà vẫn 'N')
@@ -40,7 +40,7 @@ def init_state(con, rows: dict[str, str]) -> None:
 
 def init_current(con, table: str, rows: str) -> None:
     """Phần của `init_state` cho một bảng: `dirty_cur_<table>` = ảnh ban đầu; bảng giám sát có thêm cờ `_sus_*` =
-    false. Tách riêng để benchmark gọi xen với luồng sạch, giữ đúng thứ tự tạo bảng cũ (DECISIONS.md)."""
+    false. Tách riêng để benchmark gọi xen với luồng sạch, giữ đúng thứ tự tạo bảng cũ."""
     cur = S.cur_table("dirty", table)
     con.execute(f"DROP TABLE IF EXISTS {cur}")
     con.execute(S.ddl(cur, S.cur_cols("dirty", table)))
@@ -119,7 +119,7 @@ def _has_table(con, name: str) -> bool:
 
 
 def _apply_replay(con, ev: pa.Table, sus: pa.Table) -> None:
-    """Cập nhật bảng phát lại (khung nhìn hoàn tác theo sự kiện, §6.4) cho các khóa có sự kiện trong lô.
+    """Cập nhật bảng phát lại (khung nhìn hoàn tác theo sự kiện) cho các khóa có sự kiện trong lô.
 
     Cách làm: với mỗi khóa có sự kiện, lấy dòng phát lại hiện tại (R) và ảnh bẩn đầu lô (prev, từ `dirty_cur`), rồi
     áp lần lượt từng sự kiện của khóa theo luật `reference.replay_event` (bỏ qua sự kiện gây lỗi), cuối cùng ghi đè

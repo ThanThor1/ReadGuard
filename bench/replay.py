@@ -1,20 +1,20 @@
-"""Dựng lại số hiển thị theo từng chiến lược từ log (SPEC §11.1–11.3), rồi tính chỉ số (§11.4).
+"""Dựng lại số hiển thị theo từng chiến lược từ log, rồi tính chỉ số.
 
 Vòng lặp tổ hợp × chiến lược nằm ở `overview.replay_seed`; file này lo các phần bên trong:
 - `RunLog`: log của một lần chạy (results, incidents, …), đã intern kết quả để so sánh nhanh;
-- `STRATEGY_RULES`: mỗi chiến lược là một hàm nhỏ "ở lần làm mới này, báo cáo hiện gì" (bảng §11.2);
+- `STRATEGY_RULES`: mỗi chiến lược là một hàm nhỏ "ở lần làm mới này, báo cáo hiện gì";
 - `Replayer.play`: áp một chiến lược qua mọi lô (làm mới thưa, hạn giữ, nhóm báo cáo);
-- `Replayer.metrics`, `run_metrics`: chỉ số §11.4.
+- `Replayer.metrics`, `run_metrics`: chỉ số.
 
 Không chạy lại hệ thống: mọi kết quả báo cáo cần thiết đã có trong results.parquet. Quyết định của cổng gọi
-đúng `decide_core` (§8.4), có ghi nhớ theo (báo cáo, lô, trạng thái sự cố, tập giả thuyết, tau, khung nhìn sạch).
+đúng `decide_core`, có ghi nhớ theo (báo cáo, lô, trạng thái sự cố, tập giả thuyết, tau, khung nhìn sạch).
 
 v2 (C2): hạn giữ `max_hold` áp SAU quyết định của từng chiến lược, như nhau cho mọi chiến lược có giữ.
 
-Ablation 2×2 (DECISIONS.md): `lin_clean` (bỏ phép thử độ nhạy, giữ khung nhìn sạch) và `hyp_pin` (giữ phép thử,
+Ablation 2×2: `lin_clean` (bỏ phép thử độ nhạy, giữ khung nhìn sạch) và `hyp_pin` (giữ phép thử,
 thay khung nhìn sạch bằng pin) tách hai thành phần của `gate_revert_event`; `pin_only` là ô không có thành phần nào.
 
-M14 (SPEC §21): `gate_policy` (khung nhìn sạch theo kiểu lỗi, `POLICY`), `wap_table` (Write-Audit-Publish: cách ly mọi
+M14: `gate_policy` (khung nhìn sạch theo kiểu lỗi, `POLICY`), `wap_table` (Write-Audit-Publish: cách ly mọi
 báo cáo đọc bảng có sự cố), chỉ số `err_now_*`, `bad_unlabeled_or_stale`, `range_coverage_*guaranteed`,
 `range_width_rel`. Chiến lược và chỉ số mới được thêm vào SAU các chiến lược, chỉ số cũ, nên các dòng cũ không đổi.
 """
@@ -47,11 +47,11 @@ GATE_CLEAN_VIEW = {
     "gate_revert": "revert",
     "gate_revert_event": "revert_event",
 }
-# M14 (§21.2): chính sách khung nhìn sạch theo kiểu lỗi của `gate_policy`, rút ra từ mục 2d (seed 0–19): giá trị lạ thì
+# M14: chính sách khung nhìn sạch theo kiểu lỗi của `gate_policy`, rút ra từ mục 2d (seed 0–19): giá trị lạ thì
 # loại dòng, đổi đơn vị và ô trống tăng thì hoàn tác theo sự kiện. Đánh giá trên tập seed giữ lại 20–39.
 POLICY = {"new_value": "drop", "unit": "revert_event", "null_spike": "revert_event"}
 TAUS = [0.0, 0.01, 0.05]  # quét đủ mọi tổ hợp với các tham số khác
-# Các mức tau thêm cho đường Pareto (DECISIONS.md): chỉ ở tổ hợp có mọi tham số khác ở mặc định.
+# Các mức tau thêm cho đường Pareto: chỉ ở tổ hợp có mọi tham số khác ở mặc định.
 TAUS_PARETO = [0.0, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1]
 REFRESH = [1, 3, 6]
 BATCH_FP = [0.0, 0.05]
@@ -60,7 +60,7 @@ HYP_SETS = ["default", "no_truth"]
 MAX_HOLD = [None, 3, 8]
 NO_LIMIT = -1  # cách ghi max_hold = None trong metrics.csv
 HELD_MODES = {"clean", "pin", "hold"}
-# Chiến lược áp nhóm báo cáo khi group_consistency (§8.4).
+# Chiến lược áp nhóm báo cáo khi group_consistency.
 GROUP_STRATS = {*GATE_CLEAN_VIEW, "lin_clean", "hyp_pin", "gate_policy"}
 # Generator của sự cố giả / bỏ sót mức lô (batch_fp, batch_fn): Generator(seed + 104729).
 SEED_OFFSET_FPFN = 104729
@@ -85,7 +85,7 @@ class Shown:
     labeled: bool
     read_batch: int
     env: tuple | None = None  # khoảng [min, max] của chế độ pass/clean
-    guaranteed: bool | None = None  # M14: khoảng có bảo đảm bao trọn khi nghĩa hỗn hợp (§21.4)
+    guaranteed: bool | None = None  # M14: khoảng có bảo đảm bao trọn khi nghĩa hỗn hợp
 
 
 class RunLog:
@@ -186,7 +186,7 @@ class RunLog:
 
 
 def eval_window(cfg, inc: pd.DataFrame) -> tuple[int, int]:
-    """Cửa sổ đánh giá (§11.4, v2 C9): từ start_batch tới max(lô đóng của sự cố cuối, F) + 5, cắt ở n_batches;
+    """Cửa sổ đánh giá (v2 C9): từ start_batch tới max(lô đóng của sự cố cuối, F) + 5, cắt ở n_batches;
     còn sự cố mở ở lô cuối thì tới n_batches. Không có sự cố nào thì lấy lô cuối của drift thay cho lô đóng."""
     start, n = cfg.drift.start_batch, cfg.n_batches
     still_open = inc[inc.end_batch.isna()]
@@ -200,7 +200,7 @@ def eval_window(cfg, inc: pd.DataFrame) -> tuple[int, int]:
 
 @dataclass
 class BatchIncidents:
-    """Sự cố mà một chiến lược thấy ở một lô, sau nhiễu mức lô batch_fp/batch_fn (§11.1)."""
+    """Sự cố mà một chiến lược thấy ở một lô, sau nhiễu mức lô batch_fp/batch_fn."""
 
     kind: str  # 'real' | 'fake' (sự cố giả của batch_fp) | 'none' (không có, hoặc bị batch_fn che)
     incidents: list[Incident]
@@ -224,7 +224,7 @@ class Moment:
     tau: float
 
 
-# ---- chiến lược (§11.2): ở lần làm mới này, báo cáo hiện gì -------------------------------------------------------
+# ---- chiến lược: ở lần làm mới này, báo cáo hiện gì -------------------------------------------------------
 Rule = Callable[["Replayer", Moment], Shown]
 
 
@@ -251,7 +251,7 @@ def _pin_only(rp: Replayer, m: Moment) -> Shown:
 
 
 def _lin_clean(rp: Replayer, m: Moment) -> Shown:
-    """Ablation: không phép thử độ nhạy; clean (revert_event) nếu điều kiện clean của §8.4 đạt, ngược lại pin."""
+    """Ablation: không phép thử độ nhạy; clean (revert_event) nếu điều kiện clean đạt, ngược lại pin."""
     if not m.hit:
         return m.full
     if _clean_ok(m.hit, m.seen.stats):
@@ -261,7 +261,7 @@ def _lin_clean(rp: Replayer, m: Moment) -> Shown:
 
 
 def _wap_table(rp: Replayer, m: Moment) -> Shown:
-    """Write-Audit-Publish theo cả bảng (M14, §21.5): có sự cố mở trên một bảng thì mọi báo cáo đọc bảng đó (dù
+    """Write-Audit-Publish theo cả bảng (M14): có sự cố mở trên một bảng thì mọi báo cáo đọc bảng đó (dù
     không đọc cột lỗi) giữ lần trước, như khi nhánh audit chưa được fast-forward."""
     bad = {i.table for i in m.seen.incidents}
     return _hold_previous(m) if bad & rp.log.tables[m.rep.id] else m.full
@@ -304,7 +304,7 @@ STRATEGY_RULES: dict[str, Rule] = {
     "gate_revert_event": _gate("gate_revert_event"),  # chiến lược chính của đề tài (C13)
     "lin_clean": _lin_clean,
     "hyp_pin": _gate("hyp_pin"),
-    # M14 (§21.2, §21.5): thêm sau, để thứ tự dòng của các chiến lược cũ không đổi.
+    # M14: thêm sau, để thứ tự dòng của các chiến lược cũ không đổi.
     "wap_table": _wap_table,
     "gate_policy": _gate("gate_policy"),
 }
@@ -316,7 +316,7 @@ def _hold_previous(m: Moment) -> Shown:
 
 
 def _clean_ok(hit: list[Incident], stats: dict[str, IncidentStats]) -> bool:
-    """Điều kiện clean của §8.4 với phần dư của v_revert_event (C13): mọi sự cố có certainty exact/high, không
+    """Điều kiện clean với phần dư của v_revert_event (C13): mọi sự cố có certainty exact/high, không
     widespread và phần dư bằng 0."""
     for i in hit:
         st = stats.get(i.incident_id, NO_STATS)
@@ -349,13 +349,13 @@ class Replayer:
         batches = range(log.n + 1)
         self.truth = {(r.id, b): log.res[(r.id, b, "truth")] for r in log.reports for b in batches}
         self.full = {(r.id, b): log.res[(r.id, b, "full")] for r in log.reports for b in batches}
-        # Nhãn bị ảnh hưởng ở tau = 0: tập báo cáo cố định cho err_mean_fixed (đường cong theo tau, DECISIONS.md).
+        # Nhãn bị ảnh hưởng ở tau = 0: tập báo cáo cố định cho err_mean_fixed (đường cong theo tau).
         self.aff0 = self.affected(0.0, strict=True)
         self._affected: dict[float, dict] = {}
         self._gate_memo: dict = {}
 
     def affected(self, tau: float, strict: bool = False) -> dict[tuple[str, int], bool]:
-        """`affected_true(r, B)` (§11.3): kết quả full lệch đáp án quá tau. `strict`: ngưỡng là đúng EPS (tau = 0)."""
+        """`affected_true(r, B)`: kết quả full lệch đáp án quá tau. `strict`: ngưỡng là đúng EPS (tau = 0)."""
         if not strict and tau in self._affected:
             return self._affected[tau]
         limit = dv.EPS if strict else tau + dv.EPS
@@ -377,7 +377,7 @@ class Replayer:
                 return NO_INCIDENTS
             return BatchIncidents("real", real, self.log.stats.get(b, {}))
         if b > 0 and self.u_fp[b] < fp:
-            # Sự cố giả: certainty exact, không có dòng nghi lỗi, nên mọi giả thuyết bằng `full` (§11.1).
+            # Sự cố giả: certainty exact, không có dòng nghi lỗi, nên mọi giả thuyết bằng `full`.
             fake = Incident(
                 f"fake@{b}",
                 S.MONITORED_TABLE,
@@ -495,7 +495,7 @@ class Replayer:
 
     def coverage(self, per, strategy: str) -> list[dict]:
         """Từng cặp (báo cáo, lô) ở chế độ pass/clean có khoảng: đáp án có nằm trong khoảng không, khoảng có bảo đảm
-        không, độ rộng tương đối (§21.4). Ghi vào coverage.parquet để báo cáo tách theo báo cáo."""
+        không, độ rộng tương đối. Ghi vào coverage.parquet để báo cáo tách theo báo cáo."""
         keys = {r.id: r.keys for r in self.log.reports}
         out = []
         for rid, b, s in per:
@@ -533,7 +533,7 @@ class Replayer:
 def _hold_limit(
     s: Shown, full: Shown, held_cnt: dict[str, int], rid: str, max_hold: int | None
 ) -> Shown:
-    """Hạn giữ (§11.1, C2), như nhau cho mọi chiến lược: giữ liên tục từ max_hold lần làm mới trở lên thì hiện số
+    """Hạn giữ (C2), như nhau cho mọi chiến lược: giữ liên tục từ max_hold lần làm mới trở lên thì hiện số
     mới có nhãn, cho tới khi chiến lược không còn muốn giữ báo cáo."""
     if s.mode not in HELD_MODES:
         held_cnt[rid] = 0
@@ -545,7 +545,7 @@ def _hold_limit(
 
 
 def _group_pin(log: RunLog, reps, new: dict[str, Shown], full) -> None:
-    """Nhóm báo cáo (§8.4): một báo cáo ở chế độ pin kéo mọi báo cáo cùng dashboard, đọc chung bảng."""
+    """Nhóm báo cáo: một báo cáo ở chế độ pin kéo mọi báo cáo cùng dashboard, đọc chung bảng."""
     tables = {r.id: {t for t, _ in log.reads[r.id]} for r in reps}
     for r in reps:
         s = new[r.id]
@@ -593,7 +593,7 @@ def _metrics(
         rec = tp / (tp + fn_) if tp + fn_ else math.nan
         f1 = 2 * prec * rec / (prec + rec) if tp else (0.0 if tp + fp_ + fn_ else math.nan)
         # Thả nhầm: số đang hiện (không giữ, không cảnh báo) sai ở chính lô dữ liệu của nó. Ở refresh_every = 1
-        # read_batch = B nên trùng định nghĩa v1; làm mới thưa thì số cũ đúng không bị tính (DECISIONS.md, v2).
+        # read_batch = B nên trùng định nghĩa v1; làm mới thưa thì số cũ đúng không bị tính.
         wrong_rel = sum(
             (not h) and aff[(rid, s.read_batch)] and s.mode != "warn"
             for h, (rid, _, s) in zip(held, sel, strict=True)
@@ -640,7 +640,7 @@ def _metrics(
             "n_held": n_held,
             "n_affected": sum(a),
         }
-        # ---- M14 (§21.4, §21.6): thêm sau các chỉ số cũ ----
+        # ---- M14: thêm sau các chỉ số cũ ----
         # err_now: so số đang hiện với đáp án ở LÔ HIỆN TẠI B, cùng tập báo cáo như err_mean (phạt cả số cũ).
         errs_now = [
             log.dev(s.rid, truth[(rid, b)], rid) for rid, b, s in sel if rid in affected_reports

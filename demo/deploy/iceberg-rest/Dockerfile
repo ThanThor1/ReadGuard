@@ -1,4 +1,4 @@
-# REST catalog fixture + driver JDBC Postgres (image gốc chỉ có driver SQLite). Xem NOTES.md, L12.
+# REST catalog fixture + driver JDBC Postgres (image gốc chỉ có driver SQLite).
 FROM apache/iceberg-rest-fixture:1.10.1
 ADD --chown=iceberg:iceberg \
     --checksum=sha256:188976721ead8e8627eb6d8389d500dccc0c9bebd885268a3047180274a6031e \

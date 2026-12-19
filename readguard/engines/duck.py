@@ -1,4 +1,4 @@
-"""Thực thi báo cáo trên DuckDB (SPEC §10.1): SQL không sửa đổi, chỉ đổi search_path sang schema biến thể.
+"""Thực thi báo cáo trên DuckDB: SQL không sửa đổi, chỉ đổi search_path sang schema biến thể.
 
 Mục đích: cách duy nhất để chạy một báo cáo trên một biến thể. Báo cáo đọc bảng không ghi schema (`FROM sales`),
 nên trỏ search_path vào `v_revert_event` là báo cáo đọc khung nhìn sạch, mà SQL của chủ báo cáo không đổi một chữ.

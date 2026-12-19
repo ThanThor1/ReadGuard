@@ -1,5 +1,5 @@
 """Kiểm thử bắt buộc của v2 (M9): đội nguồn sửa, chèn N/O, nhiễu giá, phần dư, hạn giữ đối xứng, view theo cột,
-đóng sự cố khi precision thấp, cache (SPEC §5.5, §6.3, §7.4, §10.4, §11.5)."""
+đóng sự cố khi precision thấp, cache."""
 
 import hashlib
 import io

@@ -19,7 +19,7 @@ from readguard import schema as S
 from readguard.gate import deviation as dv
 
 EPS = 0.01  # ε của kế hoạch
-TOL = 1e-9  # so sánh số theo SPEC §0.7
+TOL = 1e-9  # so sánh số
 NHAN_FILE = BENCH_DIR / "nhan_bao_cao.yaml"
 
 # Tên hiển thị của bốn cách xử lý và hai bản bỏ bớt thành phần (Bảng 2b).

@@ -1,4 +1,4 @@
-"""Test lineage bắt buộc (SPEC §8.1)."""
+"""Test lineage bắt buộc."""
 
 import pytest
 

@@ -1,5 +1,5 @@
 """`python -m demo serve-trino`: chạy cổng của sản phẩm (`readguard.engines.trino.TrinoGate`) trên dữ liệu đã nạp, cộng
-những gì chỉ demo và phần kiểm chứng cần (SPEC §14):
+những gì chỉ demo và phần kiểm chứng cần:
 
 - chạy thêm `truth` (đáp án) và khung nhìn sạch đối chứng (`revert`, `drop`) để vẽ và so sánh;
 - `report_compare(report_id, batch, value_gate, value_nothing, value_cb_branch, value_truth, drift_start, drift_end,
@@ -78,7 +78,7 @@ def serve_trino(
     out_dir = m7_dir(run) / ns()
     # `actions`: bật nơi lưu thao tác của người vận hành (bảng Iceberg incident_actions) để trang theo dõi đọc được sự
     # cố (gate_incidents) và nút "Xác nhận không phải lỗi" tác động lên chính màn này. Không có thao tác nào thì
-    # quyết định không đổi (SPEC §19, M12).
+    # quyết định không đổi (M12).
     store = None
     if actions:
         from readguard.ops.iceberg import IcebergActions
@@ -247,7 +247,7 @@ def _check(served, duck, trace, production: bool) -> dict:
 
 
 def same_rows(a: list[dict], b: list[dict]) -> bool:
-    """So từng ô theo §0.7: cùng số dòng, cùng cột, số bằng nhau trong dung sai, giá trị khác bằng nhau hẳn."""
+    """So từng ô theo cùng số dòng, cùng cột, số bằng nhau trong dung sai, giá trị khác bằng nhau hẳn."""
     if len(a) != len(b):
         return False
     for ra, rb in zip(a, b, strict=True):

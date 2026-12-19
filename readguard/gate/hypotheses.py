@@ -1,4 +1,4 @@
-"""Giả thuyết (SPEC §8.2): các cách hiểu thay cho giá trị nghi lỗi của một sự cố.
+"""Giả thuyết: các cách hiểu thay cho giá trị nghi lỗi của một sự cố.
 
 Mục đích: cổng không biết giá trị lỗi "đúng ra" là gì, nhưng biết một danh sách nhỏ các khả năng. Ví dụ 'X' trong
 cờ trả hàng (TPC-H, ví dụ của benchmark) có thể là 'A', 'N' hay 'R' (hoặc dòng đó không nên tính); giá nhân k thì đúng ra là giá chia k (hoặc giá
@@ -76,7 +76,7 @@ def default_hypotheses(inc: Incident, true_value=None, true_factor=None) -> list
 
 
 def describe(h: Hypothesis) -> str:
-    """Mô tả một cách hiểu bằng lời cho nhãn (SPEC §21.9), ví dụ `div:1000` → "các dòng nghi lỗi bị ghi dư 1.000 lần".
+    """Mô tả một cách hiểu bằng lời cho nhãn, ví dụ `div:1000` → "các dòng nghi lỗi bị ghi dư 1.000 lần".
 
     Số viết kiểu Việt Nam bằng `decide._fmt` (nhập trong hàm vì `decide` nhập module này). Tên lạ thì trả nguyên tên,
     để nhãn không bao giờ hỏng vì một giả thuyết mới chưa có mô tả."""

@@ -1,12 +1,12 @@
-"""Khi nào khoảng [min, max] của các cách hiểu bảo đảm bao trọn đáp án (SPEC §21.4).
+"""Khi nào khoảng [min, max] của các cách hiểu bảo đảm bao trọn đáp án.
 
 Khoảng [min, max] của cổng là **khoảng độ nhạy**: min, max của báo cáo khi MỌI dòng lỗi cùng mang một cách hiểu (giả
-thuyết), theo giả định §18 "mỗi sự cố có một cách hiểu chung cho mọi dòng". Khi mỗi dòng lỗi mang một nghĩa khác
+thuyết), theo giả định "mỗi sự cố có một cách hiểu chung cho mọi dòng". Khi mỗi dòng lỗi mang một nghĩa khác
 nhau, đáp án là kết quả của một cách gán **không đồng nhất**, có thể nằm ngoài khoảng (ví dụ AVG trên một nhóm).
 
 Module này phân loại SQL bằng sqlglot: `range_guaranteed(...) = True` khi chứng minh được cực trị qua mọi cách gán
 (mỗi dòng lỗi một cách hiểu trong tập giả thuyết) đạt ở cách gán đồng nhất, nên khoảng bao trọn đáp án dù nghĩa hỗn
-hợp. Không chứng minh được thì `False` (thận trọng). Lập luận ở SPEC §21.4:
+hợp. Không chứng minh được thì `False` (thận trọng). Lập luận:
 
 - Mọi phép tổng hợp liên quan tới cột lỗi là COUNT (không DISTINCT) hoặc SUM, đứng trần ở mệnh đề SELECT (không chia,
   không cộng trừ hai phép tổng hợp), không HAVING, không hàm cửa sổ, không LIMIT (top-k), không CTE hay truy vấn con.
@@ -18,7 +18,7 @@ hợp. Không chứng minh được thì `False` (thận trọng). Lập luận 
 - Giả thuyết kiểu **biến đổi** (`unit`: `div:k`, `keep`): giá trị sau biến đổi phụ thuộc từng dòng, nên chỉ nhận cột lỗi
   là một thừa số trần của tích trong SUM (hoặc COUNT(cột)); không ở WHERE, GROUP BY, CASE. Với giá ≥ 0 và k ≥ 1, mọi
   dòng có ROUND(x/k, 2) ≤ x, nên cùng thứ tự.
-- Nhiều sự cố cùng lúc: không tổ hợp chéo giả thuyết (§17), nên không bảo đảm.
+- Nhiều sự cố cùng lúc: không tổ hợp chéo giả thuyết, nên không bảo đảm.
 """
 
 from __future__ import annotations

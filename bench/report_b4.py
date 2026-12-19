@@ -1,4 +1,4 @@
-"""B4 (SPEC §24.2): bảng quy công: thành phần nào của cổng cải thiện độ đo nào, ở kiểu lỗi nào.
+"""B4: bảng quy công: thành phần nào của cổng cải thiện độ đo nào, ở kiểu lỗi nào.
 
 Chỉ đọc số đã có trong `runs/` (metrics theo seed), không chạy lại. Mỗi thành phần là một cặp chiến lược `A − B` khác
 nhau đúng ở thành phần đó; hiệu theo cặp seed kèm nửa KTC 95%, như mục 2e. Mọi hiệu được in, kể cả hiệu bất lợi.
@@ -106,7 +106,7 @@ def sec_attribution(d: Data) -> str:
     parts = [
         "## 17. Quy công từng thành phần (B4)",
         "Thành phần nào của cổng tạo ra lợi ích nào, ở kiểu lỗi nào. Mỗi dòng là một cặp chiến lược `A − B` khác nhau "
-        "đúng ở thành phần đó (SPEC §24.2); số lấy từ các lần chạy đã có, không chạy lại. Hiệu theo cặp seed, tham số "
+        "đúng ở thành phần đó; số lấy từ các lần chạy đã có, không chạy lại. Hiệu theo cặp seed, tham số "
         "replay mặc định, tau = 0 (hai dòng phép thử độ nhạy thêm tau = 0.01). Mọi độ đo thấp hơn là tốt hơn. Một "
         "hiệu **có ý nghĩa** khi KTC 95% của nó không chứa 0; ô tóm tắt chỉ ghi hiệu có ý nghĩa, phần xấu hơn in "
         "đậm. Bảng chi tiết (17.2) ghi đủ mọi hiệu kèm nửa KTC 95%.",

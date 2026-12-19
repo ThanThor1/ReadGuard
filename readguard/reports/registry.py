@@ -1,4 +1,4 @@
-"""Báo cáo: định dạng khai báo và cách nạp từ file YAML (SPEC §9, §21.1).
+"""Báo cáo: định dạng khai báo và cách nạp từ file YAML.
 
 Mục đích: file YAML của một báo cáo là **hợp đồng báo cáo**: hợp đồng phía người dùng dữ liệu, bổ sung cho data
 contract phía người sinh dữ liệu. Ngoài SQL, chủ báo cáo khai báo kết quả có dạng gì (để đo độ lệch đúng cách), họ
@@ -32,10 +32,10 @@ class Report:
     )
     # Thu hẹp giả thuyết: {"<bảng>.<cột>": [tên giả thuyết giữ lại]}
     hypothesis_overrides: dict = field(default_factory=dict, hash=False, compare=False)
-    # M14 (§21.1), mọi trường tùy chọn; thiếu thì giữ đúng hành vi cũ.
+    # M14, mọi trường tùy chọn; thiếu thì giữ đúng hành vi cũ.
     owner: str = field(default="", compare=False)  # người chịu trách nhiệm báo cáo
     description: str = field(default="", compare=False)  # báo cáo trả lời câu hỏi gì
-    # Khung nhìn sạch ở chế độ clean: default (theo `clean_policy` của cấu hình, §21.2) | revert_event | drop
+    # Khung nhìn sạch ở chế độ clean: default (theo `clean_policy` của cấu hình) | revert_event | drop
     clean_variant: str = field(default="default", compare=False)
     # Khoảng [min, max] rộng hơn mức này (tương đối so với `full`) thì không pass; None = không giới hạn
     max_range_rel: float | None = field(default=None, compare=False)

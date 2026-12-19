@@ -1,4 +1,4 @@
-# Cấu hình ReadGuard cho hồ sơ chuyến đi Yellow Taxi của NYC TLC (M15, SPEC §22). Tên cột đúng như nguồn.
+# Cấu hình ReadGuard cho hồ sơ chuyến đi Yellow Taxi của NYC TLC (M15). Tên cột đúng như nguồn.
 tables:
   trips:
     key: [trip_id]
@@ -21,7 +21,7 @@ monitor:
     payment_type: {rule: new_value}
     RatecodeID: {rule: null_spike}
 detector: sql
-# Luật phát hiện (Q1, SPEC §7.5): mã chưa có ở lô 0; RatecodeID trống ở chuyến mới vượt lô 0 quá 0,10 (mở sự cố),
+# Luật phát hiện (Q1): mã chưa có ở lô 0; RatecodeID trống ở chuyến mới vượt lô 0 quá 0,10 (mở sự cố),
 # trống trên toàn bảng vượt lô 0 quá 0,01 (đóng sự cố).
 checks:
   rules:

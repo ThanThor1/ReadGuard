@@ -1,7 +1,7 @@
 # Kiến trúc: bản đồ để đọc code
 
-`SPEC.md` nói hệ thống **phải** làm gì. File này nói code **nằm ở đâu**: bốn folder, đọc gì trước, mỗi file trả lời
-câu hỏi gì, điều gì luôn đúng, và mỗi thuật ngữ của SPEC mang tên gì trong code.
+File này nói code **nằm ở đâu**: bốn folder, đọc gì trước, mỗi file trả lời
+câu hỏi gì, điều gì luôn đúng, và mỗi thuật ngữ mang tên gì trong code.
 
 ## Bốn folder
 
@@ -9,7 +9,7 @@ câu hỏi gì, điều gì luôn đúng, và mỗi thuật ngữ của SPEC man
 |---|---|---|
 | [`readguard/`](readguard/) | **Sản phẩm** ReadGuard: nhận dữ liệu từng lô, quyết định mỗi báo cáo hiển thị gì. Mang sang hệ thống khác dùng được | `readguard/pyproject.toml`: duckdb, sqlglot, pandas, pyarrow, numpy, pyyaml; `[trino]` thêm trino, pyiceberg |
 | [`bench/`](bench/) | **Benchmark**: sinh dữ liệu giả lập có đáp án, chạy sản phẩm, so với các cách làm khác, chỉ số, biểu đồ, báo cáo. Kèm `configs/`, `reports/` (16 báo cáo), `runs*/`, `cache/`, `PILOT.md`, `BAO_CAO_BENCHMARK*.md` | `bench/pyproject.toml`: `cg` + matplotlib |
-| [`demo/`](demo/) | **Demo** trên hạ tầng thật: Docker (`deploy/`: MinIO, Iceberg REST, Trino, Superset), nạp dữ liệu, dashboard, kịch bản trình bày (`docs/`), cú pháp hạ tầng đã kiểm (`NOTES.md`) | `demo/pyproject.toml`: `readguard[trino]` + `bench` |
+| [`demo/`](demo/) | **Demo** trên hạ tầng thật: Docker (`deploy/`: MinIO, Iceberg REST, Trino, Superset), nạp dữ liệu, dashboard, kịch bản trình bày (`docs/`), cú pháp hạ tầng đã kiểm | `demo/pyproject.toml`: `readguard[trino]` + `bench` |
 | [`tests/`](tests/) | **Kiểm thử**, chia theo khối: `tests/readguard/`, `tests/bench/`, `tests/demo/` (cần hạ tầng), cộng `test_architecture.py` | `tests/pyproject.toml` (cấu hình pytest), `tests/requirements.txt` |
 
 **Chiều phụ thuộc chỉ đi một hướng: `demo → bench → readguard`.** Sản phẩm không import benchmark hay demo và không biết chúng
@@ -45,7 +45,7 @@ readguard/overview.py  ReadGuard.decide(B, state, reports)
 Trên Trino + Iceberg, `readguard/engines/trino.py::TrinoGate.serve_batch` làm đúng các bước của `decide`, với dữ liệu nằm
 trong Iceberg; kết quả ghi vào bảng `report_results`.
 
-Thao tác của người vận hành (M12, SPEC §19), cùng một lớp cho cả hai đường:
+Thao tác của người vận hành (M12), cùng một lớp cho cả hai đường:
 
 ```
 python -m readguard incident accept|reopen   readguard/ops/actions.py::request   → incident_actions (dòng yêu cầu)
@@ -94,8 +94,8 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `readguard/state/views.py` | Có những biến thể nào, mỗi biến thể là view gì? Khung nhìn sạch theo phạm vi sự cố (M16)? |
 | `readguard/state/reference.py` | Khung nhìn tính thẳng từ log (dùng trên Trino) ra sao? Luật `replay_event`? |
 | `readguard/detect/base.py` | Sự cố là gì, đóng khi nào? Ghi sự kiện nghi lỗi, tính lan rộng và phần dư thế nào? |
-| `readguard/detect/checks.py` | Luật kiểm tra của đội dữ liệu (khối `checks`): kết quả của luật → sự cố, độ chắc chắn (Q2, `CheckDetector`); hợp đồng lớp chạy luật (`CheckRunner`) và lớp chạy SQL thuần (`SqlRunner`, `detector: sql`) (SPEC §7.5) |
-| `readguard/detect/gx.py` | Lớp chạy luật bằng Great Expectations (`GXRunner`, `UnexpectedRowsExpectation`); `GXDetector` = `CheckDetector(GXRunner())` (SPEC §7.5) |
+| `readguard/detect/checks.py` | Luật kiểm tra của đội dữ liệu (khối `checks`): kết quả của luật → sự cố, độ chắc chắn (Q2, `CheckDetector`); hợp đồng lớp chạy luật (`CheckRunner`) và lớp chạy SQL thuần (`SqlRunner`, `detector: sql`) |
+| `readguard/detect/gx.py` | Lớp chạy luật bằng Great Expectations (`GXRunner`, `UnexpectedRowsExpectation`); `GXDetector` = `CheckDetector(GXRunner())` |
 | `readguard/gate/lineage.py` | Báo cáo đọc những (bảng, cột) nào? |
 | `readguard/gate/hypotheses.py` | Mỗi kiểu drift có những cách hiểu (giả thuyết) nào? Mỗi cách hiểu nói bằng lời thế nào (`describe`, M17)? |
 | `readguard/gate/deviation.py` | Hai kết quả báo cáo lệch nhau bao nhiêu? Khoảng [min, max]? |
@@ -134,7 +134,7 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 | `bench/run.py` | Báo cáo nào chạy trên biến thể nào? Đầu ra parquet gồm gì? |
 | `bench/replay.py` | Mỗi chiến lược hiện gì? Chỉ số tính thế nào? |
 | `bench/metrics.py` | Gộp seed, KTC 95%, cần bao nhiêu seed? |
-| `bench/plots.py` | Biểu đồ §13 |
+| `bench/plots.py` | Biểu đồ |
 | `bench/report.py` | Báo cáo benchmark Markdown (mẫu cố định) |
 | `bench/report_m14.py` | Các mục M14 của báo cáo: gate_policy trên tập giữ lại, nghĩa hỗn hợp, wap_table, err_now, chỗ cổng thua |
 | `bench/report_b4.py` | Mục 17 của báo cáo (B4): bảng quy công, thành phần nào cải thiện độ đo nào ở kiểu lỗi nào |
@@ -211,9 +211,9 @@ Mỗi module có đúng một dòng ở đây; `tests/test_architecture.py` ki�
 - **File tổng quan đứng trên cùng.** Trong `readguard/` và `bench/`, file chi tiết không import ngược `overview.py` của
   chính nó (test kiểm).
 
-## Thuật ngữ trong SPEC và tên trong code
+## Thuật ngữ và tên trong code
 
-| SPEC (tiếng Việt) | Trong code |
+| Thuật ngữ (tiếng Việt) | Trong code |
 |---|---|
 | lô | `batch`, `B`, `b`, cột `_batch_id` |
 | luồng sạch, luồng bẩn | `stream = "clean"` (chỉ benchmark), `"dirty"` (dữ liệu sản phẩm thấy) |

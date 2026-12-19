@@ -1,4 +1,4 @@
-"""Kiểm thử M3 (SPEC §7.4)."""
+"""Kiểm thử M3."""
 
 from dataclasses import replace
 

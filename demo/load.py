@@ -1,4 +1,4 @@
-"""`python -m demo load-trino`: đưa một lần chạy của benchmark vào Iceberg, như thể đó là dữ liệu thật (SPEC §14).
+"""`python -m demo load-trino`: đưa một lần chạy của benchmark vào Iceberg, như thể đó là dữ liệu thật.
 
 - `stage`: sinh lại lần chạy (cùng cấu hình, cùng seed, dùng cache luồng nếu có) → `<run>/m7/stage/`: log hai luồng,
   sự kiện nghi lỗi và sự cố (đầu ra của bộ phát hiện), bảng tĩnh.
@@ -127,7 +127,7 @@ def load_trino(
 ) -> int:
     """Nạp các lô (đã stage) vào Iceberg tới lô `until` (mặc định lô cuối), hoặc thêm đúng một lô (`next_`).
 
-    `logs_only`: chỉ nạp nhật ký CDC và bảng tĩnh, như một hệ thống thật (SPEC §20.3): không nạp đầu ra của bộ phát
+    `logs_only`: chỉ nạp nhật ký CDC và bảng tĩnh, như một hệ thống thật: không nạp đầu ra của bộ phát
     hiện của benchmark (`suspect_events`, `incidents`) và đáp án (`truth_*`). Dùng khi dịch vụ ReadGuard chạy bộ
     phát hiện của chính nó."""
     from pyiceberg.exceptions import NamespaceAlreadyExistsError

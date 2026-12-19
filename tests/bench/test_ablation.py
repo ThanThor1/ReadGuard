@@ -1,4 +1,4 @@
-"""Ablation 2×2 (DECISIONS.md): lin_clean, hyp_pin, và lưới tau Pareto."""
+"""Ablation 2×2: lin_clean, hyp_pin, và lưới tau Pareto."""
 
 import itertools
 

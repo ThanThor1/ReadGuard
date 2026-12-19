@@ -1,4 +1,4 @@
-"""Các mục M14 của báo cáo benchmark (SPEC §21), theo mẫu cố định như `bench/report.py`.
+"""Các mục M14 của báo cáo benchmark, theo mẫu cố định như `bench/report.py`.
 
 Chỉ THÊM vào báo cáo: vài ý ở "Kết quả chính", hai hàng (`wap_table`, `gate_policy`) và vài cột ở bảng chính, và các
 mục 12–16. Mọi dòng của báo cáo trước M14 còn nguyên (kiểm bằng `tests/bench/test_m14_benchmark.py` và `PILOT.md`, mục M14).
@@ -97,7 +97,7 @@ def key_items(d: Data, ho: Data) -> list[str]:
         )
     out.append(
         "**Khoảng độ nhạy khi nghĩa hỗn hợp (M14).** range_coverage của gate_revert_event (tau = 0), tách theo "
-        "phân loại của §21.4: "
+        "phân loại: "
         + "; ".join(seg)
         + ". Khoảng là khoảng độ nhạy, không phải cận chắc chắn; nhãn "
         'pass của báo cáo không bảo đảm có hậu tố "(giả định mọi dòng lỗi cùng một nghĩa)".'
@@ -149,8 +149,8 @@ def sec_holdout(d: Data, ho: Data) -> str:
     parts = [
         f"## 12. Khung nhìn sạch theo kiểu lỗi (gate_policy) trên tập seed giữ lại "
         f"{HOLDOUT_SEEDS[0]}–{HOLDOUT_SEEDS[-1]} (M14)",
-        "Quy tắc của `gate_policy` (`new_value` → loại dòng, `unit` và `null_spike` → hoàn tác theo sự kiện, SPEC "
-        "§21.2) rút ra từ mục 2d, tức từ seed 0–19. Để tránh tự khớp, nó được đánh giá trên seed 20–39, chạy riêng "
+        "Quy tắc của `gate_policy` (`new_value` → loại dòng, `unit` và `null_spike` → hoàn tác theo sự kiện) "
+        "rút ra từ mục 2d, tức từ seed 0–19. Để tránh tự khớp, nó được đánh giá trên seed 20–39, chạy riêng "
         "(`python -m bench run-holdout`, `runs_holdout/`), chưa dùng để chọn quy tắc. Tham số replay mặc định; số "
         "dạng `trung bình ± nửa KTC 95%` qua seed của tập giữ lại.",
     ]
@@ -215,7 +215,7 @@ def sec_holdout(d: Data, ho: Data) -> str:
         for t, (ok, bad, ex) in inv.items()
     ]
     parts.append(
-        "### 12.5 Bất biến §11.5 cho gate_policy (seed 0–19 và tập giữ lại)\n\n"
+        "### 12.5 Bất biến cho gate_policy (seed 0–19 và tập giữ lại)\n\n"
         "Mọi cấu hình có oracle hoàn hảo, tham số replay mặc định, refresh_every 1 và 3, lô 1–n_batches.\n\n"
         + _table(
             ["Bất biến", "Số lần kiểm", "Số lần vi phạm", "Kết quả", "Ví dụ vi phạm (tối đa 5)"],
@@ -269,7 +269,7 @@ def head_to_head(d: Data, cid: str, a: str, b: str) -> list:
 
 
 def policy_invariants(items: list[tuple[Data, str]]) -> dict[str, list]:
-    """Bất biến §11.5 áp cho gate_policy: wrong_unlabeled = 0, wrong_releases = 0, unnecessary_holds ≤ cb_branch
+    """Bất biến áp cho gate_policy: wrong_unlabeled = 0, wrong_releases = 0, unnecessary_holds ≤ cb_branch
     (refresh 1, 3), pass có sai số ≤ 1e-9 (vết)."""
     names = {
         "wu": "wrong_unlabeled = 0 với gate_policy (refresh 1 và 3)",
@@ -366,7 +366,7 @@ def sec_mixed(d: Data) -> str:
     parts = [
         "## 13. Khoảng độ nhạy: khi nào bao trọn đáp án, thí nghiệm nghĩa hỗn hợp (M14)",
         "Khoảng [min, max] của cổng lấy min, max qua các giả thuyết, mỗi giả thuyết gán **cùng** một cách hiểu cho "
-        "mọi dòng lỗi (§18). Nó là **khoảng độ nhạy**, không phải cận chắc chắn. SPEC §21.4 chứng minh khoảng bao "
+        "mọi dòng lỗi. Nó là **khoảng độ nhạy**, không phải cận chắc chắn. Chứng minh được khoảng bao "
         "trọn đáp án ngay cả khi mỗi dòng lỗi mang một nghĩa khác, với báo cáo chỉ dùng COUNT/SUM theo các dạng cho "
         "phép (không chia, không AVG, không HAVING, không top-k); phân loại bằng sqlglot (`readguard/gate/guarantee.py`). "
         "Thí nghiệm: `new_value__mixed_70_30`, `new_value__mixed_50_50` như `base_new_value` nhưng mỗi lần trả hàng "
@@ -563,9 +563,9 @@ def sec_losses(d: Data, ho: Data) -> str:
 
 def limits_items() -> list[str]:
     return [
-        '(M14) Khoảng [min, max] là **khoảng độ nhạy** theo giả định §18 "mỗi sự cố có một cách hiểu chung cho mọi '
-        'dòng". Chỉ báo cáo được phân loại "bảo đảm" (§21.4) mới bao trọn đáp án khi nghĩa hỗn hợp; chứng minh cần '
-        "giả định A5 (giá trị được cộng không âm). Mục 13 đo coverage khi giả định §18 sai.",
+        '(M14) Khoảng [min, max] là **khoảng độ nhạy** theo giả định "mỗi sự cố có một cách hiểu chung cho mọi '
+        'dòng". Chỉ báo cáo được phân loại "bảo đảm" mới bao trọn đáp án khi nghĩa hỗn hợp; chứng minh cần '
+        "giả định A5 (giá trị được cộng không âm). Mục 13 đo coverage khi giả định sai.",
         "(M14) `gate_policy` dùng một chính sách cố định rút ra từ seed 0–19 của chính benchmark này; tập giữ lại "
         "20–39 cùng bộ sinh dữ liệu, nên chỉ chống tự khớp theo seed, không chống tự khớp theo kịch bản.",
         "(M14) `wap_table` là mô phỏng từ log (giữ kết quả lần làm mới trước), không chạy nhánh Iceberg thật.",

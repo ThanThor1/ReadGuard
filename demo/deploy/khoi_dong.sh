@@ -1,5 +1,5 @@
 #!/bin/bash
-# Dựng hạ tầng M7 (cộng Postgres nguồn và bộ nạp CDC của M18) rồi đợi mọi container `healthy` (SPEC §14). Chạy từ bất kỳ đâu: demo/deploy/khoi_dong.sh
+# Dựng hạ tầng M7 (cộng Postgres nguồn và bộ nạp CDC của M18) rồi đợi mọi container `healthy`. Chạy từ bất kỳ đâu: demo/deploy/khoi_dong.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -f .env ] || cp .env.example .env

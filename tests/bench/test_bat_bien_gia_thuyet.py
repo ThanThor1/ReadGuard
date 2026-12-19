@@ -1,4 +1,4 @@
-"""Bất biến trên đầu ra benchmark (chốt khóa luận, SPEC §8.4): cổng không bao giờ `pass` khi tập giả thuyết của một sự
+"""Bất biến trên đầu ra benchmark (chốt khóa luận): cổng không bao giờ `pass` khi tập giả thuyết của một sự
 cố mà báo cáo đọc là rỗng nghĩa. Chạy trên `bench/runs/<cấu hình>/seed=*/` của mọi cấu hình đã chạy (vết ở tham số
 mặc định); bỏ qua nếu chưa có lần chạy nào."""
 
@@ -16,7 +16,7 @@ from readguard.gate.decide import trivial
 from readguard.gate.hypotheses import report_hypotheses
 from readguard.gate.lineage import columns_read
 
-# Lần chạy của thực nghiệm thử nghiệm, lưu ở archive/ từ 2026-11-18 (DECISIONS.md).
+# Lần chạy của thực nghiệm thử nghiệm, lưu ở archive/ từ 2026-11-18.
 RUNS = BENCH_DIR.parent / "archive" / "2026-11-18_pilot" / "runs"
 
 

@@ -9,9 +9,9 @@ dependencies = ["duckdb>=1.1", "sqlglot>=25", "pandas", "pyarrow", "numpy", "pyy
 
 [project.optional-dependencies]
 trino = ["trino", "pyiceberg[s3fs]"]
-# Trang theo dõi (M12, SPEC §19.5): python -m readguard serve --web
+# Trang theo dõi (M12): python -m readguard serve --web
 web = ["fastapi", "uvicorn", "jinja2"]
-# Bộ phát hiện dùng Great Expectations (SPEC §7.5): detector: gx, luật SQL chạy bằng UnexpectedRowsExpectation trên
+# Bộ phát hiện dùng Great Expectations: detector: gx, luật SQL chạy bằng UnexpectedRowsExpectation trên
 # DuckDB qua SQLAlchemy. Đã kiểm với GX Core 1.25.0, SQLAlchemy 2.1.10, duckdb-engine 0.17.0.
 gx = ["great_expectations>=1.0,<2", "sqlalchemy>=2", "duckdb-engine>=0.13"]
 

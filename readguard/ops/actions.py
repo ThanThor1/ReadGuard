@@ -1,4 +1,4 @@
-"""Thao tác của người vận hành (SPEC §19): "Xác nhận không phải lỗi" (`accept`) và "Mở lại" (`reopen`).
+"""Thao tác của người vận hành: "Xác nhận không phải lỗi" (`accept`) và "Mở lại" (`reopen`).
 
 Nhật ký thao tác là một bảng chỉ-ghi-thêm `incident_actions` (cột ở `ACTION_COLS`). Một thao tác có hai dòng cùng
 `action_id`:
@@ -135,7 +135,7 @@ def request(
     """Ghi một yêu cầu thao tác; trả (dòng yêu cầu, có ghi mới không). Lệnh CLI và trang web cùng gọi hàm này.
 
     `seen_values` (xác nhận sự cố giá trị lạ): các giá trị lạ người thao tác đang thấy. Dịch vụ chỉ xác nhận đúng
-    các giá trị này, kể cả khi giá trị khác xuất hiện trước lúc áp dụng (SPEC §19.4).
+    các giá trị này, kể cả khi giá trị khác xuất hiện trước lúc áp dụng.
 
     Idempotent: nếu thao tác gần nhất của sự cố (đang chờ hoặc đã áp dụng) đã là `action` thì không ghi gì, trả lại
     dòng đó. Bấm "Xác nhận" hai lần chỉ có một bản ghi. Mở lại một sự cố chưa từng được xác nhận là lỗi.

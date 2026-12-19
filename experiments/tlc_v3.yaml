@@ -22,7 +22,7 @@ monitor:
     RatecodeID: {rule: null_spike}
     fare_amount: {rule: unit}
 detector: sql
-# Luật phát hiện (Q1, SPEC §7.5), viết lại bằng SQL ngày 2026-12-17 theo đúng bộ luật v3 (lớp TlcRules cũ): giá
+# Luật phát hiện (Q1), viết lại bằng SQL ngày 2026-12-17 theo đúng bộ luật v3 (lớp TlcRules cũ): giá
 # trị chưa có ở lô 0; RatecodeID trống vượt lô 0 quá 0,10 (mở) / 0,01 (đóng); cước mỗi dặm gấp ≥ 5 lần trung vị lô 0
 # của điểm đón, bỏ chuyến 0 dặm; luật mức lô: trung vị hai lô liền > 1,05. Luật `table` của cước (phần dư, đóng sự
 # cố) còn bỏ nhóm có mốc ≤ 0, như hàm phần dư cũ.

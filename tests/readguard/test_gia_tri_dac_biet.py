@@ -145,7 +145,7 @@ def test_ten_cot_chu_hoa():
 
 
 def test_khung_nhin_sach_theo_pham_vi_su_co():
-    """M16 (SPEC §23.5): hai sự cố mở ở hai cột. Báo cáo chỉ đọc cột A ở chế độ clean không được mất dòng chỉ nghi
+    """M16: hai sự cố mở ở hai cột. Báo cáo chỉ đọc cột A ở chế độ clean không được mất dòng chỉ nghi
     lỗi ở cột B. Lỗi tìm thấy khi chạy dữ liệu NYC TLC: `chuyen_theo_hang` mất hơn 100.000 chuyến có RatecodeID
     trống dù nó không đọc cột đó."""
     old = S._cfg

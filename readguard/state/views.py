@@ -1,4 +1,4 @@
-"""Biến thể: các cách nhìn dữ liệu mà một báo cáo có thể chạy trên đó (SPEC §6, §10.1).
+"""Biến thể: các cách nhìn dữ liệu mà một báo cáo có thể chạy trên đó.
 
 Mục đích: cổng cần so kết quả của cùng một báo cáo trên nhiều cách nhìn dữ liệu (đầy đủ, đã hoàn tác, dưới từng
 giả thuyết) mà không sửa SQL của báo cáo. Nên mỗi biến thể là một schema DuckDB chứa một view cho mỗi bảng nguồn có
@@ -11,10 +11,10 @@ tạo view giả thuyết khi có sự cố; `decide_core` hỏi kết quả tr�
 | Biến thể | Schema | Nghĩa |
 |---|---|---|
 | `full` | `v_full` | luồng bẩn đầy đủ: cái người dùng thấy nếu không có cổng |
-| `revert` | `v_revert` | khung nhìn sạch, hoàn tác theo cột (§6) |
+| `revert` | `v_revert` | khung nhìn sạch, hoàn tác theo cột |
 | `drop` | `v_drop` | khung nhìn sạch, loại dòng nghi lỗi (đối chứng) |
-| `revert_event` | `v_revert_event` | khung nhìn sạch, hoàn tác theo sự kiện (§6.4, chiến lược chính) |
-| `hyp:<cột>:<tên>` | `v_hyp_<cột>_<tên>` | giả thuyết: giá trị nghi lỗi được thay theo một cách hiểu (§8.2) |
+| `revert_event` | `v_revert_event` | khung nhìn sạch, hoàn tác theo sự kiện (chiến lược chính) |
+| `hyp:<cột>:<tên>` | `v_hyp_<cột>_<tên>` | giả thuyết: giá trị nghi lỗi được thay theo một cách hiểu |
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ VARIANT_SCHEMA = {
     "full": "v_full",
     "revert": "v_revert",
     "drop": "v_drop",
-    "revert_event": "v_revert_event",  # v2 (C13): hoàn tác theo sự kiện, §6.4
+    "revert_event": "v_revert_event",  # v2 (C13): hoàn tác theo sự kiện
 }
 # Ba khung nhìn sạch, theo thứ tự của phần dư trong `IncidentStats` (residual, residual_drop, residual_event).
 CLEAN_VARIANTS = ["revert", "drop", "revert_event"]
@@ -57,7 +57,7 @@ def _cast(expr: str, column: str) -> str:
 
 
 def revert_select() -> str:
-    """SQL của V_revert, hoàn tác theo cột (§6): ở dòng có cờ nghi lỗi, cột nghi lỗi lấy giá trị sạch gần nhất
+    """SQL của V_revert, hoàn tác theo cột: ở dòng có cờ nghi lỗi, cột nghi lỗi lấy giá trị sạch gần nhất
     (`lastclean`); không có giá trị sạch nào (khóa sinh ra đã lỗi) thì loại cả khóa. Các cột khác giữ nguyên, nên
     có thể ra tổ hợp không có thật khi sự kiện lỗi đổi nhiều cột (xem ví dụ ở `incremental.py`)."""
     T = S.MONITORED_TABLE
@@ -86,7 +86,7 @@ def drop_select() -> str:
 
 
 def hyp_select(column: str, kind: str, sql_expr: str | None) -> str:
-    """SQL của V_hyp (§6): dòng có sự kiện mới nhất nghi lỗi ở cột `column` được thay theo giả thuyết.
+    """SQL của V_hyp: dòng có sự kiện mới nhất nghi lỗi ở cột `column` được thay theo giả thuyết.
 
     `kind`: `drop` bỏ dòng nghi lỗi; `keep` giữ nguyên (giả thuyết "giá trị lạ là đúng"); còn lại thay cột bằng
     `sql_expr` (ví dụ `'R'`, `ROUND({col}/1000, 2)`), chỉ ở dòng nghi lỗi.
@@ -130,7 +130,7 @@ def create_static_views(con) -> None:
     create_variant(con, "v_revert_event", {T: f"SELECT {S.col_list(T)} FROM main.{S.REPLAY}"})
 
 
-# ---- khung nhìn sạch theo phạm vi sự cố (M16, SPEC §23.5) --------------------------------------------------------
+# ---- khung nhìn sạch theo phạm vi sự cố (M16) --------------------------------------------------------
 def suspects_outside(con, columns: list[str]) -> bool:
     """Có sự kiện nghi lỗi nào ở cột giám sát **ngoài** `columns` không. Không có thì khung nhìn sạch chung (mọi cột)
     đã đúng phạm vi, không cần khung nhìn riêng."""
@@ -154,7 +154,7 @@ def scoped_clean_select(variant: str, columns: list[str]) -> str:
 
     Mục đích: khung nhìn sạch chung bỏ qua sự kiện gây lỗi ở **mọi** cột giám sát. Khi hai sự cố mở ở hai cột, báo
     cáo chỉ đọc cột A sẽ mất cả dòng nghi lỗi ở cột B, trái với nguyên tắc "mỗi sự cố xét riêng, sự cố khác giữ
-    nguyên trạng thái hiện tại" (§17).
+    nguyên trạng thái hiện tại".
 
     - `drop`: bỏ dòng có cờ nghi lỗi ở một trong `columns`.
     - `revert_event`: khóa từng có sự kiện nghi lỗi ở một trong `columns` lấy dòng phát lại; khóa khác lấy dòng hiện

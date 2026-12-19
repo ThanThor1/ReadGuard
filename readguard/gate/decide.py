@@ -1,4 +1,4 @@
-"""Cổng quyết định (SPEC §8.4): mỗi báo cáo hiển thị kết quả nào ở lô B. Đây là lõi của đề tài.
+"""Cổng quyết định: mỗi báo cáo hiển thị kết quả nào ở lô B. Đây là lõi của đề tài.
 
 Năm chế độ, xét theo thứ tự: `full` (không đọc cột lỗi) → `pass` (mọi cách hiểu cho kết quả gần như nhau) → `warn`
 (chủ báo cáo chọn chỉ cảnh báo) → `clean` (hiện kết quả trên khung nhìn sạch) → `pin` (hiện số ở lô sạch cuối).
@@ -8,7 +8,7 @@ mà kết quả không đổi dù hiểu giá trị lỗi thế nào thì vẫn 
 giá trị lỗi mới thay số: bằng số đã hoàn tác nếu chắc chắn biết dòng lỗi (clean), không thì lùi về lô sạch (pin).
 
 `decide` theo đặc tả nhận kết quả dạng DataFrame. `decide_core` là cùng luật nhưng nhận một hàm lấy kết quả
-(dạng dòng chuẩn hóa) và hàm độ lệch, để replay (§11) và Trino (§14) dùng lại mà không phải dựng DataFrame.
+(dạng dòng chuẩn hóa) và hàm độ lệch, để replay và Trino dùng lại mà không phải dựng DataFrame.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from readguard.gate.guarantee import range_guaranteed
 from readguard.gate.hypotheses import Hypothesis, describe, report_hypotheses
 from readguard.gate.lineage import columns_read_cached
 
-# v2 (C2): mặc định không có hạn giữ. Benchmark áp hạn giữ ở replay, như nhau cho mọi chiến lược (§11.1).
+# v2 (C2): mặc định không có hạn giữ. Benchmark áp hạn giữ ở replay, như nhau cho mọi chiến lược.
 N_MAX_HOLD: int | None = None
 
 
@@ -43,18 +43,18 @@ class Decision:
     range_max: str | None  # JSON
     label: str
     incidents: list[str] = field(default_factory=list)  # sự cố làm báo cáo bị ảnh hưởng
-    # Lý do đọc được bằng máy khi khác lối mặc định: "no_alternative_hypothesis" (SPEC §8.4, chốt khóa luận),
-    # "range_wider_than_contract" (khoảng rộng hơn `max_range_rel` của hợp đồng báo cáo, §21.1)
+    # Lý do đọc được bằng máy khi khác lối mặc định: "no_alternative_hypothesis" (chốt khóa luận),
+    # "range_wider_than_contract" (khoảng rộng hơn `max_range_rel` của hợp đồng báo cáo)
     reason: str = ""
-    # M14: khung nhìn sạch của chế độ clean (`revert_event` | `drop` | `revert`); "" ở chế độ khác (§21.2)
+    # M14: khung nhìn sạch của chế độ clean (`revert_event` | `drop` | `revert`); "" ở chế độ khác
     clean_variant: str = ""
-    # M14: khoảng độ nhạy có bảo đảm bao trọn đáp án khi nghĩa của dòng lỗi hỗn hợp không (§21.4); None khi full
+    # M14: khoảng độ nhạy có bảo đảm bao trọn đáp án khi nghĩa của dòng lỗi hỗn hợp không; None khi full
     range_guaranteed: bool | None = None
 
 
 NO_ALTERNATIVE = "no_alternative_hypothesis"
 RANGE_TOO_WIDE = "range_wider_than_contract"
-# Hậu tố của nhãn pass khi khoảng không bảo đảm bao trọn (§21.3, §21.4).
+# Hậu tố của nhãn pass khi khoảng không bảo đảm bao trọn.
 NOT_GUARANTEED = " (giả định mọi dòng lỗi cùng một nghĩa)"
 
 
@@ -67,7 +67,7 @@ def trivial(h: Hypothesis) -> bool:
 
 
 def _fmt(x) -> str:
-    """Số cho nhãn theo cách viết Việt Nam (§21.3): phân cách nghìn bằng dấu chấm, thập phân bằng dấu phẩy; số nguyên
+    """Số cho nhãn theo cách viết Việt Nam: phân cách nghìn bằng dấu chấm, thập phân bằng dấu phẩy; số nguyên
     in đủ, số lẻ 6 chữ số có nghĩa (từ một triệu trở lên: 2 chữ số thập phân). Ví dụ 864.000.000; 0,04; 0,0408163."""
     if not isinstance(x, (int, float)) or isinstance(x, bool):
         return str(x)
@@ -94,8 +94,8 @@ def _range_text(env, rep) -> str | None:
 
 
 def clean_label(view: str, n: int, cols: str, rng: str | None, detail: str | None = None) -> str:
-    """Nhãn chế độ clean (§21.10): số tính trên dữ liệu nào (bỏ qua sự kiện nghi lỗi, loại dòng, hoàn tác theo cột),
-    rồi kết quả nếu không làm thế mà hiểu các dòng nghi lỗi theo từng cách (`detail`, §21.9) hoặc khoảng (`rng`)."""
+    """Nhãn chế độ clean: số tính trên dữ liệu nào (bỏ qua sự kiện nghi lỗi, loại dòng, hoàn tác theo cột),
+    rồi kết quả nếu không làm thế mà hiểu các dòng nghi lỗi theo từng cách (`detail`) hoặc khoảng (`rng`)."""
     if view == "drop":
         so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
         head = f"Số trên dữ liệu hiện tại, loại hẳn {so} ở {cols} khỏi phép tính."
@@ -121,7 +121,7 @@ def clean_label(view: str, n: int, cols: str, rng: str | None, detail: str | Non
 def pass_label(
     cols: str, rng: str | None, guaranteed: bool, detail: str | None = None, n: int = 0
 ) -> str:
-    """Nhãn chế độ pass (§21.10): số trên dữ liệu hiện tại, GỒM CẢ dòng nghi lỗi, vì mọi cách hiểu các dòng đó cho kết
+    """Nhãn chế độ pass: số trên dữ liệu hiện tại, GỒM CẢ dòng nghi lỗi, vì mọi cách hiểu các dòng đó cho kết
     quả lệch không quá mức cho phép; kèm kết quả theo từng cách hiểu hoặc khoảng; không bảo đảm bao trọn thì hậu tố."""
     suffix = "" if guaranteed else NOT_GUARANTEED
     so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
@@ -137,13 +137,13 @@ def pass_label(
 
 
 def warn_label(cols: str, n: int, why: str) -> str:
-    """Nhãn chế độ warn (§21.10): số trên dữ liệu hiện tại, chưa xử lý dòng nghi lỗi, và vì sao."""
+    """Nhãn chế độ warn: số trên dữ liệu hiện tại, chưa xử lý dòng nghi lỗi, và vì sao."""
     so = f"{n} dòng nghi lỗi" if n else "các dòng nghi lỗi"
     return f"Số trên dữ liệu hiện tại, chưa xử lý {so} ở {cols}, vì {why}."
 
 
 def pin_label(rb: int, cols: str, why: list[str], still_open: str = "") -> str:
-    """Nhãn chế độ pin (§21.10): số của lô sạch cuối, và vì sao chưa hiện số mới.
+    """Nhãn chế độ pin: số của lô sạch cuối, và vì sao chưa hiện số mới.
 
     `cols`: cột của sự cố quyết định lô `rb` (có thể đã đóng). `still_open`: cột của các sự cố khác vẫn đang mở
     (rỗng nếu không có), ghi thêm "sự cố ở ... vẫn đang mở" để người đọc biết vì sao số chưa được thả."""
@@ -169,7 +169,7 @@ def _safe_batch(
     while True:
         new = rb
         for j in past:
-            # Sự cố j sai ở các lô start..end-1 (ở lô end dữ liệu đã sạch, DECISIONS.md): ảnh chụp lô `new` còn lỗi.
+            # Sự cố j sai ở các lô start..end-1 (ở lô end dữ liệu đã sạch): ảnh chụp lô `new` còn lỗi.
             if j.start_batch <= new < j.end_batch:
                 new = j.start_batch - 1
         if new == rb:
@@ -208,7 +208,7 @@ def _pin_label_for(rb: int, cause: list[Incident], hit: list[Incident], why: lis
 
 
 def _pin_why(hit: list[Incident], stats: dict) -> list[str]:
-    """Điều kiện clean (§8.4) nào không đạt, theo từng sự cố, bằng lời."""
+    """Điều kiện clean nào không đạt, theo từng sự cố, bằng lời."""
     out = []
     for i in hit:
         widespread, _, residual = _stat(stats, i)
@@ -222,7 +222,7 @@ def _pin_why(hit: list[Incident], stats: dict) -> list[str]:
 
 
 def _only_number(rep, rows: list[dict] | None) -> str | None:
-    """Tên cột số duy nhất của kết quả scalar; None nếu báo cáo không phải scalar một cột số (§21.9)."""
+    """Tên cột số duy nhất của kết quả scalar; None nếu báo cáo không phải scalar một cột số."""
     if rep.kind != "scalar" or not rows or len(rows) != 1:
         return None
     nums = [
@@ -232,7 +232,7 @@ def _only_number(rep, rows: list[dict] | None) -> str | None:
 
 
 def per_hypothesis_text(rep, full: list[dict] | None, named, hit) -> str | None:
-    """Danh sách "nếu <cách hiểu>: <số>" cho nhãn (§21.9), từ đúng các kết quả của phép thử độ nhạy (`named`: các bộ
+    """Danh sách "nếu <cách hiểu>: <số>" cho nhãn, từ đúng các kết quả của phép thử độ nhạy (`named`: các bộ
     (sự cố, giả thuyết, dòng)), không chạy lại báo cáo. Chỉ cho báo cáo scalar một cột số; còn lại None (giữ nhãn cũ).
 
     Khoảng của cổng gồm cả `full`, nên khi không cách hiểu nào là `keep` thì thêm mục "giữ nguyên dữ liệu hiện có"."""
@@ -270,7 +270,7 @@ def decide_core(
     clean_view: str = "revert_event",
     history: list[Incident] | None = None,
 ) -> Decision:
-    """Luật §8.4: báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
+    """Luật báo cáo `rep` ở lô B hiển thị gì. Đọc từ trên xuống, nấc đầu tiên khớp là kết quả.
 
     Hàm không biết dữ liệu nằm ở đâu: nó hỏi kết quả qua `get(variant)` (sản phẩm chạy SQL trên DuckDB hoặc Trino;
     benchmark đọc từ log đã ghi). Nhờ vậy một luật dùng chung cho `ReadGuard.decide`, `TrinoGate` và replay.
@@ -282,7 +282,7 @@ def decide_core(
       coi là 0;
     - `held_since`, `max_hold`: hạn giữ (benchmark áp hạn giữ ở replay, nên thường là None);
     - `hyp_filter`, `hyps`, `dev`, `with_envelope`: chỗ cắm cho benchmark (bỏ giả thuyết đúng, ghi nhớ độ lệch);
-    - `clean_view`: khung nhìn sạch mà chế độ clean sẽ hiện (`gate/policy.py`, §21.2); `stats` phải là phần dư của
+    - `clean_view`: khung nhìn sạch mà chế độ clean sẽ hiện (`gate/policy.py`); `stats` phải là phần dư của
       đúng khung nhìn đó. Chỉ đổi nhãn và `Decision.clean_variant`;
     - `history`: sự cố đã đóng, đã bỏ sự cố được xác nhận hợp lệ; chỉ chế độ pin dùng, để chọn lô an toàn (`safe_batch`).
       None = không có lịch sử, kết quả như khi chỉ xét sự cố đang mở.
@@ -311,7 +311,7 @@ def decide_core(
     rmax = dv.to_json(env[1]) if env else None
     # Tập giả thuyết rỗng nghĩa: có sự cố mà mọi cách hiểu của nó (sau hypothesis_overrides) đều trùng giữ nguyên.
     # "Không đổi qua các cách hiểu" khi đó là hiển nhiên, không phải bằng chứng: không được pass, xử lý như "không
-    # biết" (DECISIONS.md, chốt khóa luận). Xét trên tập của sản phẩm, trước `hyp_filter` của benchmark.
+    # biết". Xét trên tập của sản phẩm, trước `hyp_filter` của benchmark.
     empty = [i for i in hit if all(trivial(h) for h in hyps(i, rep))]
     rng = _range_text(env, rep)
 
@@ -341,7 +341,7 @@ def decide_core(
         )
         d.range_guaranteed = guaranteed
         return d
-    # Hợp đồng báo cáo (§21.1): khoảng rộng hơn `max_range_rel` thì chủ báo cáo không muốn hiện số kèm khoảng.
+    # Hợp đồng báo cáo: khoảng rộng hơn `max_range_rel` thì chủ báo cáo không muốn hiện số kèm khoảng.
     mrr = getattr(rep, "max_range_rel", None)
     too_wide = False
     if mrr is not None and env is not None:
@@ -415,7 +415,7 @@ def _no_alternative(
 ):
     """Nhánh sau phép thử pass khi tập giả thuyết rỗng nghĩa: như khi phép thử thất bại (warn → clean → pin), cộng một
     điều kiện: chỉ clean khi khung nhìn sạch thật sự loại được dòng nghi lỗi (bộ phát hiện có đánh dấu dòng), không thì
-    pin. Nhãn ghi rõ lý do. `detail`: hàm dựng danh sách kết quả theo từng cách hiểu cho nhãn clean (§21.9)."""
+    pin. Nhãn ghi rõ lý do. `detail`: hàm dựng danh sách kết quả theo từng cách hiểu cho nhãn clean."""
     why = "Không có cách hiểu thay thế" + (
         " (hệ số ước = 1)" if any(i.drift_type == "unit" for i in empty) else ""
     )
@@ -445,7 +445,7 @@ def _hypothesis_results(
     rep, hit, get, hyps, hyp_filter
 ) -> list[tuple[Incident, Hypothesis, list[dict]]]:
     """Kết quả của báo cáo dưới mọi giả thuyết của các sự cố mà nó đọc (biến thể chưa chạy thì bỏ qua), mỗi kết quả
-    kèm sự cố và giả thuyết sinh ra nó (nhãn theo từng cách hiểu, §21.9). Là đầu vào của phép thử pass: nếu mọi kết
+    kèm sự cố và giả thuyết sinh ra nó (nhãn theo từng cách hiểu). Là đầu vào của phép thử pass: nếu mọi kết
     quả này gần `full`, giá trị lỗi không làm đổi báo cáo."""
     outs = []
     for i in hit:
@@ -489,7 +489,7 @@ def decide(
     stats: dict | None = None,
     max_hold: int | None = N_MAX_HOLD,
 ) -> Decision:
-    """Hàm theo chữ ký của đặc tả §8.4: như `decide_core` nhưng nhận kết quả sẵn dạng DataFrame.
+    """Hàm theo chữ ký của đặc tả như `decide_core` nhưng nhận kết quả sẵn dạng DataFrame.
 
     `results` có các khóa 'full', 'revert', 'drop' và 'hyp:<cột>:<name>' (hoặc 'hyp:<name>'). `schema` là schema
     sqlglot cho lineage (mặc định suy ra từ cột của các DataFrame không đủ, nên phải truyền)."""

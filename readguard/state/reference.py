@@ -1,14 +1,14 @@
-"""SQL tham chiếu (SPEC §6.1): mỗi khung nhìn tính thẳng từ toàn bộ nhật ký tới lô B, bằng một câu SQL.
+"""SQL tham chiếu: mỗi khung nhìn tính thẳng từ toàn bộ nhật ký tới lô B, bằng một câu SQL.
 
 Mục đích: định nghĩa "đúng" của từng khung nhìn, viết gọn trong một câu SQL không cần trạng thái. Dùng ở hai chỗ:
 - trên Trino (`engines/trino.py`): view của mỗi lô là SQL tham chiếu với B cố định, đọc nhật ký trong Iceberg;
 - trong test: kiểm cài đặt tăng dần (`incremental.py`) cho cùng tập dòng ở mọi lô.
 
-Ở đây cũng có `replay_event`, luật một bước của hoàn tác theo sự kiện (§6.4), dùng chung cho cài đặt tăng dần.
+Ở đây cũng có `replay_event`, luật một bước của hoàn tác theo sự kiện, dùng chung cho cài đặt tăng dần.
 
 Hai chỗ khác nhau giữa DuckDB và Trino được tách theo dialect, không dựa vào transpile: hàm lấy giá trị tại
 `_lsn` lớn nhất (`arg_max_null` / `max_by`) và danh sách cột (luôn liệt kê tường minh, không dùng EXCLUDE).
-`arg_max_null` thay cho `arg_max` của mẫu §6.1 vì `arg_max` bỏ qua giá trị NULL (xem DECISIONS.md).
+`arg_max_null` thay cho `arg_max` của mẫu vì `arg_max` bỏ qua giá trị NULL.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ _ARGMAX = {"duckdb": "arg_max_null", "trino": "max_by"}
 
 
 def replay_event(R: dict | None, prev: dict | None, op: str, after: dict, sus: set[str]):
-    """Một bước của khung nhìn hoàn tác theo sự kiện (§6.4, C13): áp một sự kiện lên dòng phát lại của khóa.
+    """Một bước của khung nhìn hoàn tác theo sự kiện (C13): áp một sự kiện lên dòng phát lại của khóa.
     Trả (R mới, ảnh bẩn mới).
 
     Ý tưởng: phát lại nhật ký như bình thường, nhưng BỎ QUA sự kiện gây lỗi, để dòng ra như thể lỗi chưa xảy ra
@@ -98,7 +98,7 @@ def _events(batch: int, prefix: str) -> str:
 
 
 def revert_sql(batch: int, prefix: str = "", dialect: str = "duckdb") -> str:
-    """SQL của V_revert(B), hoàn tác theo cột (§6): như `views.revert_select` nhưng tính từ nhật ký. Mỗi cột giám
+    """SQL của V_revert(B), hoàn tác theo cột: như `views.revert_select` nhưng tính từ nhật ký. Mỗi cột giám
     sát có một CTE `lc<i>` = giá trị ở sự kiện mới nhất mà cột đó không nghi lỗi (thay cho bảng `lastclean`)."""
     am = _ARGMAX[dialect]
     T = S.MONITORED_TABLE

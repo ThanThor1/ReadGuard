@@ -1,6 +1,6 @@
-"""Gộp các seed: trung bình kèm khoảng tin cậy 95% (t-Student) (SPEC §11.4).
+"""Gộp các seed: trung bình kèm khoảng tin cậy 95% (t-Student).
 
-`replay.py` tính chỉ số từng seed (metrics.csv); ở đây chỉ gộp. Không dùng scipy (không có trong §2): bảng giá
+`replay.py` tính chỉ số từng seed (metrics.csv); ở đây chỉ gộp. Không dùng scipy: bảng giá
 trị tới hạn t_{0.975, df} ghi sẵn.
 """
 
@@ -107,7 +107,7 @@ DEFAULT_PARAMS = {
 
 
 def seeds_needed(runs: Path, lo: int = 5, hi: int = 20) -> dict:
-    """Số seed cần để nửa độ rộng KTC 95% < 10% |chênh lệch gate_revert_event − cb_branch| (§12, C12d).
+    """Số seed cần để nửa độ rộng KTC 95% < 10% |chênh lệch gate_revert_event − cb_branch| (C12d).
 
     n* = ceil(n × (nửa_độ_rộng / mục_tiêu)²) cho mỗi (cấu hình, chỉ số, chiến lược); chênh lệch bằng 0 thì bỏ qua
     chỉ số đó. Trả bảng chi tiết và n* lớn nhất, kẹp trong [lo, hi].

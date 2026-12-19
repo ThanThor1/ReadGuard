@@ -1,4 +1,4 @@
-"""Lớp chạy luật bằng Great Expectations (GX Core 1.x): `detector: gx` (SPEC §7.5).
+"""Lớp chạy luật bằng Great Expectations (GX Core 1.x): `detector: gx`.
 
 Đây chỉ là phần Q1 dính tới GX: chạy một câu SQL của khối `checks` bằng `UnexpectedRowsExpectation` (câu SQL trả về
 dòng nào thì dòng đó vi phạm) và trả (số dòng vi phạm, các dòng vi phạm). Chuyển kết quả thành sự cố, độ chắc chắn,

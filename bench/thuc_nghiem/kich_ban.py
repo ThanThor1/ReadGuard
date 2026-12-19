@@ -54,7 +54,7 @@ NHANH = [
     Nhanh("tn2_null_spike", "null_spike"),
     *[Nhanh(f"tn3a_w{w}", "unit", w=w, n=N_3A) for w in (2, 5, 10, 20)],
     Nhanh("tn3b_recall05", "unit", recall=0.5),
-    # Luật SQL của khối checks (SPEC §7.5): "luat" chạy thẳng trên DuckDB (sql), "gx" chạy bằng Great Expectations.
+    # Luật SQL của khối checks: "luat" chạy thẳng trên DuckDB (sql), "gx" chạy bằng Great Expectations.
     Nhanh("tn3b_luat", "unit", detector="sql"),
     Nhanh("tn3b_luat_x2", "unit", detector="sql", factor=2),
     Nhanh("tn3b_gx", "unit", detector="gx"),

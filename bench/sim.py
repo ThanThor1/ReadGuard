@@ -1,10 +1,10 @@
-"""Nguồn dữ liệu giả lập của một lần chạy (SPEC §10.2): kết nối DuckDB, bộ sinh luồng, bộ phát hiện, cổng.
+"""Nguồn dữ liệu giả lập của một lần chạy: kết nối DuckDB, bộ sinh luồng, bộ phát hiện, cổng.
 
 `Simulation` đóng vai hệ thống thật quanh ReadGuard: sinh sự kiện của lô ở hai luồng và ghi nhật ký (như nguồn
 CDC), duy trì luồng sạch làm đáp án. Phần cổng là `readguard.overview.ReadGuard` (`self.gate`), đúng như sản phẩm.
 Thứ tự các bước trong một lô nằm ở `bench/run.py::simulate_batch` (gọi từ `bench/overview.py::run_one`).
 
-v2 (C12, §10.4): khi có cache luồng (`bench/cache/streams/<khóa>/`), sự kiện của mỗi lô được nạp từ log đã lưu thay
+v2 (C12): khi có cache luồng (`bench/cache/streams/<khóa>/`), sự kiện của mỗi lô được nạp từ log đã lưu thay
 vì sinh lại; luồng sạch không cần áp nữa vì kết quả `truth` cũng lấy từ cache.
 """
 
@@ -57,12 +57,12 @@ def make_detector(cfg: Config, seed: int):
     if cfg.detector.kind == "oracle":
         return OracleDetector(cfg, seed)
     if cfg.detector.kind == "gx":
-        # Luật SQL của khối checks chạy bằng Great Expectations (SPEC §7.5), cần cài readguard[gx].
+        # Luật SQL của khối checks chạy bằng Great Expectations, cần cài readguard[gx].
         from readguard.detect.gx import GXDetector
 
         return GXDetector()
     if cfg.detector.kind == "sql":
-        # Cùng luật đó chạy thẳng trên DuckDB (SPEC §7.5).
+        # Cùng luật đó chạy thẳng trên DuckDB.
         from readguard.detect.checks import SqlDetector
 
         return SqlDetector()
@@ -79,7 +79,7 @@ def _code_hash() -> str:
 
 
 def stream_key(cfg: Config, seed: int) -> str:
-    """Khóa cache luồng (§10.4): (sf, seed, n_batches, stream, drift), cộng tập báo cáo và phiên bản mã sinh."""
+    """Khóa cache luồng: (sf, seed, n_batches, stream, drift), cộng tập báo cáo và phiên bản mã sinh."""
     d = {
         "sf": float(cfg.sf),
         "seed": int(seed),

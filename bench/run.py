@@ -1,8 +1,8 @@
-"""Chạy báo cáo trên các biến thể và ghi đầu ra parquet của một lần chạy (SPEC §10.2, §10.3).
+"""Chạy báo cáo trên các biến thể và ghi đầu ra parquet của một lần chạy.
 
 Vòng lặp theo lô nằm ở `bench/overview.py::run_one`; file này lo hai việc của mỗi lô:
 - `RunRecorder.run_reports`: mọi báo cáo chạy trên `truth` và `full`; báo cáo ứng viên (đọc cột của một sự cố đang
-  mở) chạy thêm ba khung nhìn sạch và mọi giả thuyết, để replay (§11) dựng lại được mọi chiến lược mà không chạy lại;
+  mở) chạy thêm ba khung nhìn sạch và mọi giả thuyết, để replay dựng lại được mọi chiến lược mà không chạy lại;
 - `RunRecorder.record_batch` và `write`: gom sự cố, đánh dấu dòng, thời gian, rồi ghi vào
   `runs/<config_id>/seed=<s>/`: results.parquet, incidents.parquet, marking.parquet, timing.parquet, storage.json,
   config.yaml.
@@ -83,13 +83,13 @@ class RunRecorder:
 
     # ---- chạy báo cáo ------------------------------------------------------------------------
     def run_reports(self, B: int, st: BatchState) -> None:
-        """Mọi báo cáo trên `truth`, `full`; báo cáo ứng viên thêm khung nhìn sạch và giả thuyết (§10.2)."""
+        """Mọi báo cáo trên `truth`, `full`; báo cáo ứng viên thêm khung nhìn sạch và giả thuyết."""
         clock = PhaseClock("run_full", "run_views", "run_hyp")
         with clock("run_full"):
             for rep in self.reports:
                 self._run(rep, B, "truth")
                 self._run(rep, B, "full")
-        # Ở lô 0 chỉ ghi truth và full (§10.2).
+        # Ở lô 0 chỉ ghi truth và full.
         candidates = self._candidates(st.incidents) if B > 0 else {}
         for rep in self.reports:
             if rep.id not in candidates:
@@ -145,7 +145,7 @@ class RunRecorder:
         self.timing.extend({"batch": B, "phase": ph, "seconds": sec} for ph, sec in seconds.items())
 
     def write(self, out: Path, stream_cache: Path | None) -> Path:
-        """Ghi 6 file đầu ra; lần chạy không dùng cache thì ghi cache luồng cho cấu hình khác dùng lại (§10.4)."""
+        """Ghi 6 file đầu ra; lần chạy không dùng cache thì ghi cache luồng cho cấu hình khác dùng lại."""
         out.mkdir(parents=True, exist_ok=True)
         con = self.sim.con
         cols = ["report_id", "batch", "variant", "result_json"]
@@ -169,7 +169,7 @@ class RunRecorder:
 
 
 def incident_row(B: int, inc: Incident, s: IncidentStats) -> dict:
-    """Một dòng của incidents.parquet (§10.3): sự cố ở lô B kèm trạng thái của nó."""
+    """Một dòng của incidents.parquet: sự cố ở lô B kèm trạng thái của nó."""
     return {
         "batch": B,
         "incident_id": inc.incident_id,
@@ -232,7 +232,7 @@ def _storage(con) -> dict:
 
 # ---- dùng chung với bench/overview.py ---------------------------------------------------------------------
 def simulate_batch(sim: Simulation, B: int) -> BatchState:
-    """Một lô (SPEC §10.2): nguồn giả lập sinh dữ liệu, rồi sản phẩm nhận lô. Chưa chạy báo cáo: việc đó ở
+    """Một lô: nguồn giả lập sinh dữ liệu, rồi sản phẩm nhận lô. Chưa chạy báo cáo: việc đó ở
     `run_one`."""
     clock = PhaseClock()
     with clock("gen"):

@@ -1,4 +1,4 @@
-"""Độ lệch giữa hai kết quả báo cáo (SPEC §8.3), và khoảng [min, max] qua nhiều kết quả.
+"""Độ lệch giữa hai kết quả báo cáo, và khoảng [min, max] qua nhiều kết quả.
 
 Mục đích: phép đo mà cổng dùng để nói "kết quả thay đổi bao nhiêu". Nấc pass của `decide_core` so kết quả dưới mỗi
 giả thuyết với `full`: độ lệch lớn nhất ≤ tau thì báo cáo không phụ thuộc giá trị lỗi. Benchmark dùng cùng phép đo để
@@ -26,12 +26,12 @@ EPS = 1e-9
 
 
 def num_equal(a: float, b: float) -> bool:
-    """Hai số coi là bằng nhau (§0.7): lệch không quá 1e-9 tương đối."""
+    """Hai số coi là bằng nhau: lệch không quá 1e-9 tương đối."""
     return abs(a - b) <= EPS * max(1.0, abs(b))
 
 
 def le(x: float, tau: float) -> bool:
-    """x ≤ tau với dung sai §0.7 ("ngưỡng 0%" nghĩa là ≤ 1e-9)."""
+    """x ≤ tau với dung sai ("ngưỡng 0%" nghĩa là ≤ 1e-9)."""
     return x <= tau + EPS * max(1.0, abs(tau))
 
 
@@ -83,7 +83,7 @@ def _isnum(v) -> bool:
 
 
 def rel(a, b) -> float:
-    """Sai số tương đối của a so với b: 0 nếu bằng nhau (§0.7), 1 nếu đúng một bên NULL, ngược lại |a - b| / |b|."""
+    """Sai số tương đối của a so với b: 0 nếu bằng nhau, 1 nếu đúng một bên NULL, ngược lại |a - b| / |b|."""
     if a is None and b is None:
         return 0.0
     if a is None or b is None:
@@ -148,7 +148,7 @@ def deviation_rows(res: list[dict], ref: list[dict], kind: str, keys) -> float:
 
 
 def deviation(res: pd.DataFrame, ref: pd.DataFrame, rep) -> float:
-    """Hàm theo chữ ký của đặc tả §8.3: như `deviation_rows` nhưng nhận DataFrame."""
+    """Hàm theo chữ ký của đặc tả như `deviation_rows` nhưng nhận DataFrame."""
     keys = tuple(rep.keys)
     return deviation_rows(df_rows(res, keys), df_rows(ref, keys), rep.kind, keys)
 
@@ -186,7 +186,7 @@ def envelope_rows(
 
 
 def envelope(results: list[pd.DataFrame], rep):
-    """Hàm theo chữ ký của đặc tả §8.3: như `envelope_rows` nhưng nhận DataFrame."""
+    """Hàm theo chữ ký của đặc tả như `envelope_rows` nhưng nhận DataFrame."""
     keys = tuple(rep.keys)
     env = envelope_rows([df_rows(d, keys) for d in results], rep.kind, keys)
     if env is None:
@@ -196,7 +196,7 @@ def envelope(results: list[pd.DataFrame], rep):
 
 def covered(truth: list[dict], env: tuple[list[dict], list[dict]] | None, keys) -> bool | None:
     """Kết quả `truth` có nằm trong [min, max] theo từng ô không. Benchmark dùng để đo khoảng có chứa đáp án không
-    (chỉ số range_coverage, §11.4)."""
+    (chỉ số range_coverage)."""
     if env is None:
         return None
     keys = tuple(keys or ())
@@ -220,7 +220,7 @@ def covered(truth: list[dict], env: tuple[list[dict], list[dict]] | None, keys) 
 def width_rel(
     env: tuple[list[dict], list[dict]] | None, ref: list[dict] | None, keys
 ) -> float | None:
-    """Độ rộng tương đối của khoảng [min, max] (SPEC §21.1, §21.4): lớn nhất theo ô số của (max − min) / |giá trị ở
+    """Độ rộng tương đối của khoảng [min, max]: lớn nhất theo ô số của (max − min) / |giá trị ở
     `ref`| (kết quả `full`); ô không có trong `ref` chia cho max(|min|, |max|). Không có khoảng (topk) thì None.
 
     Dùng cho `max_range_rel` của hợp đồng báo cáo (cổng) và chỉ số `range_width_rel` (benchmark)."""

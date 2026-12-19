@@ -9,7 +9,7 @@ jobs:
       - run: uv venv --python 3.11 .venv-cg
       - run: uv pip install --python .venv-cg/bin/python -e "./readguard[trino]" -e ./bench -e ./demo -r tests/requirements.txt
       - run: .venv-cg/bin/python -m readguard --help
-      # Hợp đồng báo cáo (M14, SPEC §21.1): mã thoát khác 0 khi có lỗi
+      # Hợp đồng báo cáo (M14): mã thoát khác 0 khi có lỗi
       - run: .venv-cg/bin/python -m readguard contract check --config bench/readguard.yaml --reports 'bench/reports/*.yaml'
       - run: .venv-cg/bin/python -m readguard contract check --config tests/readguard/shop/readguard.yaml --reports 'tests/readguard/shop/reports/*.yaml'
       - run: .venv-cg/bin/ruff check readguard bench demo tests

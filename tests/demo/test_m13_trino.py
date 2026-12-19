@@ -1,4 +1,4 @@
-"""M13 (SPEC §20.3) trên Trino + Iceberg: bộ phát hiện chạy trong dịch vụ, đầu vào chỉ có nhật ký CDC.
+"""M13 trên Trino + Iceberg: bộ phát hiện chạy trong dịch vụ, đầu vào chỉ có nhật ký CDC.
 
 Nạp `base_new_value`, seed 0 bằng `load-trino --logs-only` (không có suspect_events, incidents của benchmark), chạy
 dịch vụ với `SqlDetector` tới lô 7, dừng, chạy tiếp tới lô 12 (bộ phát hiện phải khôi phục đúng trạng thái). So

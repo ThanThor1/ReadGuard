@@ -1,4 +1,4 @@
-"""Bộ phát hiện theo luật kiểm tra của đội dữ liệu (SPEC §7.5): công cụ kiểm tra chạy luật, ReadGuard quyết định.
+"""Bộ phát hiện theo luật kiểm tra của đội dữ liệu: công cụ kiểm tra chạy luật, ReadGuard quyết định.
 
 Ranh giới Q1/Q2, tách thành hai lớp:
 
@@ -23,7 +23,7 @@ Ranh giới Q1/Q2, tách thành hai lớp:
                  rows (khi sự cố đang mở)             giữ mở                     các dòng luật trả về
 
   Hệ số k của unit = 10^round(log10(trung vị cột `factor` mà luật trả về)); k < 10 thì 'low' vì khung nhìn sạch có
-  thể sai hơn số hiện tại khi lỗi làm lệch ít (DECISIONS.md). Các cách hiểu thay thế cho bước PASS (tập giá trị lô 0,
+  thể sai hơn số hiện tại khi lỗi làm lệch ít. Các cách hiểu thay thế cho bước PASS (tập giá trị lô 0,
   p05, p95) lấy từ nhật ký như mọi bộ phát hiện (`base.baseline`).
 
 Đóng sự cố và phần dư (`violations`) chạy lại luật `table` (hoặc `rows`) trên bảng hiện tại / khung nhìn sạch, qua

@@ -45,7 +45,7 @@ class Scenario:
     shows: str  # điều demo cho thấy
 
 
-# Ba kịch bản của demo, mỗi kịch bản cho thấy một cách ReadGuard đối xử với báo cáo (DECISIONS.md, 2026-12-13). Mọi
+# Ba kịch bản của demo, mỗi kịch bản cho thấy một cách ReadGuard đối xử với báo cáo. Mọi
 # kịch bản: lỗi từ lô 10 tới lô 14, nguồn sửa ở lô 20.
 SCENARIOS = {
     "gia_x1000": Scenario(

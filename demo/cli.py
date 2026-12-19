@@ -1,4 +1,4 @@
-"""CLI của demo: python -m demo <lệnh> (SPEC §14). Cần `deploy/` đang chạy, trừ `decide`, `vi-du`, `tlc`, `tlc-fetch`."""
+"""CLI của demo: python -m demo <lệnh>. Cần `deploy/` đang chạy, trừ `decide`, `vi-du`, `tlc`, `tlc-fetch`."""
 
 from __future__ import annotations
 
@@ -177,14 +177,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     v = sub.add_parser(
         "vi-du",
-        help="Bảng số liệu ví dụ cửa hàng cho slide, sinh từ sản phẩm (M14, SPEC §21.7)",
+        help="Bảng số liệu ví dụ cửa hàng cho slide, sinh từ sản phẩm (M14)",
     )
     v.add_argument("--out", help="ghi ra file Markdown thay vì in ra màn hình")
     v.set_defaults(fn=_vi_du)
 
     tl = sub.add_parser(
         "tlc",
-        help="Nghiên cứu trường hợp NYC TLC trên dữ liệu thật → BAO_CAO_TLC.md (M15, SPEC §22)",
+        help="Nghiên cứu trường hợp NYC TLC trên dữ liệu thật → BAO_CAO_TLC.md (M15)",
     )
     tl.add_argument(
         "--out", default=str(Path(__file__).resolve().parent / "tlc" / "BAO_CAO_TLC.md")

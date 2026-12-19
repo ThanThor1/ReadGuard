@@ -3,7 +3,7 @@
 [project]
 name = "readguard-bench"
 version = "0.2.0"
-description = "Benchmark của ReadGuard (SPEC §5, §10–§13)"
+description = "Benchmark của ReadGuard"
 requires-python = ">=3.11"
 dependencies = ["readguard", "duckdb>=1.1", "pandas", "pyarrow", "numpy", "pyyaml", "matplotlib"]
 

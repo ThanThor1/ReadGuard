@@ -1,4 +1,4 @@
-"""Kiểm thử M2 (SPEC §6.3): SQL tham chiếu và cài đặt tăng dần cho cùng tập dòng."""
+"""Kiểm thử M2: SQL tham chiếu và cài đặt tăng dần cho cùng tập dòng."""
 
 from datetime import date
 from decimal import Decimal
@@ -65,7 +65,7 @@ def _row(k: int, flag: str, shipmode: str = "MAIL") -> dict:
     }
 
 
-# (khóa, lô, op, l_returnflag, nghi lỗi?, l_shipmode[, cột khác]). `X*` ở §6.3 = nghi lỗi ở l_returnflag.
+# (khóa, lô, op, l_returnflag, nghi lỗi?, l_shipmode[, cột khác]). `X*` = nghi lỗi ở l_returnflag.
 SPREAD = [
     (1, 0, "c", "N", False, "MAIL"),
     (1, 1, "u", "X", True, "MAIL"),
@@ -97,7 +97,7 @@ EXPECT_REVERT = {
     8: ("N", "MAIL"),
 }
 EXPECT_DROP = {6: "R", 7: "A"}
-# (l_returnflag, l_linestatus, l_shipmode, l_extendedprice) của V_revert_event (§6.4).
+# (l_returnflag, l_linestatus, l_shipmode, l_extendedprice) của V_revert_event.
 EXPECT_REVERT_EVENT = {
     1: ("N", "O", "MAIL", Decimal("10.00")),
     3: ("N", "O", "AIR", Decimal("10.00")),
@@ -255,7 +255,7 @@ def test_ngau_nhien_sf001_hai_cai_dat_khop(drift):
 
 
 def test_chi_loi_tu_insert_thi_revert_bang_drop():
-    # v2 (C3): dòng chèn luôn 'N' nên drift new_value không còn đi qua INSERT; dùng unit (DECISIONS.md, v2).
+    # v2 (C3): dòng chèn luôn 'N' nên drift new_value không còn đi qua INSERT; dùng unit.
     drift = DriftSpec(
         type="unit",
         column="l_extendedprice",

@@ -1,4 +1,4 @@
-"""`python -m demo check-trino`: nghiệm thu T2 đầy đủ (SPEC §14): ở các lô chọn trước, mọi biến thể × 16 báo cáo
+"""`python -m demo check-trino`: nghiệm thu T2 đầy đủ: ở các lô chọn trước, mọi biến thể × 16 báo cáo
 trên Trino so với SQL tham chiếu chạy trên DuckDB."""
 
 from __future__ import annotations
@@ -44,9 +44,9 @@ def _init_lot0(con, ev) -> None:
 
 def check_variants(run: Path, batches: list[int]) -> dict:
     """Ở mỗi lô B trong `batches`, chạy 16 báo cáo trên **mọi** biến thể (full, truth, revert, drop, revert_event và
-    giả thuyết của cột drift) trên Trino và trên DuckDB (SQL tham chiếu §6.1; revert_event dựng tăng dần trong DuckDB
+    giả thuyết của cột drift) trên Trino và trên DuckDB (SQL tham chiếu; revert_event dựng tăng dần trong DuckDB
     bằng `apply_batch` trên log đã stage, cùng luật `replay_event` mà test_views so với cài đặt tham chiếu Python), rồi
-    so từng ô (§0.7). Cần `load-trino` và `serve-trino` đã qua B (tag `b<B>` của `revert_event_lineitem`, `truth_*`).
+    so từng ô. Cần `load-trino` và `serve-trino` đã qua B (tag `b<B>` của `revert_event_lineitem`, `truth_*`).
     Không dùng `revert_event_rows`: nó giữ cả log trong dict Python (vài GB ở SF 0.1) và đã làm máy hết RAM."""
     run = Path(run)
     cfg = load_config(run / "config.yaml")

@@ -1,4 +1,4 @@
-"""CLI của benchmark: python -m bench <lệnh> (SPEC §10–§13). Luồng chính của các lệnh: bench/overview.py.
+"""CLI của benchmark: python -m bench <lệnh>. Luồng chính của các lệnh: bench/overview.py.
 
 Đường dẫn mặc định (`runs/`, `configs/`, `BAO_CAO_BENCHMARK.md`) tính từ folder bench/, nên chạy từ đâu cũng được.
 """
@@ -137,7 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--sf", type=float, help="ghi đè sf của cấu hình")
     g.set_defaults(fn=_gen)
 
-    r = sub.add_parser("run", help="Chạy 1 cấu hình × 1 seed, ghi log parquet (§10)")
+    r = sub.add_parser("run", help="Chạy 1 cấu hình × 1 seed, ghi log parquet")
     r.add_argument("--config", required=True)
     r.add_argument("--seed", type=int, default=0)
     r.add_argument("--runs", default=RUNS)
@@ -145,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--n-batches", type=int, help="ghi đè n_batches của cấu hình")
     r.set_defaults(fn=_run)
 
-    ra = sub.add_parser("run-all", help="Chạy mọi cấu hình × seed, rồi replay (§12)")
+    ra = sub.add_parser("run-all", help="Chạy mọi cấu hình × seed, rồi replay")
     ra.add_argument("--configs", default=CONFIGS)
     ra.add_argument("--runs", default=RUNS)
     ra.add_argument("--jobs", type=int, default=4)
@@ -158,36 +158,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     ho = sub.add_parser(
         "run-holdout",
-        help="M14 (§21.2): chạy tập seed giữ lại 20–39 của các cấu hình đánh giá gate_policy",
+        help="M14: chạy tập seed giữ lại 20–39 của các cấu hình đánh giá gate_policy",
     )
     ho.add_argument("--configs", default=CONFIGS)
     ho.add_argument("--runs", default=str(BENCH_DIR / "runs_holdout"))
     ho.add_argument("--jobs", type=int, default=4)
     ho.set_defaults(fn=_run_holdout)
 
-    sn = sub.add_parser("seeds-needed", help="KTC 95%% hiện tại và số seed n* cần (§12, C12d)")
+    sn = sub.add_parser("seeds-needed", help="KTC 95%% hiện tại và số seed n* cần (C12d)")
     sn.add_argument("--runs", default=RUNS)
     sn.set_defaults(fn=_seeds_needed)
 
-    gc = sub.add_parser("gen-configs", help="Sinh bench/configs/*.yaml (§12)")
+    gc = sub.add_parser("gen-configs", help="Sinh bench/configs/*.yaml")
     gc.add_argument("--out", default=CONFIGS)
     gc.set_defaults(fn=_gen_configs)
 
-    rp = sub.add_parser(
-        "replay", help="Dựng lại số hiển thị theo từng chiến lược → metrics.csv (§11)"
-    )
+    rp = sub.add_parser("replay", help="Dựng lại số hiển thị theo từng chiến lược → metrics.csv")
     rp.add_argument("--config-id", required=True)
     rp.add_argument("--runs", default=RUNS)
     rp.add_argument("--jobs", type=int, default=1)
     rp.add_argument("--force", action="store_true", help="replay lại cả seed đã có metrics.parquet")
     rp.set_defaults(fn=_replay)
 
-    m = sub.add_parser("metrics", help="Gộp các seed: trung bình + KTC 95%% t-Student (§11.4)")
+    m = sub.add_parser("metrics", help="Gộp các seed: trung bình + KTC 95%% t-Student")
     m.add_argument("--config-id", required=True)
     m.add_argument("--runs", default=RUNS)
     m.set_defaults(fn=_metrics)
 
-    pl = sub.add_parser("plot", help="Biểu đồ §13 vào runs/figures/")
+    pl = sub.add_parser("plot", help="Biểu đồ vào runs/figures/")
     pl.add_argument("--runs", default=RUNS)
     pl.set_defaults(fn=_plot)
 
@@ -204,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
     tn.add_argument(
         "--thoi-gian-phat-hien",
         action="store_true",
-        help="chỉ đo thời gian phát hiện mỗi lô: luật so với GX (SPEC §7.5) → runs/thuc_nghiem/thoi_gian_phat_hien.csv",
+        help="chỉ đo thời gian phát hiện mỗi lô: luật so với GX → runs/thuc_nghiem/thoi_gian_phat_hien.csv",
     )
     tn.set_defaults(fn=_thuc_nghiem)
 

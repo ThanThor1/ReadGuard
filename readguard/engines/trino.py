@@ -1,4 +1,4 @@
-"""ReadGuard trên Trino + Iceberg (SPEC §14): cùng hai bước của `overview.ReadGuard`, dữ liệu nằm trong Iceberg.
+"""ReadGuard trên Trino + Iceberg: cùng hai bước của `overview.ReadGuard`, dữ liệu nằm trong Iceberg.
 
 Đầu vào, trong một namespace Iceberg, mỗi lô một snapshot gắn tag `b<B>` (do hệ thống nạp dữ liệu ghi):
 `dirty_<bảng>_log` (nhật ký CDC của từng bảng nguồn), `suspect_events` (thêm cột `_batch_id`), `incidents` (sự cố
@@ -14,7 +14,7 @@ Mỗi lô B, `TrinoGate.serve_batch`:
    tau, incident_ids, n_suspect, residual, accepted_incidents, reason)`: sáu cột sau thêm từ M12 để trang theo dõi
    hiện lý do mà không tính lại.
 
-Có nơi lưu thao tác (`actions`, SPEC §19): đầu lô áp dụng thao tác đang chờ, và lớp ghi đè `readguard/ops/override.py` đặt
+Có nơi lưu thao tác (`actions`): đầu lô áp dụng thao tác đang chờ, và lớp ghi đè `readguard/ops/override.py` đặt
 giữa sự cố đọc từ Iceberg và `decide_core`. Không có thao tác thì quyết định giống hệt.
 
 Kết nối qua biến môi trường: CG_TRINO_HOST, CG_TRINO_PORT, CG_TRINO_USER, CG_TRINO_PASSWORD, CG_TRINO_SCHEME,
@@ -78,7 +78,7 @@ RESULT_SCHEMA = pa.schema(
         ("range_max", pa.float64()),
         ("max_dev", pa.float64()),
         ("label", pa.string()),
-        # Từ M12 (SPEC §19.5): lý do của quyết định, để trang theo dõi không phải tính lại.
+        # Từ M12: lý do của quyết định, để trang theo dõi không phải tính lại.
         ("tau", pa.float64()),  # ngưỡng của báo cáo
         ("incident_ids", pa.string()),  # JSON: sự cố làm báo cáo bị ảnh hưởng (rỗng: chế độ full)
         ("n_suspect", pa.int64()),  # tổng số dòng nghi lỗi của các sự cố đó (NULL nếu không có)
@@ -341,7 +341,7 @@ def create_views(cur, b: int, variants: dict[str, dict[str, str]], made: set[str
 def to_trino(sql: str) -> str:
     """SQL báo cáo (dialect DuckDB) → Trino, giữ nghĩa số của DuckDB. Ngoài transpile của sqlglot còn một luật:
     `AVG(x)` → `AVG(CAST(x AS DOUBLE))`, vì DuckDB luôn trả DOUBLE còn Trino trả DECIMAL cùng scale với x
-    (trên TPC-H: AVG(l_discount) ra 0.05 thay vì 0.0500817; AVG(CASE … THEN 1.0 …) ra 0.2). Xem DECISIONS.md, M7."""
+    (trên TPC-H: AVG(l_discount) ra 0.05 thay vì 0.0500817; AVG(CASE … THEN 1.0 …) ra 0.2)."""
     from sqlglot import exp
 
     tree = sqlglot.parse_one(sql, read="duckdb")
@@ -445,9 +445,9 @@ class TrinoGate:
         self.cur = self.conn.cursor()
         self.made: set[str] = set()
         self.pool = ThreadPoolExecutor(workers)
-        # Bộ phát hiện chạy trong cổng (SPEC §20.3); None = đọc sự cố, sự kiện nghi lỗi từ Iceberg (như M7).
+        # Bộ phát hiện chạy trong cổng; None = đọc sự cố, sự kiện nghi lỗi từ Iceberg (như M7).
         self.local = LocalDetection(self.state.con, detector) if detector is not None else None
-        # Thao tác của người vận hành (SPEC §19): None = không có (M7, đo chi phí)
+        # Thao tác của người vận hành: None = không có (M7, đo chi phí)
         self.ops = (
             Overrides(actions, self.state.con, label_batches) if actions is not None else None
         )
@@ -478,10 +478,10 @@ class TrinoGate:
             tuple[str, str | None]
         ] = []  # (cột, giá trị) của sự kiện nghi lỗi trong lô
         if self.ops is not None:
-            # 0. Áp dụng thao tác đang chờ, hiệu lực từ lô b; chữ ký tính trên trạng thái cuối lô b − 1 (§19.2).
+            # 0. Áp dụng thao tác đang chờ, hiệu lực từ lô b; chữ ký tính trên trạng thái cuối lô b − 1.
             self.ops.begin(b, incidents_at(self.cat, b - 1)[0] if b > 0 else [])
 
-        # 1. Khung nhìn hoàn tác theo sự kiện, cập nhật tăng dần rồi ghi vào Iceberg (§6.4).
+        # 1. Khung nhìn hoàn tác theo sự kiện, cập nhật tăng dần rồi ghi vào Iceberg.
         t = time.perf_counter()
         self._update_revert_event(b)
         ms["revert_event_update"] = (time.perf_counter() - t) * 1000
@@ -497,7 +497,7 @@ class TrinoGate:
         cols = S.col_list(T)
         variants: dict[str, dict[str, str]] = {"full": {}, **(extra_all or {})}
         clean_vars = [v for v in CLEAN_VARIANTS if v in extra_clean or v == "revert_event"]
-        # Khung nhìn sạch của từng báo cáo theo hợp đồng báo cáo và clean_policy (§21.2); không có chính sách thì
+        # Khung nhìn sạch của từng báo cáo theo hợp đồng báo cáo và clean_policy; không có chính sách thì
         # mọi báo cáo dùng revert_event như trước M14.
         policy = S.config().clean_policy
         history: list[Incident] = []

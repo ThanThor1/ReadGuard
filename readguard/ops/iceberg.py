@@ -1,4 +1,4 @@
-"""`incident_actions` trên Iceberg (SPEC §19.5): nơi lưu thao tác của dịch vụ trên Trino, lệnh CLI và trang web.
+"""`incident_actions` trên Iceberg: nơi lưu thao tác của dịch vụ trên Trino, lệnh CLI và trang web.
 
 Cùng cột và cùng hàm đọc/ghi với `readguard/ops/actions.py::DuckActions`. Nhiều tiến trình cùng ghi thêm được: commit của
 Iceberg kiểm snapshot hiện tại, tiến trình ghi sau bị từ chối (`CommitFailedException`) thì đọc lại và thử lại.
@@ -22,7 +22,7 @@ from readguard.ops.actions import with_retry as _retry
 
 TABLE = "incident_actions"
 # PyIceberg tự thử lại một lần append bị xung đột mà không đọc lại bảng: hai người bấm cùng lúc sẽ ra hai bản ghi. Tắt
-# nó đi để xung đột về tới `append_planned`, nơi đọc lại và quyết định lại (DECISIONS.md, M12).
+# nó đi để xung đột về tới `append_planned`, nơi đọc lại và quyết định lại.
 NO_RETRY = {"commit.retry.num-retries": "0"}
 
 

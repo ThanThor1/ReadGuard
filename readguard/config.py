@@ -1,4 +1,4 @@
-"""Cấu hình của một nơi triển khai ReadGuard (SPEC §20): file `readguard.yaml`.
+"""Cấu hình của một nơi triển khai ReadGuard: file `readguard.yaml`.
 
 ReadGuard không biết trước dữ liệu của bạn có bảng nào, cột nào. Mọi tên bảng, cột, khóa, luật giám sát đến từ file
 này; code của `readguard/` không chứa tên nào của một bộ dữ liệu cụ thể. Ví dụ đầy đủ: `bench/readguard.yaml` (TPC-H của
@@ -18,7 +18,7 @@ monitor:
     <cột>: {rule: null_spike}
 detector: sql                 # sql: luật SQL của khối checks chạy thẳng trên DuckDB; gx: cùng luật đó chạy bằng
                               # Great Expectations (readguard[gx]); external: đọc sự cố từ ngoài
-checks:                       # cần khi detector là sql hoặc gx (SPEC §7.5): luật do đội dữ liệu viết bằng SQL
+checks:                       # cần khi detector là sql hoặc gx: luật do đội dữ liệu viết bằng SQL
   setup: [<SQL>, ...]         # tùy chọn: chạy một lần sau lô 0, ví dụ tạo bảng mốc
   rules:
     <cột>:
@@ -26,7 +26,7 @@ checks:                       # cần khi detector là sql hoặc gx (SPEC §7.5
       lot: <SQL>              # trả ≥ 1 dòng khi cả lô bất thường; {batch} là toàn bộ nhật ký; unit (tùy chọn),
                               # null_spike (bắt buộc)
       table: <SQL>            # trả ≥ 1 dòng khi cả bảng còn bất thường (đóng sự cố); null_spike (bắt buộc)
-clean_policy:                 # tùy chọn (M14, SPEC §21.2): khung nhìn sạch của chế độ clean theo kiểu lỗi
+clean_policy:                 # tùy chọn (M14): khung nhìn sạch của chế độ clean theo kiểu lỗi
   new_value: drop             # revert_event | drop; kiểu không ghi (hoặc thiếu cả khối) = revert_event
   unit: revert_event
 ```
@@ -53,7 +53,7 @@ CHECK_KEYS = {
     "unit": (("rows",), ("lot", "table")),
     "null_spike": (("rows", "lot", "table"), ()),
 }
-CLEAN_VIEWS = ("revert_event", "drop")  # giá trị của clean_policy (§21.2)
+CLEAN_VIEWS = ("revert_event", "drop")  # giá trị của clean_policy
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -75,9 +75,9 @@ class Config:
     monitors: list[Monitor]
     detector: str = "sql"  # sql | gx | external
     path: str | None = None
-    # Kiểu lỗi → khung nhìn sạch của chế độ clean (§21.2); rỗng = revert_event cho mọi kiểu (hành vi trước M14)
+    # Kiểu lỗi → khung nhìn sạch của chế độ clean; rỗng = revert_event cho mọi kiểu (hành vi trước M14)
     clean_policy: dict = field(default_factory=dict, hash=False, compare=False)
-    # Luật SQL của bộ phát hiện sql/gx (§7.5): {"setup": [SQL], "rules": {cột: {"rows"|"lot"|"table": SQL}}}
+    # Luật SQL của bộ phát hiện sql/gx: {"setup": [SQL], "rules": {cột: {"rows"|"lot"|"table": SQL}}}
     checks: dict = field(default_factory=dict, hash=False, compare=False)
 
 
@@ -122,7 +122,7 @@ def from_dict(d: dict, path: str | None = None) -> Config:
         if spec:
             raise ConfigError(
                 f"{c}: chỉ khai báo `rule` (kiểu lỗi); {sorted(spec)} không còn dùng: ngưỡng, mốc, cột mẫu số "
-                "của luật phát hiện viết trong câu SQL của khối `checks` (SPEC §7.5)"
+                "của luật phát hiện viết trong câu SQL của khối `checks`"
             )
         monitors.append(Monitor(c, rule))
     if not monitors:
@@ -142,7 +142,7 @@ def from_dict(d: dict, path: str | None = None) -> Config:
             )
     if "gx" in d:
         raise ConfigError(
-            "Khối `gx` đã đổi tên thành `checks` (luật không thuộc riêng công cụ nào, SPEC §7.5)"
+            "Khối `gx` đã đổi tên thành `checks` (luật không thuộc riêng công cụ nào)"
         )
     # Thiếu khối mà chạy detector gx/sql: CheckDetector báo lỗi khi tạo.
     checks = _checks_block(d.get("checks"), monitors)

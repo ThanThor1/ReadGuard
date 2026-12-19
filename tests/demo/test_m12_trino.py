@@ -1,4 +1,4 @@
-"""M12 (SPEC §19.6) trên Trino + Iceberg: dịch vụ `readguard.ops.service.serve`, thao tác lưu ở Iceberg.
+"""M12 trên Trino + Iceberg: dịch vụ `readguard.ops.service.serve`, thao tác lưu ở Iceberg.
 
 Kịch bản 'X' của `base_new_value`, seed 0 (lần chạy chuẩn SF 0.1): hai người bấm "Xác nhận không phải lỗi" cùng lúc
 trong khi dịch vụ đang xử lý lô 12; dịch vụ dừng sau lô 14 rồi chạy lại; "Mở lại" sau lô 16. Quyết định so với vết

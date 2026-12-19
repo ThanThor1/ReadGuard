@@ -1,14 +1,13 @@
-"""Lệnh của sản phẩm: `python -m readguard <lệnh>` (SPEC §19.5).
+"""Lệnh của sản phẩm: `python -m readguard <lệnh>`.
 
     serve [--web-port P]                     dịch vụ chạy liên tục trên Trino + Iceberg (kèm trang theo dõi)
     web --port P                             chỉ trang theo dõi (cần extra `readguard[web]`)
     incident accept <mã> --by … --reason …   "Xác nhận không phải lỗi": hiệu lực từ lô kế tiếp dịch vụ xử lý
     incident reopen <mã> --by … --reason …   "Mở lại": hủy một lần xác nhận, hiệu lực từ lô kế tiếp
     incident list                            nhật ký thao tác
-    contract check --config … --reports …    kiểm hợp đồng báo cáo (M14, SPEC §21.1); có lỗi thì mã thoát 1
+    contract check --config … --reports …    kiểm hợp đồng báo cáo (M14); có lỗi thì mã thoát 1
 
-`serve` cần file cấu hình `readguard.yaml` (`--config`, hoặc biến CG_CONFIG): bảng, cột giám sát, bộ phát hiện
-(SPEC §20). Thao tác lưu ở bảng Iceberg `incident_actions` (biến môi trường như `engines/trino.py`); `--store <file.duckdb>`
+`serve` cần file cấu hình `readguard.yaml` (`--config`, hoặc biến CG_CONFIG): bảng, cột giám sát, bộ phát hiện. Thao tác lưu ở bảng Iceberg `incident_actions` (biến môi trường như `engines/trino.py`); `--store <file.duckdb>`
 dùng một file DuckDB thay vì Iceberg. Trang web gọi đúng các hàm mà lệnh ở đây gọi (`readguard/ops/actions.py`).
 """
 
@@ -46,7 +45,7 @@ def _serve(a) -> int:
     )
 
     if a.web_port:
-        # Trang theo dõi chạy trong một luồng của cùng tiến trình (SPEC §19.5).
+        # Trang theo dõi chạy trong một luồng của cùng tiến trình.
         from readguard.web.app import IcebergSource, run
 
         run(IcebergSource(load_reports(a.reports), kind), a.web_host, a.web_port, background=True)
@@ -96,7 +95,7 @@ def _incident(a) -> int:
     try:
         seen = None
         if a.op == "accept":
-            # Ghi kèm đúng các giá trị lạ đang thấy, để dịch vụ không xác nhận giá trị xuất hiện sau (SPEC §19.4).
+            # Ghi kèm đúng các giá trị lạ đang thấy, để dịch vụ không xác nhận giá trị xuất hiện sau.
             if a.values is not None:
                 seen = [v.strip() for v in a.values.split(",") if v.strip()]
             elif not a.store:
@@ -195,7 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-# Thư viện của từng extra: thiếu thì báo cách cài, không in traceback (M16, SPEC §23.3).
+# Thư viện của từng extra: thiếu thì báo cách cài, không in traceback (M16).
 EXTRAS = {
     "trino": "trino",
     "pyiceberg": "trino",

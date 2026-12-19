@@ -1,4 +1,4 @@
-"""M16 (SPEC §23.4): đoạn "dùng thử" trong `readguard/README.md` chạy được nguyên văn."""
+"""M16: đoạn "dùng thử" trong `readguard/README.md` chạy được nguyên văn."""
 
 import re
 from pathlib import Path

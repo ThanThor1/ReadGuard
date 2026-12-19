@@ -1,4 +1,4 @@
-"""M12 (SPEC §19): nhật ký thao tác, áp dụng ở lô kế tiếp, lớp ghi đè theo chữ ký lỗi. Không cần benchmark."""
+"""M12: nhật ký thao tác, áp dụng ở lô kế tiếp, lớp ghi đè theo chữ ký lỗi. Không cần benchmark."""
 
 from datetime import UTC, datetime, timedelta
 

@@ -58,7 +58,7 @@ def test_ban_do_code_liet_ke_moi_module():
 
 
 def test_khong_dung_random_toan_cuc():
-    """SPEC §0.2: mọi lựa chọn ngẫu nhiên đi qua numpy.random.Generator có seed tường minh."""
+    """mọi lựa chọn ngẫu nhiên đi qua numpy.random.Generator có seed tường minh."""
     bad = [
         str(p.relative_to(ROOT))
         for pkg in PACKAGES
@@ -90,7 +90,7 @@ def test_tong_quan_doc_duoc_trong_mot_lan():
 
 
 def test_thu_vien_web_chi_o_cg_web():
-    """SPEC §19.5: fastapi, uvicorn, jinja2 chỉ ở extra `readguard[web]`; ngoài `readguard/web/` không module nào import chúng,
+    """fastapi, uvicorn, jinja2 chỉ ở extra `readguard[web]`; ngoài `readguard/web/` không module nào import chúng,
     nên gói lõi, benchmark và demo chạy được khi chưa cài extra này."""
     web = {"fastapi", "uvicorn", "jinja2", "starlette"}
     bad = [
@@ -117,7 +117,7 @@ def _docstrings(tree) -> set[int]:
 
 
 def test_san_pham_khong_chua_ten_tpch():
-    """SPEC §20: `readguard/` là sản phẩm dùng cho mọi bộ dữ liệu; tên bảng, cột chỉ đến từ file cấu hình. Chuỗi trong code
+    """`readguard/` là sản phẩm dùng cho mọi bộ dữ liệu; tên bảng, cột chỉ đến từ file cấu hình. Chuỗi trong code
     (trừ docstring, nơi được lấy TPC-H làm ví dụ) không được chứa tên bảng hay cột của TPC-H."""
     bad = []
     for p in _modules("readguard"):

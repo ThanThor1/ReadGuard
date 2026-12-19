@@ -1,4 +1,4 @@
-"""Sự cố, trạng thái sự cố ở mỗi lô, và phần chung của mọi bộ phát hiện (SPEC §7.1).
+"""Sự cố, trạng thái sự cố ở mỗi lô, và phần chung của mọi bộ phát hiện.
 
 Trong `overview.ReadGuard.ingest`, các hàm ở đây chạy theo thứ tự:
 
@@ -32,7 +32,7 @@ from readguard.state.views import CLEAN_VARIANTS, VARIANT_SCHEMA
 
 @dataclass
 class Incident:
-    """Một sự cố: một lần drift trên một cột giám sát (SPEC §7.1).
+    """Một sự cố: một lần drift trên một cột giám sát.
 
     Mục đích: là đơn vị mà cổng lập luận trên đó. Báo cáo bị ảnh hưởng khi nó đọc `(table, column)` của một sự cố
     đang mở; `drift_type` quyết định có những cách hiểu nào (giả thuyết); `certainty` và `params` quyết định khung
@@ -50,7 +50,7 @@ class Incident:
 
 
 class IncidentStats(NamedTuple):
-    """Trạng thái của một sự cố đang mở ở cuối một lô (§7.1). Cùng tên với cột của `incidents.parquet`.
+    """Trạng thái của một sự cố đang mở ở cuối một lô. Cùng tên với cột của `incidents.parquet`.
 
     Phần dư tính riêng cho từng khung nhìn sạch, vì mỗi chiến lược cổng kiểm trên khung nhìn của chính nó (C13).
     """
@@ -103,7 +103,7 @@ def empty_suspects() -> pd.DataFrame:
 
 
 def baseline(con, column: str) -> dict:
-    """Tham số "dữ liệu bình thường" của một cột giám sát, học từ lô 0 (§7.2), theo luật của cột:
+    """Tham số "dữ liệu bình thường" của một cột giám sát, học từ lô 0, theo luật của cột:
     new_value → `known_values` (tập giá trị ở lô 0); null_spike → `p05`, `p95`; unit → không có gì.
 
     Mục đích: lô 0 là mốc coi là sạch. `known_values` cho luật new_value (giá trị ngoài tập này là lạ) và cho giả
@@ -126,7 +126,7 @@ def baseline(con, column: str) -> dict:
 
 
 def residual(con, inc: Incident, relation: str, detector) -> int:
-    """Phần dư (§7.1, C5): số dòng của một khung nhìn sạch (`v_revert`, `v_drop` hoặc `v_revert_event`) vẫn vi
+    """Phần dư (C5): số dòng của một khung nhìn sạch (`v_revert`, `v_drop` hoặc `v_revert_event`) vẫn vi
     phạm luật phát hiện, kiểm bằng `detector.violations`. Mỗi chiến lược kiểm trên khung nhìn của chính nó (C13).
     null_spike không tính (luôn `approx` nên luôn `pin`)."""
     if inc.drift_type == "null_spike":
@@ -153,7 +153,7 @@ def record_suspects(con, suspects: pd.DataFrame) -> pa.Table:
 
 def incident_stats(con, incidents: list[Incident], detector) -> dict[str, IncidentStats]:
     """Trạng thái cuối lô của mỗi sự cố đang mở: lan rộng chưa, bao nhiêu dòng nghi lỗi, phần dư của từng khung
-    nhìn sạch (§7.1).
+    nhìn sạch.
 
     Mục đích: cho bước 2 quyết định clean hay pin. Khung nhìn sạch chỉ đáng tin khi lỗi không lan rộng (hơn nửa
     bảng nghi lỗi thì "hoàn tác" gần như là dữ liệu cũ) và phần dư bằng 0 (không còn dòng sai bộ phát hiện bỏ sót).
@@ -171,7 +171,7 @@ def incident_stats(con, incidents: list[Incident], detector) -> dict[str, Incide
             0
         ]
         out[inc.incident_id] = IncidentStats(
-            # Lỗi lan rộng (§7.1): hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
+            # Lỗi lan rộng: hơn một nửa số dòng hiện tại nghi lỗi ở cột của sự cố.
             total > 0 and n / total > 0.5,
             int(n),
             *(residual(con, inc, f"{VARIANT_SCHEMA[v]}.{T}", detector) for v in CLEAN_VARIANTS),
@@ -185,7 +185,7 @@ class BaseDetector:
     Lớp con chỉ cần viết `observe`: xem sự kiện, gọi `_open` khi thấy drift, thêm cột vào `_signal` khi lô có tín hiệu,
     và trả `_suspects(...)`. Việc đóng sự cố (`after_apply`) dùng chung.
 
-    Đóng sự cố (§7.1) xét SAU khi áp lô B lên bảng hiện tại `dirty_cur_<T>` (`after_apply`), vì điều kiện "không còn dòng
+    Đóng sự cố xét SAU khi áp lô B lên bảng hiện tại `dirty_cur_<T>` (`after_apply`), vì điều kiện "không còn dòng
     nào có _sus_<col>" nói về trạng thái sau lô B.
     """
 
@@ -194,8 +194,8 @@ class BaseDetector:
         self.closed: list[Incident] = []
         self._signal: set[str] = set()  # cột có tín hiệu nghi lỗi ở lô hiện tại
         self._marked: set[str] = set()  # cột có sự kiện bị đánh dấu ở lô hiện tại
-        # Lô từ đó được kiểm lại toàn bộ dữ liệu để đóng sự cố (luật đóng (b), §7.1): lúc đội nguồn báo đã sửa.
-        # Benchmark gán bằng lô sửa F (§5.6); None = chỉ đóng khi không còn dòng nghi lỗi (luật (a)).
+        # Lô từ đó được kiểm lại toàn bộ dữ liệu để đóng sự cố (luật đóng (b)): lúc đội nguồn báo đã sửa.
+        # Benchmark gán bằng lô sửa F; None = chỉ đóng khi không còn dòng nghi lỗi (luật (a)).
         self.fix_batch: int | None = None
 
     def _open(self, B: int, column: str, drift_type: str, certainty: str, params: dict) -> Incident:
@@ -224,11 +224,11 @@ class BaseDetector:
         )
 
     def _new_signal(self, B: int, con, col: str) -> bool:
-        """Lô B có sự kiện nghi lỗi mới ở `col` không (§7.1).
+        """Lô B có sự kiện nghi lỗi mới ở `col` không.
 
-        Tín hiệu mức lô không kèm dòng (luật bổ sung §7.3) luôn tính. Tín hiệu có dòng chỉ tính khi ít nhất một
+        Tín hiệu mức lô không kèm dòng (luật bổ sung) luôn tính. Tín hiệu có dòng chỉ tính khi ít nhất một
         sự kiện bị đánh dấu vẫn là sự kiện mới nhất của khóa ở cuối lô: sự kiện bị một sự kiện sau trong cùng lô
-        thay thế (ví dụ bản sửa của đội nguồn ở lô F, §5.6) không còn nằm trong dữ liệu (DECISIONS.md, v2).
+        thay thế (ví dụ bản sửa của đội nguồn ở lô F) không còn nằm trong dữ liệu.
         """
         if col not in self._signal:
             return False
@@ -244,7 +244,7 @@ class BaseDetector:
         return n > 0
 
     def after_apply(self, B: int, con) -> list[Incident]:
-        """Đóng các sự cố đã sạch ở cuối lô B; trả sự cố còn mở (§7.1, v2 C1b).
+        """Đóng các sự cố đã sạch ở cuối lô B; trả sự cố còn mở (v2 C1b).
 
         Mục đích: sự cố phải đóng khi lỗi đã hết, nếu không báo cáo bị cách ly mãi. Một sự cố đóng khi lô B không có
         nghi lỗi mới ở cột đó, VÀ một trong hai:

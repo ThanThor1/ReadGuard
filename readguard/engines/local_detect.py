@@ -1,4 +1,4 @@
-"""Bộ phát hiện chạy bên trong dịch vụ trên Trino (SPEC §20.3): `TrinoGate(..., detector=SqlDetector())`.
+"""Bộ phát hiện chạy bên trong dịch vụ trên Trino: `TrinoGate(..., detector=SqlDetector())`.
 
 Khi đó hệ thống bên ngoài chỉ cần nạp nhật ký CDC (`dirty_<bảng>_log`, gắn tag `b<B>` mỗi lô) và các bảng tĩnh;
 ReadGuard tự phát hiện drift và tự ghi hai bảng `suspect_events`, `incidents` vào Iceberg (đúng định dạng mà chế độ

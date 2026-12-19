@@ -1,4 +1,4 @@
-"""Sinh configs/*.yaml (SPEC §12): hai cấu hình gốc, mỗi cấu hình khác chỉ đổi MỘT tham số.
+"""Sinh configs/*.yaml: hai cấu hình gốc, mỗi cấu hình khác chỉ đổi MỘT tham số.
 
 v2 (C10): `start_batch = 10`, `fix_after = 5`, và `n_batches = start_batch + duration + (fix_after hoặc 20) + 10`
 tính lại cho từng cấu hình sau khi đổi tham số.
@@ -108,7 +108,7 @@ def variants() -> list[Config]:
             mk("recall", r, lambda c, r=r: setattr(c.detector, "event_recall", r))
         mk("detector", "sql", lambda c: setattr(c.detector, "kind", "sql"))
         if short == "unit":
-            # Chốt khóa luận (DECISIONS.md, 2026-11-10): giá nhân 2 với bộ phát hiện của sản phẩm (luật SQL của khối
+            # Chốt khóa luận: giá nhân 2 với bộ phát hiện của sản phẩm (luật SQL của khối
             # checks, chạy bằng SqlDetector), để đo trường hợp luật khó thấy (ngưỡng r ≥ 5); so cổng với circuit
             # breaker từng nhánh.
             c = copy.deepcopy(base)
@@ -133,8 +133,8 @@ def variants() -> list[Config]:
     return out
 
 
-# ---- M14 (SPEC §21) --------------------------------------------------------------------------------------------
-# Tập seed giữ lại để đánh giá `gate_policy` (quy tắc rút ra từ seed 0–19, §21.2), và các cấu hình chạy trên nó: ba
+# ---- M14 --------------------------------------------------------------------------------------------
+# Tập seed giữ lại để đánh giá `gate_policy` (quy tắc rút ra từ seed 0–19), và các cấu hình chạy trên nó: ba
 # kiểu lỗi của bảng chính, cộng ba cấu hình dùng bộ phát hiện của sản phẩm (cùng luồng dữ liệu, cache dùng lại được).
 HOLDOUT_SEEDS = list(range(20, 40))
 HOLDOUT_CONFIGS = [
@@ -145,12 +145,12 @@ HOLDOUT_CONFIGS = [
     "unit__detector_sql",
     "unit__factor_2__detector_sql",
 ]
-# Nghĩa hỗn hợp (§21.4): mỗi dòng lỗi mang một nghĩa thật trong {R, A} theo trọng số.
+# Nghĩa hỗn hợp: mỗi dòng lỗi mang một nghĩa thật trong {R, A} theo trọng số.
 MIXED = {"70_30": {"R": 0.7, "A": 0.3}, "50_50": {"R": 0.5, "A": 0.5}}
 
 
 def m14_variants() -> list[Config]:
-    """Cấu hình thêm ở M14: thí nghiệm nghĩa hỗn hợp (§21.4). Không nằm trong `variants()`, để mọi bảng, mọi phép gộp
+    """Cấu hình thêm ở M14: thí nghiệm nghĩa hỗn hợp. Không nằm trong `variants()`, để mọi bảng, mọi phép gộp
     của báo cáo benchmark cũ giữ nguyên tập cấu hình."""
     out = []
     for name, tv in MIXED.items():

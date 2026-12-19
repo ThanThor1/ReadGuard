@@ -1,4 +1,4 @@
-"""M14 (SPEC §21): hợp đồng báo cáo, nhãn trung thực, phân loại khoảng độ nhạy, `max_range_rel`."""
+"""M14: hợp đồng báo cáo, nhãn trung thực, phân loại khoảng độ nhạy, `max_range_rel`."""
 
 import json
 from pathlib import Path
@@ -148,7 +148,7 @@ INC = Incident(
     "status@1", "shop_orders", "status", "new_value", 1, None, "exact", {"known_values": KNOWN}
 )
 SCHEMA = {"shop_orders": {"id": "INTEGER", "status": "VARCHAR", "price": "BIGINT"}}
-# Kết quả của §8.5 (3000 đơn, 60 'PENDING_REFUND'): full, các giả thuyết, khung nhìn sạch.
+# Kết quả (3000 đơn, 60 'PENDING_REFUND'): full, các giả thuyết, khung nhìn sạch.
 RES = {
     "net_revenue": {
         "full": 864e6,
@@ -192,7 +192,7 @@ def _dec(rid, tau, view="revert_event", **kw):
     )
 
 
-# Nhãn của báo cáo scalar một cột số đổi có chủ đích ở M17 (SPEC §21.9, DECISIONS.md): liệt kê kết quả theo từng
+# Nhãn của báo cáo scalar một cột số đổi có chủ đích ở M17: liệt kê kết quả theo từng
 # cách hiểu thay cho khoảng. Chế độ, khoảng và phân loại kiểm ở đây không đổi.
 RR = (
     "nếu giá trị lạ thật ra là COMPLETED: 0,04 · nếu giá trị lạ thật ra là CANCELLED: 0,04 · "
@@ -270,7 +270,7 @@ def test_max_range_rel_chan_pass():
 
 
 # ---- 14.4 phân loại khoảng bảo đảm -----------------------------------------------------------------------------
-# Kỳ vọng theo SPEC §21.4 cho 16 báo cáo benchmark × cột lỗi của ba kiểu drift (True = bảo đảm).
+# Kỳ vọng cho 16 báo cáo benchmark × cột lỗi của ba kiểu drift (True = bảo đảm).
 EXPECTED = {
     "avg_discount": (True, True, False),
     "avg_qty_by_flag": (False, True, True),

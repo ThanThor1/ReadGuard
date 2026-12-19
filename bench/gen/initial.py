@@ -1,4 +1,4 @@
-"""Nạp TPC-H ban đầu thành lô 0 (SPEC §5.1).
+"""Nạp TPC-H ban đầu thành lô 0.
 
 `dbgen(sf)` sinh mọi bảng vào schema `main`. `orders` và `lineitem` được chuyển thành sự kiện `'c'` với
 `_batch_id = 0` ở cả hai luồng (giống hệt nhau), rồi bị xóa khỏi `main` để không báo cáo nào đọc nhầm bảng
@@ -22,7 +22,7 @@ from readguard.state.incremental import init_current, init_tracking
 
 LOT0_TABLES = ["customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"]
 _AUTO = object()
-# Nhãn thật do bộ chèn drift ghi (§4.3, §5.3): chỉ benchmark có, ReadGuard không đọc.
+# Nhãn thật do bộ chèn drift ghi: chỉ benchmark có, ReadGuard không đọc.
 TRUTH_COLS: list[tuple[str, str]] = [
     ("table_name", "VARCHAR"),
     ("_lsn", "BIGINT"),
@@ -31,7 +31,7 @@ TRUTH_COLS: list[tuple[str, str]] = [
 
 
 def default_cache_dir() -> Path | None:
-    """Thư mục cache (§10.4): biến môi trường CG_CACHE_DIR, mặc định `bench/cache/`; rỗng hoặc `off` = tắt."""
+    """Thư mục cache: biến môi trường CG_CACHE_DIR, mặc định `bench/cache/`; rỗng hoặc `off` = tắt."""
     v = os.environ.get("CG_CACHE_DIR", str(BENCH_DIR / "cache"))
     return None if v.strip().lower() in ("", "off", "0", "none") else Path(v)
 
@@ -94,7 +94,7 @@ def load_initial(con, sf: float, cache_dir=_AUTO) -> InitialInfo:
         con.execute(S.ddl(cur, S.cur_cols("clean", table)))
         con.execute(f"INSERT INTO {cur} SELECT {cols} FROM main.{table}")
         # Luồng bẩn: trạng thái hiện tại của ReadGuard. Gọi từng bảng, xen với luồng sạch, thay vì init_state một
-        # lần: thứ tự tạo bảng đổi cách DuckDB lưu dòng, làm đổi chữ số cuối của AVG trên số thực (DECISIONS.md).
+        # lần: thứ tự tạo bảng đổi cách DuckDB lưu dòng, làm đổi chữ số cuối của AVG trên số thực.
         init_current(con, table, f"main.{table}")
 
     # Luồng bẩn: lastclean, replay, suspect_events của ReadGuard ở lô 0.

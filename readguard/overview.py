@@ -1,6 +1,6 @@
 """ReadGuard trong một trang. Đọc file này trước; mỗi bước có chú thích chỉ tới file chi tiết của nó.
 
-Bài toán (SPEC §1): dữ liệu của bảng nguồn đến theo lô, dưới dạng nhật ký CDC chỉ-thêm. Thỉnh thoảng một cột bị drift
+Bài toán: dữ liệu của bảng nguồn đến theo lô, dưới dạng nhật ký CDC chỉ-thêm. Thỉnh thoảng một cột bị drift
 ngữ nghĩa: kiểu không đổi nhưng nghĩa của giá trị đổi (giá trị lạ 'X', giá nhân 1000, NULL tăng vọt). Sau mỗi lô,
 ReadGuard quyết định mỗi báo cáo SQL hiển thị gì:
 
@@ -14,7 +14,7 @@ ReadGuard không sửa dữ liệu nguồn; nó chỉ chọn mỗi báo cáo đ�
 
 Cách dùng (một kết nối DuckDB; ví dụ đầy đủ trên dữ liệu không phải TPC-H: tests/readguard/test_shop.py):
 
-    S.use(config.load("readguard.yaml"))    # một lần: bảng, cột giám sát, luật (config.py, SPEC §20)
+    S.use(config.load("readguard.yaml"))    # một lần: bảng, cột giám sát, luật (config.py)
     init_state(con, ...)                       # một lần: trạng thái lô 0 (state/incremental.py)
     gate = ReadGuard(con, SqlDetector())    # tạo cổng; luật phát hiện là SQL của khối checks (detect/checks.py)
     for B in các lô:                           # nguồn CDC đã ghi lô B vào dirty_*_log
@@ -95,9 +95,9 @@ class ReadGuard:
         # state/views.py: full và ba khung nhìn sạch (revert, drop, revert_event), là view nên luôn theo lô mới nhất
         create_static_views(con)
         self._hyp_views: set[str] = set()  # tên biến thể giả thuyết đã có view, để không tạo lại
-        # report_id → schema của khung nhìn sạch mà báo cáo hiện ở chế độ clean, theo lần `decide` gần nhất (§23.5)
+        # report_id → schema của khung nhìn sạch mà báo cáo hiện ở chế độ clean, theo lần `decide` gần nhất
         self.clean_schemas: dict[str, str] = {}
-        # Thao tác của người vận hành (SPEC §19): nơi lưu `incident_actions`; None = không có (benchmark)
+        # Thao tác của người vận hành: nơi lưu `incident_actions`; None = không có (benchmark)
         self.ops = Overrides(actions, con) if actions is not None else None
         self._last_incidents: list[
             Incident
@@ -118,39 +118,39 @@ class ReadGuard:
         """
         clock = PhaseClock()
         if self.ops is not None:
-            # ops/override.py: áp dụng thao tác đang chờ, hiệu lực từ lô B (§19.2)
+            # ops/override.py: áp dụng thao tác đang chờ, hiệu lực từ lô B
             self.ops.begin(B, self._last_incidents)
         with clock("detect"):
-            # detect/checks.py::CheckDetector.observe: chạy luật trên sự kiện của lô, đánh dấu nghi lỗi, mở sự cố (§7)
+            # detect/checks.py::CheckDetector.observe: chạy luật trên sự kiện của lô, đánh dấu nghi lỗi, mở sự cố
             _, suspects = self.detector.observe(B, _monitored_events(events), self.con)
             # detect/base.py: ghi vào suspect_events (bảng mà mọi khung nhìn sạch dựa vào)
             sus = record_suspects(self.con, suspects)
         with clock("apply"):
-            # state/incremental.py: cập nhật trạng thái tăng dần cur, lastclean, replay (§6.2, §6.4)
+            # state/incremental.py: cập nhật trạng thái tăng dần cur, lastclean, replay
             if events is not None:
                 apply_batch(self.con, "dirty", B, events, sus)
         with clock("detect"):
-            # detect/base.py::BaseDetector.after_apply: đóng sự cố khi dữ liệu đã sạch (§7.1)
+            # detect/base.py::BaseDetector.after_apply: đóng sự cố khi dữ liệu đã sạch
             incidents = self.detector.after_apply(B, self.con)
             # detect/base.py: lỗi lan rộng, phần dư của mỗi khung nhìn sạch (bước 2 dùng để chọn clean hay pin)
             stats = incident_stats(self.con, incidents, self.detector)
         st = BatchState(B, incidents, sus, stats, dict(clock.seconds))
         self._last_incidents = list(incidents)
         if self.ops is not None:
-            # ops/override.py: bỏ qua sự cố khớp chữ ký lỗi đã xác nhận (§19.3)
+            # ops/override.py: bỏ qua sự cố khớp chữ ký lỗi đã xác nhận
             st.view = self.ops.view(B, incidents, stats)
         return st
 
     # ---- bước 2: quyết định cho từng báo cáo ------------------------------------------------------------------
     def decide(self, B: int, st: BatchState, reports: list[Report]) -> dict[str, Decision]:
-        """Bước 2: với mỗi báo cáo, chọn chế độ hiển thị ở lô B (§8.4).
+        """Bước 2: với mỗi báo cáo, chọn chế độ hiển thị ở lô B.
 
         Mục đích: chỉ cách ly đúng những báo cáo thật sự bị ảnh hưởng, và cách ly nhẹ nhất có thể (pass trước clean,
         clean trước pin), thay vì chặn mọi thứ khi có sự cố.
 
         Ngưỡng tau = `threshold` của từng báo cáo, chủ báo cáo đổi được trên trang theo dõi (ops/settings.py); clean
         dùng khung nhìn theo `clean_variant` của hợp đồng, không thì theo `clean_policy` của cấu hình (gate/policy.py,
-        §21.2; mặc định `revert_event`). Báo cáo chỉ chạy trên biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
+        mặc định `revert_event`). Báo cáo chỉ chạy trên biến thể mà luật cần tới (`_runner` chạy khi được hỏi).
 
         Vào: lô B, kết quả của `ingest`, danh sách báo cáo. Ra: report_id → `Decision` (chế độ, lô dữ liệu, nhãn).
         """
@@ -243,7 +243,7 @@ class ReadGuard:
 def _monitored_events(events: dict[str, pa.Table] | None) -> pd.DataFrame:
     """Sự kiện của bảng giám sát trong lô, dạng DataFrame mà `Detector.observe` nhận; lô 0 thì rỗng.
 
-    Bộ phát hiện chỉ xem bảng có cột giám sát (cấu hình `monitor.table`, SPEC §20).
+    Bộ phát hiện chỉ xem bảng có cột giám sát (cấu hình `monitor.table`).
     """
     if events is None:
         return pd.DataFrame(columns=["_lsn", "_op"])

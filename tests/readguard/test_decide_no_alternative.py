@@ -1,4 +1,4 @@
-"""Chốt khóa luận (SPEC §8.4): không được `pass` khi tập giả thuyết rỗng nghĩa (mọi cách hiểu trùng giữ nguyên)."""
+"""Chốt khóa luận: không được `pass` khi tập giả thuyết rỗng nghĩa (mọi cách hiểu trùng giữ nguyên)."""
 
 import dataclasses
 

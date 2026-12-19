@@ -1,4 +1,4 @@
-"""Bộ phát hiện theo luật kiểm tra của đội dữ liệu (SPEC §7.5): luật SQL của khối `checks`, chạy bằng hai lớp chạy
+"""Bộ phát hiện theo luật kiểm tra của đội dữ liệu: luật SQL của khối `checks`, chạy bằng hai lớp chạy
 luật khác nhau (GX: UnexpectedRowsExpectation; sql: DuckDB thuần), cho cùng sự kiện nghi lỗi, sự cố và quyết định. readguard
 chạy được khi chưa cài GX.
 

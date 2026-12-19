@@ -34,8 +34,7 @@ POLL = 1.0
 @functools.cache
 def catalog():
     """Một catalog Iceberg cho cả tiến trình. Tạo catalog mới mỗi lần hỏi làm rò hệ thống tệp S3 (vòng tham chiếu, mỗi
-    cái giữ socket): trang điều khiển tự tải lại vài giây một lần nên cạn 1 024 file mở sau vài phút (DECISIONS.md M18,
-    cùng hiện tượng với dịch vụ ngày 2026-11-29)."""
+    cái giữ socket): trang điều khiển tự tải lại vài giây một lần nên cạn 1 024 file mở sau vài phút."""
     return iceberg_catalog()
 
 

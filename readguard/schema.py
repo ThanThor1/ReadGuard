@@ -1,4 +1,4 @@
-"""Từ vựng dữ liệu của ReadGuard (SPEC §4, §20): bảng, khóa chính, cột giám sát, tên bảng trạng thái.
+"""Từ vựng dữ liệu của ReadGuard: bảng, khóa chính, cột giám sát, tên bảng trạng thái.
 
 Không có tên bảng hay cột nào viết sẵn ở đây: mọi thứ lấy từ cấu hình đang dùng (`readguard/config.py`, file
 `readguard.yaml`), nạp một lần mỗi tiến trình bằng `use(config)`. Mọi file khác của `readguard/` lấy tên từ module này
@@ -27,7 +27,7 @@ from readguard.config import Config, Monitor
 META = [("_batch_id", "INTEGER"), ("_lsn", "BIGINT"), ("_op", "VARCHAR")]
 STREAMS = ["clean", "dirty"]  # benchmark sinh cả hai; sản phẩm chỉ đọc "dirty"
 
-# Cờ nghi lỗi do bộ phát hiện ghi (§4.3).
+# Cờ nghi lỗi do bộ phát hiện ghi.
 SUSPECT_COLS: list[tuple[str, str]] = [
     ("table_name", "VARCHAR"),
     ("_lsn", "BIGINT"),
@@ -74,7 +74,7 @@ def __getattr__(name: str):
     if name == "LASTCLEAN":
         return f"dirty_lastclean_{c.monitored_table}"
     if name == "REPLAY":
-        # v2 (C13, §6.4): dòng phát lại của khung nhìn hoàn tác theo sự kiện (revert_event); đủ cột bảng giám sát.
+        # v2 (C13): dòng phát lại của khung nhìn hoàn tác theo sự kiện (revert_event); đủ cột bảng giám sát.
         return f"dirty_replay_{c.monitored_table}"
     raise AttributeError(name)
 
@@ -117,7 +117,7 @@ def col_list(table: str, alias: str = "") -> str:
 
 
 def same_value(a, b) -> bool:
-    """So sánh an toàn với NULL (§5.3): hai NULL là bằng nhau, NULL khác mọi giá trị."""
+    """So sánh an toàn với NULL: hai NULL là bằng nhau, NULL khác mọi giá trị."""
     return (a is None and b is None) or (a is not None and b is not None and a == b)
 
 
@@ -210,7 +210,7 @@ def arrow_schema(cols: list[tuple[str, str]]) -> pa.Schema:
 
 
 def sqlglot_schema(con) -> dict[str, dict[str, str]]:
-    """Schema cho sqlglot.optimizer.qualify: mọi bảng mà báo cáo có thể đọc (§8.1)."""
+    """Schema cho sqlglot.optimizer.qualify: mọi bảng mà báo cáo có thể đọc."""
     c = config()
     out: dict[str, dict[str, str]] = {t: dict(cols) for t, cols in c.tables.items()}
     for t in c.static_tables:

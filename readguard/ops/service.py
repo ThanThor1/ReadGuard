@@ -1,4 +1,4 @@
-"""Dịch vụ ReadGuard chạy liên tục (SPEC §19.5): `python -m readguard serve`.
+"""Dịch vụ ReadGuard chạy liên tục: `python -m readguard serve`.
 
 Vòng lặp: có lô mới đã nạp vào Iceberg thì xử lý (`engines/trino.py::TrinoGate.serve_batch`, cùng năm bước như M7,
 chỉ chạy những gì sản phẩm cần), đầu mỗi lô áp dụng thao tác đang chờ của người vận hành; hết lô thì chờ `poll` giây
@@ -33,7 +33,7 @@ def serve(
     """Xử lý các lô đã nạp; `once` thì dừng khi hết lô đang chờ, `until` thì dừng sau lô đó. Trả lô cuối đã xử lý.
 
     `store`: nơi lưu thao tác (mặc định bảng Iceberg `incident_actions` của namespace hiện tại). `detector`: bộ phát
-    hiện chạy trong dịch vụ (ví dụ `SqlDetector()`); None thì đọc sự cố, sự kiện nghi lỗi từ Iceberg (SPEC §20.3).
+    hiện chạy trong dịch vụ (ví dụ `SqlDetector()`); None thì đọc sự cố, sự kiện nghi lỗi từ Iceberg.
     Cấu hình (`readguard.schema.use`) phải nạp trước."""
     from readguard.engines.trino import TrinoGate
     from readguard.ops.iceberg import IcebergActions
@@ -59,7 +59,7 @@ def serve(
                 except Exception as e:
                     # Ghi rõ lô nào hỏng rồi dừng, không tự bỏ qua lô (lô sau dựa vào trạng thái của lô trước).
                     # Lô hỏng giữa chừng có thể đã áp một phần vào sổ sách cục bộ, nên cách chạy lại an toàn là
-                    # --reset: xử lý lại từ lô 0, nhật ký thao tác của người vận hành vẫn giữ (SPEC §23.3).
+                    # --reset: xử lý lại từ lô 0, nhật ký thao tác của người vận hành vẫn giữ.
                     log(
                         f"lô {b}: LỖI {type(e).__name__}: {e}. Dịch vụ dừng; sửa nguyên nhân rồi chạy lại "
                         "với --reset để xử lý lại từ lô 0."
@@ -70,7 +70,7 @@ def serve(
             if once or (until is not None and done >= until):
                 return done
             # Mỗi lần hỏi lô mới đều nạp bảng Iceberg: dọn các hệ thống tệp S3 cũ (vòng tham chiếu), nếu không dịch vụ
-            # chạy lâu sẽ hết số file được mở (DECISIONS.md 2026-11-29).
+            # chạy lâu sẽ hết số file được mở.
             gc.collect()
             time.sleep(poll)
     finally:

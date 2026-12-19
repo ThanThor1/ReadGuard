@@ -1,4 +1,4 @@
-# Cấu hình ReadGuard cho một bộ dữ liệu không phải TPC-H (test M13, SPEC §20): cửa hàng bán lẻ.
+# Cấu hình ReadGuard cho một bộ dữ liệu không phải TPC-H (test M13): cửa hàng bán lẻ.
 tables:
   customers:
     key: [customer_id]
@@ -24,7 +24,7 @@ monitor:
     amount: {rule: unit}
     coupon: {rule: null_spike}
 detector: sql
-# Luật kiểm tra của đội dữ liệu cho bộ phát hiện sql/gx (SPEC §7.5): đổi đơn vị ≥ 5 lần so với giá chuẩn của sản phẩm;
+# Luật kiểm tra của đội dữ liệu cho bộ phát hiện sql/gx: đổi đơn vị ≥ 5 lần so với giá chuẩn của sản phẩm;
 # coupon trống vượt lô 0 quá 0,2.
 checks:
   setup:

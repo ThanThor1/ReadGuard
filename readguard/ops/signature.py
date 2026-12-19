@@ -1,4 +1,4 @@
-"""Chữ ký lỗi (SPEC §19.3): thứ mà "Xác nhận không phải lỗi" thật sự xác nhận.
+"""Chữ ký lỗi: thứ mà "Xác nhận không phải lỗi" thật sự xác nhận.
 
 Chữ ký = (bảng, cột, kiểu lỗi) cộng tập giá trị lạ nếu là lỗi giá trị lạ. Cổng bỏ qua theo chữ ký, không theo mã sự
 cố: bộ phát hiện đóng rồi mở lại sự cố trên cùng cột (mã mới) thì vẫn khớp; còn một giá trị lạ khác ('Y' sau khi đã

@@ -1,4 +1,4 @@
-"""Kiểm thử M4: ví dụ cửa hàng (SPEC §8.5)."""
+"""Kiểm thử M4: ví dụ cửa hàng."""
 
 import duckdb
 import pandas as pd
@@ -100,8 +100,8 @@ def test_thu_hep_gia_thuyet_tha_cancelled(con):
 
 
 def test_nhan_tieng_viet(con):
-    """Kỳ vọng đổi có chủ đích ở M14 (§21.3, DECISIONS.md): khoảng gọi là "khoảng độ nhạy", nhãn clean nói rõ cách
-    làm sạch, số viết kiểu Việt Nam. Đổi lần nữa ở M17 (§21.9, DECISIONS.md): báo cáo scalar một cột số liệt kê kết
+    """Kỳ vọng đổi có chủ đích ở M14: khoảng gọi là "khoảng độ nhạy", nhãn clean nói rõ cách
+    làm sạch, số viết kiểu Việt Nam. Đổi lần nữa ở M17: báo cáo scalar một cột số liệt kê kết
     quả theo từng cách hiểu thay cho khoảng."""
     d, _ = _decide(con, "net_revenue", 0.05)
     assert d.label == (

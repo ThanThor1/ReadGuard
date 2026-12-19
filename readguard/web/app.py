@@ -1,4 +1,4 @@
-"""Trang theo dõi ReadGuard (SPEC §19.5): FastAPI + Jinja, render phía server, không JavaScript, tự tải lại 30 giây.
+"""Trang theo dõi ReadGuard: FastAPI + Jinja, render phía server, không JavaScript, tự tải lại 30 giây.
 
     /                         trang chính: tổng quan, sự cố, 16 báo cáo, lịch sử theo lô
     /su-co/<mã>               chi tiết một sự cố
@@ -11,7 +11,7 @@ Trang chỉ đọc `report_results`, `gate_incidents`, `incident_actions`, `repo
 đúng hàm mà lệnh `python -m readguard incident …` gọi (`readguard/ops/actions.py::request`), hoặc `readguard/ops/settings.py::request`.
 Không có logic quyết định ở đây.
 
-Đăng nhập (M16, SPEC §23.2): đặt CG_WEB_USER và CG_WEB_PASSWORD thì mọi đường dẫn đòi HTTP Basic; không đặt thì
+Đăng nhập (M16): đặt CG_WEB_USER và CG_WEB_PASSWORD thì mọi đường dẫn đòi HTTP Basic; không đặt thì
 trang mở như trước (chỉ nên dùng trong mạng nội bộ).
 """
 
@@ -58,7 +58,7 @@ class IcebergSource:
         self.ns = ns()
         self.store = IcebergActions(self.cat)
         self.settings = IcebergSettings(self.cat)  # cài đặt của chủ báo cáo (M19)
-        # Mã báo cáo → (tên hiển thị, phụ trách), từ `description`, `owner` của hợp đồng báo cáo (§21.1).
+        # Mã báo cáo → (tên hiển thị, phụ trách), từ `description`, `owner` của hợp đồng báo cáo.
         self.names = report_names(reports or [])
         # Mã báo cáo → hợp đồng: τ và cách xử lý mặc định cho trang "Mức lệch chấp nhận được"
         self.reports = {r.id: r for r in reports or []}
@@ -139,7 +139,7 @@ def make_app(source) -> FastAPI:
         out = (res if len(res) else _empty_results()), source.incidents(), source.store.read()
         # Mỗi lần nạp bảng, pyiceberg tạo một hệ thống tệp S3 mới (eventfd, socket) nằm trong vòng tham chiếu, chỉ được
         # giải phóng khi bộ dọn rác chạy đủ thế hệ; trang tự tải lại nên không dọn thì tiến trình hết số file được mở
-        # ("Too many open files", DECISIONS.md 2026-11-29).
+        # ("Too many open files").
         gc.collect()
         return out
 

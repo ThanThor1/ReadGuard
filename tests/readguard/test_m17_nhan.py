@@ -1,4 +1,4 @@
-"""M17 (SPEC §21.9): nhãn ghi rõ con số ứng với cách hiểu nào. Không cần Docker.
+"""M17: nhãn ghi rõ con số ứng với cách hiểu nào. Không cần Docker.
 
 Kết quả của từng biến thể được dựng tay (như `test_m14_san_pham.py`), để kiểm đúng chữ của nhãn và kiểm rằng chỉ chữ
 đổi: chế độ, độ lệch, khoảng giữ như trước M17.
@@ -70,7 +70,7 @@ def test_sum_don_vi_1000_liet_ke_tung_cach_hieu():
 
 
 def test_chi_doi_chu_khong_doi_so():
-    """Chế độ, độ lệch, khoảng: đúng như luật §8.4 trước M17 (tính tay)."""
+    """Chế độ, độ lệch, khoảng: đúng như luật trước M17 (tính tay)."""
     rep = Report("doanh_thu", "shop", "scalar", SUM_PRICE)
     d = _dec(rep, {"full": FULL, "div:1000": DIV, "keep": FULL}, 0.01)
     assert (d.mode, d.read_batch, d.reason, d.clean_variant) == ("clean", 6, "", "revert_event")
@@ -80,7 +80,7 @@ def test_chi_doi_chu_khong_doi_so():
 
 
 def test_pass_liet_ke_va_giu_hau_to_khong_bao_dam():
-    """AVG chạm cột lỗi: khoảng không bảo đảm (§21.4), nhãn pass liệt kê rồi giữ nguyên hậu tố."""
+    """AVG chạm cột lỗi: khoảng không bảo đảm, nhãn pass liệt kê rồi giữ nguyên hậu tố."""
     rep = Report("gia_tb", "shop", "scalar", "SELECT AVG(price) AS v FROM orders", threshold=1)
     d = _dec(rep, {"full": 1000.5, "div:1000": 1.5, "keep": 1000.5}, 1.0)
     assert d.mode == "pass" and d.range_guaranteed is False
@@ -201,7 +201,7 @@ def test_scalar_hai_cot_so_giu_nhan_cu():
 
 
 def test_tap_rong_nghia_van_liet_ke():
-    """Nhánh tập giả thuyết rỗng nghĩa (§8.4): nhãn clean mới, nối lý do như trước."""
+    """Nhánh tập giả thuyết rỗng nghĩa: nhãn clean mới, nối lý do như trước."""
     one = Incident("price@5", "orders", "price", "unit", 5, None, "high", {"factor": 1})
     rep = Report("doanh_thu", "shop", "scalar", SUM_PRICE)
     d = _dec(rep, {"full": FULL, "div:1": FULL, "keep": FULL}, 0.0, (one,))

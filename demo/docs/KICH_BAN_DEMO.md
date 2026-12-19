@@ -116,7 +116,7 @@ circuit breaker từng nhánh, đáp án; thêm **dải xanh nhạt** là khoả
 
 Dịch vụ ReadGuard và trang theo dõi chạy chung một container (`readguard` trong `demo/deploy/docker-compose.yml`),
 xử lý namespace riêng `cg_svc` (biến `CG_SVC_NS` trong `.env`), nên không đụng `cg`, `cg_unit` của màn 1, 2. Như một hệ
-thống thật (SPEC §20.3): chỉ nạp nhật ký CDC và bảng tĩnh (`--logs-only`), dịch vụ tự chạy bộ phát hiện bằng luật với
+thống thật: chỉ nạp nhật ký CDC và bảng tĩnh (`--logs-only`), dịch vụ tự chạy bộ phát hiện bằng luật với
 cấu hình `bench/readguard.yaml` (không dùng oracle, không có đáp án).
 
 **Chuẩn bị** (container dựng cùng các container khác bằng `demo/deploy/khoi_dong.sh`):

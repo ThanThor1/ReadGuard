@@ -1,4 +1,4 @@
-# Hợp đồng báo cáo (SPEC §21.1) của cửa hàng; cùng nội dung với REPORTS trong tests/readguard/test_shop.py.
+# Hợp đồng báo cáo của cửa hàng; cùng nội dung với REPORTS trong tests/readguard/test_shop.py.
 id: total_amount
 dashboard: shop
 kind: scalar

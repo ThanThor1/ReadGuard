@@ -1,7 +1,6 @@
 # ReadGuard: cách ly theo từng báo cáo ở tầng đọc
 
-Đặc tả: [`SPEC.md`](SPEC.md) (v2). Quyết định khi đặc tả chưa rõ: [`DECISIONS.md`](DECISIONS.md). Bản đồ code:
-[`ARCHITECTURE.md`](ARCHITECTURE.md).
+Bản đồ code: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 Repo có bốn folder, mỗi folder một môi trường riêng (`pyproject.toml`). Chiều phụ thuộc: `demo → bench → readguard`.
 
@@ -24,23 +23,23 @@ uv pip install --python .venv-cg/bin/python -e "./readguard[trino]" -e ./bench -
 Chỉ dùng sản phẩm: `uv pip install -e ./readguard` (thêm `[trino]` để chạy trên Trino + Iceberg, `[web]` cho trang theo dõi).
 Hướng dẫn dùng nhanh, bảng biến môi trường và giới hạn của sản phẩm: [`readguard/README.md`](readguard/README.md) (M16).
 
-## Dùng ReadGuard cho dữ liệu của bạn (SPEC §20)
+## Dùng ReadGuard cho dữ liệu của bạn
 
 `readguard/` không viết sẵn bảng hay cột nào. Một nơi triển khai cần ba thứ:
 
 1. **`readguard.yaml`**: bảng nguồn (khóa, cột, kiểu), bảng tĩnh, bảng giám sát và kiểu lỗi của từng cột giám sát
    (`new_value`, `unit`, `null_spike`), luật phát hiện viết bằng SQL (khối `checks`), bộ phát hiện (`sql` chạy luật
-   thẳng trên DuckDB, `gx` chạy bằng Great Expectations, cần `pip install './readguard[gx]'`, hoặc `external`; SPEC §7.5).
+   thẳng trên DuckDB, `gx` chạy bằng Great Expectations, cần `pip install './readguard[gx]'`, hoặc `external`).
    Mã của ReadGuard không có luật phát hiện nào. Mẫu đầy đủ: `readguard/config.py`; ví dụ
    [`bench/readguard.yaml`](bench/readguard.yaml) (TPC-H) và
    [`tests/readguard/shop/readguard.yaml`](tests/readguard/shop/readguard.yaml) (cửa hàng).
 2. **Hợp đồng báo cáo**: mỗi báo cáo một file YAML (`id`, `kind`, `sql`, `threshold`, `owner`, `description`,
-   `clean_variant`, `max_range_rel`, …; bảng trường ở SPEC §21.1), SQL đọc bảng không ghi schema. Kiểm trước khi triển
+   `clean_variant`, `max_range_rel`, …), SQL đọc bảng không ghi schema. Kiểm trước khi triển
    khai: `python -m readguard contract check --config readguard.yaml --reports 'reports/*.yaml'` (lỗi in tiếng Việt, mã
    thoát 1 khi có lỗi). Khối tùy chọn `clean_policy` trong `readguard.yaml` chọn khung nhìn sạch theo kiểu lỗi
-   (ví dụ `new_value: drop`, SPEC §21.2).
+   (ví dụ `new_value: drop`).
 3. **Nhật ký CDC trên Iceberg**: mỗi bảng nguồn một bảng `dirty_<bảng>_log` (cột của bảng + `_batch_id`, `_lsn`,
-   `_op`), mỗi lô gắn tag `b<B>` sau khi ghi xong; bảng tĩnh ghi một lần. Đủ chi tiết ở SPEC §20.3.
+   `_op`), mỗi lô gắn tag `b<B>` sau khi ghi xong; bảng tĩnh ghi một lần.
 
 Rồi chạy dịch vụ (kèm trang theo dõi):
 
@@ -53,7 +52,7 @@ Hoặc dùng image `demo/deploy/readguard/Dockerfile`, mount đè `/app/readguar
 Trong một chương trình Python (DuckDB, không cần Trino): xem ví dụ ở [`tests/readguard/test_shop.py`](tests/readguard/test_shop.py)
 (`readguard.schema.use(readguard.config.load(...))`, `init_state`, `ReadGuard(con, SqlDetector())`, `ingest`, `decide`).
 
-### Nhãn trên báo cáo (M17, SPEC §21.9)
+### Nhãn trên báo cáo (M17)
 
 Báo cáo một số (scalar một cột số) ở chế độ `pass` hay `clean` có nhãn nói rõ con số ứng với cách hiểu nào, ví dụ:
 
@@ -100,17 +99,17 @@ $PY -m bench gen --config configs/base_new_value.yaml --seed 0 [--sf 0.01]   # c
 
 Kết quả: [`archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md`](archive/2026-11-18_pilot/BAO_CAO_BENCHMARK.md) (v2), nhật ký các bậc chạy
 [`archive/2026-11-18_pilot/PILOT.md`](archive/2026-11-18_pilot/PILOT.md); kết quả v1 ở [`archive/2026-11-18_pilot/BAO_CAO_BENCHMARK_v1.md`](archive/2026-11-18_pilot/BAO_CAO_BENCHMARK_v1.md) và
-`bench/runs_v1/`. Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed, SPEC §12.1).
-`bench/cache/` giữ lô 0 của `dbgen` và log hai luồng để dùng lại giữa các cấu hình chỉ khác bộ phát hiện (SPEC
-§10.4); xóa được bất cứ lúc nào. Lần đo hiện tại: 40 cấu hình × 20 seed (SF 0.1), cộng 6 cấu hình × seed 20–39 của tập
-giữ lại (M14), sinh lại từ cây sạch ở B1. Mục 17 (B4, SPEC §24.2) là bảng quy công: thành phần nào của cổng cải thiện
+`bench/runs_v1/`. Benchmark chạy theo 4 bậc có cổng kiểm tra (smoke → pilot → 5 seed → n* seed).
+`bench/cache/` giữ lô 0 của `dbgen` và log hai luồng để dùng lại giữa các cấu hình chỉ khác bộ phát hiện;
+xóa được bất cứ lúc nào. Lần đo hiện tại: 40 cấu hình × 20 seed (SF 0.1), cộng 6 cấu hình × seed 20–39 của tập
+giữ lại (M14), sinh lại từ cây sạch ở B1. Mục 17 (B4) là bảng quy công: thành phần nào của cổng cải thiện
 độ đo nào, ở kiểu lỗi nào. Báo cáo mở đầu bằng mục "Kết quả chính" (KTC 95% theo cặp seed); mục 2d đối đầu từng cặp hoàn tác theo
 sự kiện với loại dòng và với hoàn tác theo cột; mục 2e là ablation 2×2 (phép thử độ nhạy × khung nhìn sạch); mục 4b
-và `bench/runs/figures/pareto_tau.png` là đường Pareto theo tau. M14 (SPEC §21) thêm: mục 12 `gate_policy` (khung
+và `bench/runs/figures/pareto_tau.png` là đường Pareto theo tau. M14 thêm: mục 12 `gate_policy` (khung
 nhìn sạch theo kiểu lỗi) trên tập seed giữ lại, mục 13 khoảng độ nhạy và thí nghiệm nghĩa hỗn hợp, mục 14 đối chứng
 Write-Audit-Publish `wap_table`, mục 15 chỉ số kết hợp độ cũ và sai số, mục 16 chỗ cổng thua. Giới hạn: mỗi sự cố
-được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố (§17); khoảng [min, max] là khoảng độ nhạy, chỉ bao trọn
-đáp án khi nghĩa của dòng lỗi hỗn hợp ở báo cáo được phân loại "bảo đảm" (§21.4).
+được xét riêng, không tổ hợp chéo giả thuyết giữa nhiều sự cố; khoảng [min, max] là khoảng độ nhạy, chỉ bao trọn
+đáp án khi nghĩa của dòng lỗi hỗn hợp ở báo cáo được phân loại "bảo đảm".
 
 ## Demo (`demo/`)
 
@@ -126,7 +125,7 @@ Markdown cho hai ví dụ (60 đơn trả hàng ghi `PENDING_REFUND`; 2% đơn s
 năm báo cáo: đáp án, chỉ cảnh báo, `cb_branch`, `gate_revert_event`, `gate_policy`, chế độ và nhãn. Mọi số trên slide
 lấy từ bảng này; ảnh chụp `tests/demo/snapshots/vi_du.md` giữ bảng không đổi (test `tests/demo/test_vi_du.py`).
 
-Nghiên cứu trường hợp trên dữ liệu thật (M15, SPEC §22), không cần Docker:
+Nghiên cứu trường hợp trên dữ liệu thật (M15), không cần Docker:
 
 ```bash
 .venv-cg/bin/python -m demo tlc-fetch                         # tải 9 tháng Yellow Taxi (~520 MB), dựng mẫu 1/20
@@ -138,7 +137,7 @@ tự mở sự cố khi mã hãng 6 và 7 xuất hiện và khi ô trống `Rate
 `wap_table` bằng số cặp hiện số cũ và độ cũ, kèm kịch bản người vận hành xác nhận. Kết quả:
 [`demo/tlc/BAO_CAO_TLC.md`](demo/tlc/BAO_CAO_TLC.md). Test `tests/demo/test_tlc.py` chạy trên mẫu nhỏ 1/400 đi kèm repo.
 
-Trên hạ tầng thật (SPEC §14): cần Docker, khoảng 6 GB RAM trống, và các lần chạy DuckDB
+Trên hạ tầng thật: cần Docker, khoảng 6 GB RAM trống, và các lần chạy DuckDB
 `archive/2026-11-18_pilot/runs/base_unit/seed=0`, `archive/2026-11-18_pilot/runs/base_new_value/seed=0` (`bench run` rồi `bench replay`), vì bước nạp sinh
 lại chính lần chạy đó và so kết quả với nó.
 
@@ -154,7 +153,7 @@ $PY -m pytest tests -m integration                  # T2, T3 ở 5 lô đầu (n
 ```
 
 Kịch bản trình bày 5 phút, hai màn: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md). Kết quả T1–T5, chi phí
-ở chế độ production và RAM: `archive/2026-11-18_pilot/PILOT.md` (mục "M7"). Cú pháp hạ tầng đã kiểm: [`demo/NOTES.md`](demo/NOTES.md).
+ở chế độ production và RAM: `archive/2026-11-18_pilot/PILOT.md` (mục "M7").
 Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) hoặc `down -v` (xóa dữ liệu).
 
 ## Demo đủ đường ống (M18): Postgres → Debezium → Iceberg → ReadGuard → Superset
@@ -179,10 +178,9 @@ cấu hình khác vẫn đặt được bằng `DEMO_CONFIG`, `DEMO_SEED`, `DEMO
 `demo/KICH_BAN_DEMO.md`. Tắt: `cd demo/deploy && docker compose stop`.
 
 Không dùng giao diện (từ máy, cần `.venv-cg`): `demo/deploy/duong_ong.sh reset | lo --next | lo --until 12 |
-trang-thai | dashboard | kiem-tra` (kiểm tra cầu nối với benchmark). Chi tiết và kết quả kiểm: `DECISIONS.md` mục M18,
-`demo/NOTES.md` mục M18.
+trang-thai | dashboard | kiem-tra` (kiểm tra cầu nối với benchmark).
 
-## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12, SPEC §19)
+## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12)
 
 Container `readguard` trong `demo/deploy/` chạy dịch vụ (xử lý từng lô mới đã nạp vào namespace `cg_svc`) và trang
 theo dõi ở <http://localhost:18090/>. Kịch bản trình bày: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md),
@@ -199,14 +197,14 @@ $PY -m readguard incident reopen l_returnflag@10 --by Lan --reason "xác nhận 
 $PY -m readguard incident list                                           # nhật ký thao tác (bảng incident_actions)
 ```
 
-Khi triển khai thật (M16, SPEC §23): đặt `CG_WEB_USER` và `CG_WEB_PASSWORD` để trang theo dõi đòi đăng nhập,
+Khi triển khai thật (M16): đặt `CG_WEB_USER` và `CG_WEB_PASSWORD` để trang theo dõi đòi đăng nhập,
 `CG_TRINO_PASSWORD` để đăng nhập Trino qua HTTPS, và khóa S3 riêng thay cho giá trị mặc định của demo. Giới hạn: khung
-nhìn sạch theo phạm vi sự cố (§23.5) mới có trên đường DuckDB, `TrinoGate` chưa có.
+nhìn sạch theo phạm vi sự cố mới có trên đường DuckDB, `TrinoGate` chưa có.
 
 "Xác nhận không phải lỗi" tác động theo chữ ký lỗi (bảng, cột, kiểu, giá trị lạ), có hiệu lực từ lô kế tiếp, không sửa
 quyết định đã qua. Không có thao tác nào thì quyết định giống hệt trước M12. Bấm hai lần chỉ ghi một lần.
 
-**Mức lệch chấp nhận được (M19, SPEC §19.7).** Chủ báo cáo chọn τ và cách xử lý ("tự bảo vệ số liệu" hay "chỉ cảnh
+**Mức lệch chấp nhận được (M19).** Chủ báo cáo chọn τ và cách xử lý ("tự bảo vệ số liệu" hay "chỉ cảnh
 báo") trên trang theo dõi: nút "Đổi" ở cột "Mức lệch cho phép", hoặc mở `/bao-cao/<mã>`. Trang cho xem trước, ở các
 lô có sự cố đã qua, mỗi mức sẽ cho bao nhiêu lô hiện số mới và lệch tối đa bao nhiêu. Thay đổi có hiệu lực từ lô kế
 tiếp, ghi kèm tên và lý do (bảng `report_settings`); file YAML chỉ giữ giá trị mặc định.
@@ -217,4 +215,3 @@ tiếp, ghi kèm tên và lý do (bảng `report_settings`); file YAML chỉ gi�
 
 Hệ thống của hướng cũ (ReadGuard trên Iceberg/Trino với bộ luật dự đoán báo cáo sai, thí nghiệm W0/W1/S/D) đã
 được xóa ngày 2026-11-08. Xem lại bằng git: commit trước khi xóa trên `master`, hoặc nhánh `luu-he-thong-cu`.
-`demo/NOTES.md` vẫn giữ cú pháp và phiên bản đã xác minh ở hướng cũ, `demo/deploy/` dựa vào đó.

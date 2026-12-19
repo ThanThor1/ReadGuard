@@ -1,7 +1,7 @@
-"""OracleDetector (SPEC §7.2): nghi lỗi lấy từ truth_events của lô, cộng nhiễu precision/recall.
+"""OracleDetector: nghi lỗi lấy từ truth_events của lô, cộng nhiễu precision/recall.
 
 Đóng sự cố (luật b) và phần dư cần một luật kiểm lại dữ liệu: dùng đúng luật SQL của khối `checks` trong
-`readguard.yaml` (luật `table`, không có thì `rows`), chạy thẳng trên DuckDB như `detector: sql` (SPEC §7.5).
+`readguard.yaml` (luật `table`, không có thì `rows`), chạy thẳng trên DuckDB như `detector: sql`.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from readguard import schema as S
 from readguard.detect.base import BaseDetector, Incident, baseline
 from readguard.detect.checks import SqlRunner, fill, run_setup, table_rule
 
-# Generator riêng của nhiễu precision/recall (§7.2): Generator(seed + 7919).
+# Generator riêng của nhiễu precision/recall: Generator(seed + 7919).
 NOISE_SEED_OFFSET = 7919
 
 
@@ -47,7 +47,7 @@ class OracleDetector(BaseDetector):
             c = "high" if self.spec.factor >= 10 else "low"
         else:
             c = "approx"
-        # v2 (C5): không hạ mức chắc chắn theo p, r. Dòng lỗi chưa được đánh dấu lộ ra qua phần dư (§8.4).
+        # v2 (C5): không hạ mức chắc chắn theo p, r. Dòng lỗi chưa được đánh dấu lộ ra qua phần dư.
         return c
 
     def _params(self) -> dict:

@@ -1,4 +1,4 @@
-"""Cấu hình thí nghiệm (SPEC §12): dataclass + nạp YAML."""
+"""Cấu hình thí nghiệm: dataclass + nạp YAML."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ class DriftSpec:
 
     @property
     def true_value(self) -> str:
-        """Nghĩa thật của giá trị mới (new_value). Nghĩa hỗn hợp (M14, §21.4): khóa có trọng số lớn nhất."""
+        """Nghĩa thật của giá trị mới (new_value). Nghĩa hỗn hợp (M14): khóa có trọng số lớn nhất."""
         tv = self.params.get("true_value", "R")
         if isinstance(tv, dict):
             return max(self.true_values.items(), key=lambda kv: (kv[1], kv[0]))[0]
@@ -45,7 +45,7 @@ class DriftSpec:
 
     @property
     def true_values(self) -> dict[str, float]:
-        """Mọi nghĩa thật của giá trị mới kèm trọng số (§21.4): `params.true_value` là một giá trị (trọng số 1) hoặc
+        """Mọi nghĩa thật của giá trị mới kèm trọng số: `params.true_value` là một giá trị (trọng số 1) hoặc
         ánh xạ {giá trị: trọng số}, ví dụ {R: 0.7, A: 0.3}: mỗi dòng lỗi mang một nghĩa thật."""
         tv = self.params.get("true_value", "R")
         if isinstance(tv, dict):
@@ -85,7 +85,7 @@ class Config:
 
     @property
     def fix_batch(self) -> int | None:
-        """Lô sửa F (§5.6); None khi không có drift, `fix_after` là null hoặc F vượt quá `n_batches`."""
+        """Lô sửa F; None khi không có drift, `fix_after` là null hoặc F vượt quá `n_batches`."""
         d = self.drift
         if d.type == "none" or d.fix_after is None:
             return None

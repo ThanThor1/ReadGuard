@@ -1,4 +1,4 @@
-"""M15 (SPEC §22): nghiên cứu trường hợp NYC TLC, trên mẫu nhỏ 1/400 đi kèm repo (không cần mạng, không cần Docker).
+"""M15: nghiên cứu trường hợp NYC TLC, trên mẫu nhỏ 1/400 đi kèm repo (không cần mạng, không cần Docker).
 
 Mẫu nhỏ chỉ để kiểm đường đi của dữ liệu thật qua sản phẩm; số trong `demo/tlc/BAO_CAO_TLC.md` lấy từ mẫu 1/20.
 """

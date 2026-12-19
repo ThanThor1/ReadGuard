@@ -1,4 +1,4 @@
-"""Số liệu cho ví dụ trên slide, sinh từ code (M14, SPEC §21.7): `python -m demo vi-du`.
+"""Số liệu cho ví dụ trên slide, sinh từ code (M14): `python -m demo vi-du`.
 
 Mục đích: mọi con số của ví dụ cửa hàng trên slide phải lấy từ sản phẩm thật, không gõ tay. Lệnh dựng một cửa hàng
 3.000 đơn, cho dữ liệu đi qua đúng đường của sản phẩm (`readguard.overview.ReadGuard` với `SqlDetector`: luật SQL
@@ -14,7 +14,7 @@ Lô 0: 2.900 đơn (2.660 hoàn tất, 120 hủy, 120 đã hoàn tiền), giá 3
 loại dòng, đổi đơn vị → hoàn tác theo sự kiện), rồi chế độ và nhãn của `gate_policy`.
 
 Hướng của ví dụ (b) ngược với "ghi giá theo nghìn đồng" (giá nhỏ đi 1000 lần): luật giá của ví dụ chỉ thấy giá **lớn**
-bất thường (r ≥ 5), nên ví dụ dùng chiều giá lớn lên 1000 lần (DECISIONS.md, M14).
+bất thường (r ≥ 5), nên ví dụ dùng chiều giá lớn lên 1000 lần.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ CONFIG = {
         },
     },
     "detector": "sql",
-    # Luật phát hiện (Q1, SPEC §7.5): trạng thái chưa có ở lô 0; đơn giá gấp ≥ 5 lần giá chuẩn của sản phẩm (trung
+    # Luật phát hiện (Q1): trạng thái chưa có ở lô 0; đơn giá gấp ≥ 5 lần giá chuẩn của sản phẩm (trung
     # vị đơn giá ở lô 0).
     "checks": {
         "setup": [

@@ -1,7 +1,7 @@
-# Hạ tầng M7 (SPEC §14): MinIO + Iceberg REST catalog + Trino + Superset, cộng (M18) Postgres nguồn `source-db` và bộ
+# Hạ tầng M7: MinIO + Iceberg REST catalog + Trino + Superset, cộng (M18) Postgres nguồn `source-db` và bộ
 # nạp CDC `cdc` (Debezium nhúng): dữ liệu đi Postgres → Debezium → Iceberg → dịch vụ ReadGuard → Superset.
 # `python -m demo load-trino` vẫn ghi thẳng nhật ký vào Iceberg như trước (công cụ tái lập nhanh, không qua OLTP/CDC).
-# Image, phiên bản và cấu hình chép từ demo/ (đã chạy thật, NOTES.md). Project riêng `cg-m7`, cổng riêng (.env),
+# Image, phiên bản và cấu hình chép từ demo/ (đã chạy thật). Project riêng `cg-m7`, cổng riêng (.env),
 # nên chạy song song được với stack cũ `readguard-demo`.
 # Dựng: cd deploy && cp .env.example .env && ./khoi_dong.sh
 name: cg-m7
@@ -27,8 +27,8 @@ services:
       retries: 30
     mem_limit: 512m
 
-  # Kho lưu của REST catalog: Postgres riêng (catalog JDBC). File SQLite mặc định bị khóa khi ghi đồng thời (L12,
-  # NOTES.md). Đây không phải Postgres nguồn của hệ thống cũ.
+  # Kho lưu của REST catalog: Postgres riêng (catalog JDBC). File SQLite mặc định bị khóa khi ghi đồng thời.
+  # Đây không phải Postgres nguồn của hệ thống cũ.
   catalog-db:
     image: postgres:16.14
     environment:
@@ -99,7 +99,7 @@ services:
       retries: 60
     mem_limit: 1200m
 
-  # Dịch vụ ReadGuard + trang theo dõi (M12–M13, SPEC §19.5, §20): xử lý từng lô mới đã nạp vào namespace CG_SVC_NS
+  # Dịch vụ ReadGuard + trang theo dõi (M12–M13): xử lý từng lô mới đã nạp vào namespace CG_SVC_NS
   # (chỉ cần nhật ký CDC: do `cdc` ghi (M18), hoặc `demo load-trino --logs-only`; không dùng cả hai cùng lúc), tự chạy bộ phát hiện, đầu mỗi lô áp dụng thao tác. Namespace riêng (mặc định cg_svc) để không ghi chồng report_results của
   # `python -m demo serve-trino` (namespace cg, cg_unit).
   readguard:

@@ -1,4 +1,4 @@
-"""Dữ liệu của nghiên cứu trường hợp NYC TLC (M15, SPEC §22): tải, lấy mẫu, chia lô.
+"""Dữ liệu của nghiên cứu trường hợp NYC TLC (M15): tải, lấy mẫu, chia lô.
 
 Nguồn: hồ sơ chuyến đi Yellow Taxi do NYC Taxi & Limousine Commission công bố, mỗi tháng một file Parquet
 (`URL`). Dùng 9 tháng 07/2024–03/2025. Dữ liệu là dữ liệu thật; không chèn lỗi nào.
@@ -137,7 +137,7 @@ COUNTS_CSV = TLC_DIR / "mau" / "dem_theo_thang.csv"
 
 def monthly_counts(raw_dir: Path, out: Path = COUNTS_CSV) -> None:
     """Bảng đếm theo tháng trên **toàn bộ** dữ liệu gốc (không lấy mẫu), ghi CSV đi kèm repo: bằng chứng rằng các
-    thay đổi trong nghiên cứu có thật trong dữ liệu (SPEC §22.1). Cột: tháng, số chuyến, số chuyến theo mã hãng
+    thay đổi trong nghiên cứu có thật trong dữ liệu. Cột: tháng, số chuyến, số chuyến theo mã hãng
     1, 2, 6, 7, số chuyến RatecodeID trống, số chuyến payment_type = 0, ngày đầu có mã hãng 6 và 7 trong tháng."""
     con = duckdb.connect()
     rows = []

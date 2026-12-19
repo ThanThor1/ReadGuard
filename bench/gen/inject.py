@@ -1,4 +1,4 @@
-"""Chèn drift vào luồng bẩn (SPEC §5.4).
+"""Chèn drift vào luồng bẩn.
 
 Drift chỉ tác động lên thao tác thuộc các lô `start_batch ≤ b < start_batch + duration`. Mỗi thao tác đủ điều
 kiện bị biến đổi với xác suất `rate`, dùng một Generator riêng (không dùng chung với bộ sinh thao tác, để thao
@@ -23,7 +23,7 @@ def _new_value_hit(spec: DriftSpec, clean: str, rng: np.random.Generator) -> boo
     """Thao tác mang giá trị sạch `clean` có bị ghi thành giá trị mới không (new_value).
 
     Một nghĩa thật (mặc định): đủ điều kiện khi `clean == true_value`, rồi bị biến đổi với xác suất `rate` (như trước
-    M14, cùng số lần rút từ Generator). Nghĩa hỗn hợp (M14, §21.4, `true_value: {R: 0.7, A: 0.3}`): đủ điều kiện khi
+    M14, cùng số lần rút từ Generator). Nghĩa hỗn hợp (M14, `true_value: {R: 0.7, A: 0.3}`): đủ điều kiện khi
     `clean` là một khóa, bị biến đổi với xác suất `rate × trọng số`; trả hàng chọn R hay A đều nhau nên tỉ lệ nghĩa
     thật trong các dòng lỗi bằng tỉ lệ trọng số.
     """

@@ -1,4 +1,4 @@
-"""Lô an toàn của chế độ pin khi sự cố chồng lấn (SPEC §8.4, DECISIONS.md: "Pin theo chuỗi sự cố")."""
+"""Lô an toàn của chế độ pin khi sự cố chồng lấn ("Pin theo chuỗi sự cố")."""
 
 from readguard import schema as S
 from readguard.detect.base import Incident

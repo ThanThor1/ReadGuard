@@ -1,4 +1,4 @@
-"""Kiểm một bộ hợp đồng báo cáo (SPEC §21.1): `python -m readguard contract check --config … --reports '<mẫu>'`.
+"""Kiểm một bộ hợp đồng báo cáo: `python -m readguard contract check --config … --reports '<mẫu>'`.
 
 Hợp đồng báo cáo là file YAML của báo cáo (`reports/registry.py`). Lệnh này bắt lỗi trước khi triển khai, thay vì để
 cổng gặp lỗi giữa chừng: trường sai kiểu, SQL không phân tích được, báo cáo đọc cột không có trong `readguard.yaml`,
@@ -40,7 +40,7 @@ FIELDS = {
 _ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Hai cách sqlglot báo cột không có trong schema (cột có ghi bảng / không ghi bảng).
 _UNKNOWN_COL = re.compile(r"^Unknown column: (\S+)|^Column '([^']+)' could not be resolved")
-# Tên giả thuyết có thể sinh ra theo luật của cột (gate/hypotheses.py, §8.2).
+# Tên giả thuyết có thể sinh ra theo luật của cột (gate/hypotheses.py).
 _HYP = {
     "new_value": re.compile(r"^(as:.+|drop)$"),
     "unit": re.compile(r"^(div:[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?|keep)$"),

@@ -7,7 +7,7 @@ nhật ký Iceberg `dirty_<bảng>_log`, mỗi lô một snapshot gắn tag `b<B
                                                                       v
                        gán lô B, đánh `_lsn` → append orders, lineitem (mỗi bảng một commit) → tag b<B>
 
-Vì sao có journal (học từ hệ thống cũ, NOTES.md): Debezium ghi offset ngay sau khi handler trả về, còn ta chỉ ghi
+Vì sao có journal (học từ hệ thống cũ): Debezium ghi offset ngay sau khi handler trả về, còn ta chỉ ghi
 Iceberg khi đủ lô. Ghi journal trước khi trả về nên offset chỉ tiến khi sự kiện đã nằm trên đĩa. Khóa
 (txId, LSN Postgres, bảng, op) chống lặp khi Debezium gửi lại sau khởi động lại. Mỗi snapshot ghi lô của nó vào
 `snapshot summary`, nên nếu chết giữa lúc append và gắn tag, lần sau chỉ gắn tag, không append lần hai.
@@ -380,7 +380,7 @@ class Loader:
 
 # ---- Debezium -----------------------------------------------------------------------------------------------------
 def debezium_props(pg: P.PgConfig, state: Path) -> dict:
-    """Thuộc tính Debezium nhúng (cú pháp đã kiểm ở NOTES.md việc 5; khác: no_data, publication và slot có sẵn,
+    """Thuộc tính Debezium nhúng (no_data, publication và slot có sẵn,
     số thập phân dạng chuỗi)."""
     return {
         "name": "readguard-cdc",
@@ -472,7 +472,7 @@ def main() -> None:
         log.info("Dừng bộ nạp CDC")
         stop.set()
         engine.close()
-        os._exit(0)  # JVM còn luồng non-daemon (NOTES.md, việc 5)
+        os._exit(0)  # JVM còn luồng non-daemon
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)

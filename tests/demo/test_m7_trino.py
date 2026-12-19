@@ -1,4 +1,4 @@
-"""M7 (SPEC §14): T2 và T3 trên Trino + Iceberg ở 5 lô đầu của base_new_value, seed 0.
+"""M7: T2 và T3 trên Trino + Iceberg ở 5 lô đầu của base_new_value, seed 0.
 
 Cần: hạ tầng `demo/deploy/` đang chạy và lần chạy DuckDB `archive/2026-11-18_pilot/runs/base_new_value/seed=0` (results.parquet, trace.parquet).
 Chạy: `.venv-cg/bin/python -m pytest tests -m integration`. Dùng namespace riêng `cg_test` nên không đụng

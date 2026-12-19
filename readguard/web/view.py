@@ -1,4 +1,4 @@
-"""Dữ liệu cho trang theo dõi (SPEC §19.5), chỉ đọc ba bảng mà ReadGuard đã ghi:
+"""Dữ liệu cho trang theo dõi, chỉ đọc ba bảng mà ReadGuard đã ghi:
 
     report_results     quyết định từng báo cáo ở từng lô, kèm lý do (tau, max_dev, n_suspect, residual, …)
     gate_incidents     sự cố mà cổng dùng ở từng lô (open, accepted), bộ đếm dòng nghi lỗi của lô
@@ -47,7 +47,7 @@ def rule_text(drift_type: str, certainty: str, detector: str | None) -> str:
     return text
 
 
-# Chế độ → (tên hiển thị bằng lời thường, màu nền, màu chữ). Mã chế độ (SPEC §21.10) vẫn hiện ở phần chi tiết và khi
+# Chế độ → (tên hiển thị bằng lời thường, màu nền, màu chữ). Mã chế độ vẫn hiện ở phần chi tiết và khi
 # rê chuột; người vận hành đọc tên hiển thị.
 MODES = {
     "full": ("Bình thường", "#E9ECEF", "#374151"),

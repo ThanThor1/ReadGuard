@@ -1,4 +1,4 @@
-"""M4: 16 báo cáo nạp được, chạy được trên `full` ở lô 0; giả thuyết theo §8.2."""
+"""M4: 16 báo cáo nạp được, chạy được trên `full` ở lô 0; giả thuyết."""
 
 import pytest
 

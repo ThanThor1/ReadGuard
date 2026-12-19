@@ -1,4 +1,4 @@
-"""Đo thời gian theo pha của một lô (chi phí của cổng, SPEC §10.3, §11.4)."""
+"""Đo thời gian theo pha của một lô (chi phí của cổng)."""
 
 from __future__ import annotations
 
