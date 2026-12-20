@@ -25,7 +25,9 @@ MONEY = {"rev_total", "orders_total", "q6", "rev_by_priority", "rev_by_shipmode"
 RATE = {"return_rate", "late_ship_rate", "avg_discount"}
 # Demo gọn (7 báo cáo, demo/pipeline/reports/): cả dashboard nằm trong một màn hình
 KPI = ["rev_total", "q6", "orders_total", "min_price", "return_rate"]
-TRENDS = [("rev_total", ",.3f")]
+# Trục y của xu hướng bắt đầu từ 0 (`truncateYAxis` tắt): trục cắt ngắn phóng đại chênh lệch nhỏ, khiến số lệch
+# 0,1% sau khi loại dòng nghi lỗi trông như doanh thu sụp đổ.
+TRENDS = [("rev_total", ",.1f")]
 BARS = [("rev_by_shipmode", "l_shipmode", "VARCHAR"), ("lines_by_flag", "l_returnflag", "VARCHAR")]
 # Nhãn của cờ trả hàng TPC-H; giá trị khác (ví dụ 'X' của kịch bản giá trị lạ) hiện nguyên văn
 FLAG_TEXT = {"A": "A · Không trả", "N": "N · Chưa tới hạn", "R": "R · Bị trả"}
@@ -87,21 +89,55 @@ def value_text(x: str = "r.value", kieu: str = "t.kieu") -> str:
     )
 
 
+# Tình trạng của một con số, bằng lời của người xem báo cáo. Màu do lớp CSS `rg-<mode>` (STYLE) quyết định: số bình
+# thường để màu nhạt, chỉ số bị điều chỉnh mới nổi màu (màu dành cho chỗ khác thường).
 STATUS = (
-    "CASE r.mode WHEN 'full' THEN '✅ Số mới nhất' "
-    "WHEN 'pass' THEN '✅ Số mới nhất (có dữ liệu lạ, sai lệch trong mức cho phép)' "
-    "WHEN 'clean' THEN '🟧 Đã loại ' || "
+    "CASE r.mode WHEN 'full' THEN 'Số mới nhất' "
+    "WHEN 'pass' THEN 'Số mới nhất · dữ liệu lạ không làm đổi kết quả' "
+    "WHEN 'clean' THEN 'Đã loại ' || "
     + vn("coalesce(r.n_suspect, 0)", "%,d")
     + " || ' dòng nghi lỗi' "
-    "WHEN 'pin' THEN '⏸️ Tạm giữ số ngày ' || " + day("r.read_batch") + " "
-    "ELSE '⚠️ Chưa kiểm chứng, dùng thận trọng' END"
+    "WHEN 'pin' THEN 'Tạm giữ số ngày ' || " + day("r.read_batch") + " "
+    "ELSE 'Chưa kiểm chứng, dùng thận trọng' END"
 )
 LATEST = "(SELECT max(batch) FROM {ns}.report_results)"
 
 
+def change_text(cur: str = "r.value", prev: str = "p.value", kieu: str = "t.kieu") -> str:
+    """So với ngày trước (bối cảnh cho con số): tỉ lệ thì chênh theo điểm phần trăm, còn lại theo % tương đối; chênh
+    nhỏ hơn mức làm tròn thì ghi "không đổi" thay cho "-0,0%"."""
+    pp = f"round(100 * ({cur} - {prev}), 2)"
+    rel = f"round(100 * ({cur} - {prev}) / abs({prev}), 1)"
+    return (
+        f"CASE WHEN {cur} IS NULL OR {prev} IS NULL OR {kieu} = 'nhom' THEN '' "
+        f"WHEN {kieu} = 'ty_le' AND {pp} = 0 THEN 'không đổi so với hôm trước' "
+        f"WHEN {kieu} = 'ty_le' THEN 'so với hôm trước ' || IF({pp} > 0, '+', '') || {vn(pp, '%.2f')} || ' điểm %' "
+        f"WHEN {prev} = 0 THEN '' "
+        f"WHEN {rel} = 0 THEN 'không đổi so với hôm trước' "
+        f"ELSE 'so với hôm trước ' || IF({rel} > 0, '+', '') || {vn(rel, '%.1f')} || '%' END"
+    )
+
+
+# Ghi chú dưới tình trạng, bằng lời của người xem báo cáo (không tên cột, không thuật ngữ). Nhãn đầy đủ của
+# ReadGuard (`label`, có các cách hiểu và khoảng [min, max]) vẫn có khi rê chuột.
+NOTE = (
+    "CASE r.mode WHEN 'clean' THEN 'Đã bỏ qua ' || "
+    + vn("coalesce(r.n_suspect, 0)", "%,d")
+    + " || ' dòng nghi bị ghi sai ở nguồn. Con số có thể lệch nhẹ so với thực tế cho tới khi nguồn sửa xong.' "
+    "WHEN 'pass' THEN IF(coalesce(r.max_dev, 0) = 0, "
+    "'Có dòng nghi lỗi ở nguồn, nhưng dù hiểu các dòng đó theo cách nào con số vẫn như nhau.', "
+    "'Có dòng nghi lỗi ở nguồn, nhưng con số chỉ lệch trong mức chủ báo cáo cho phép.') "
+    "WHEN 'pin' THEN 'Chưa xác định được dòng nào sai nên tạm hiện số của ngày ' || "
+    + day("r.read_batch")
+    + " || '.' "
+    "WHEN 'warn' THEN 'Số chưa được kiểm chứng, có thể sai.' ELSE '' END"
+)
+
+
 def status_sql() -> str:
     return (
-        f"WITH {names_cte()} SELECT t.thu_tu, t.ten, t.phong, r.mode, r.label, "
+        f"WITH {names_cte()} SELECT t.thu_tu, t.ten, t.phong, r.mode, {NOTE} AS ghi_chu, "
+        f"CASE WHEN r.mode IN ('full') THEN '' ELSE coalesce(r.label, '') END AS label, "
         f"CASE WHEN t.kieu = 'nhom' THEN 'xem biểu đồ' ELSE {value_text()} END AS gia_tri, "
         f"{STATUS} AS tinh_trang, {day('r.read_batch')} AS den_ngay "
         f"FROM {{ns}}.report_results r JOIN ten t ON t.report_id = r.report_id "
@@ -113,20 +149,33 @@ def kpi_sql() -> str:
     ids = ", ".join(q(x) for x in KPI)
     order = " ".join(f"WHEN {q(x)} THEN {i}" for i, x in enumerate(KPI))
     return (
-        f"WITH {names_cte()} SELECT CASE r.report_id {order} END AS thu_tu, t.ten, {value_text()} AS gia_tri, "
-        f"{STATUS} AS tinh_trang FROM {{ns}}.report_results r JOIN ten t ON t.report_id = r.report_id "
+        f"WITH {names_cte()} SELECT CASE r.report_id {order} END AS thu_tu, t.ten, r.mode, "
+        f"{value_text()} AS gia_tri, {STATUS} AS tinh_trang, {change_text()} AS so_sanh "
+        f"FROM {{ns}}.report_results r JOIN ten t ON t.report_id = r.report_id "
+        f"LEFT JOIN {{ns}}.report_results p ON p.report_id = r.report_id AND p.batch = r.batch - 1 "
         f"WHERE r.batch = {LATEST} AND r.report_id IN ({ids})"
     )
 
 
 def banner_sql() -> str:
+    """Một dòng: ngày số liệu, có sự cố hay không (lớp CSS, biểu tượng), câu chính và câu phụ cho người xem báo cáo."""
     cols = " ".join(f"WHEN {q(k)} THEN {q(v)}" for k, v in COLUMN_TEXT.items())
+    cot = f"CASE i.column_name {cols} ELSE i.column_name END"
+    has = "count(i.column_name) > 0"
     return (
-        f"SELECT {day('b.lo')} AS ngay, CASE i.column_name {cols} ELSE i.column_name END AS cot, "
-        f"{day('i.start_batch')} AS tu_ngay, "
-        f"(SELECT count(*) FROM {{ns}}.report_results r WHERE r.batch = b.lo AND r.mode <> 'full') AS so_bao_cao "
-        f"FROM (SELECT max(batch) AS lo FROM {{ns}}.report_results) b "
-        f"LEFT JOIN {{ns}}.incidents i ON i.batch = b.lo"
+        "WITH b AS (SELECT max(batch) AS lo FROM {ns}.report_results), "
+        "n AS (SELECT count(*) AS so FROM {ns}.report_results r, b "
+        "WHERE r.batch = b.lo AND r.mode NOT IN ('full', 'pass')), "
+        "i AS (SELECT x.* FROM {ns}.incidents x, b WHERE x.batch = b.lo) "
+        f"SELECT {day('b.lo')} AS ngay, IF({has}, 'warn', 'ok') AS muc, IF({has}, '⚠', '✓') AS ico, "
+        f"IF({has}, 'Dữ liệu nguồn có thay đổi bất thường ở ' || array_join(array_agg(DISTINCT {cot}) "
+        f"FILTER (WHERE i.column_name IS NOT NULL), ', ') || ' từ ngày ' || {day('min(i.start_batch)')}, "
+        "'Số liệu bình thường') AS tieu_de, "
+        f"IF(NOT {has}, 'Mọi báo cáo đang hiện số mới nhất.', "
+        "IF(n.so = 0, 'Các báo cáo vẫn cho kết quả đúng, chưa báo cáo nào phải điều chỉnh.', "
+        "CAST(n.so AS VARCHAR) || ' báo cáo đã được tự động điều chỉnh để không hiện số sai. Các con số trên "
+        "trang vẫn dùng được; con số nào được điều chỉnh có ghi chú màu cam.')) AS mo_ta "
+        "FROM b CROSS JOIN n LEFT JOIN i ON true GROUP BY b.lo, n.so"
     )
 
 
@@ -154,21 +203,53 @@ def bars_sql() -> str:
     return " UNION ALL ".join(parts)
 
 
-BANNER_HBS = """{{#with data.[0]}}<h2>Số liệu cập nhật đến ngày {{ngay}}</h2>{{/with}}
-{{#if data.[0].cot}}<h3>⚠️ Dữ liệu nguồn có thay đổi bất thường</h3><ul>
-{{#each data}}<li>Cột <b>{{this.cot}}</b>, từ ngày {{this.tu_ngay}}</li>{{/each}}</ul>
-<p>{{data.[0].so_bao_cao}} báo cáo đang được xử lý tự động để không hiện số sai. Xem cột <b>Tình trạng</b> ở danh mục
-báo cáo bên dưới; rê chuột để đọc giải thích.</p>
-{{else}}<h3>✅ Dữ liệu bình thường</h3><p>Mọi báo cáo đang hiện số mới nhất.</p>{{/if}}"""
+# Giao diện của các ô Handlebars. Superset chỉ giữ thẻ <style> và thuộc tính class nhờ
+# HTML_SANITIZATION_SCHEMA_EXTENSIONS (demo/deploy/superset/superset_config.py). Lớp nào cũng có tiền tố `rg-` vì CSS
+# của một biểu đồ áp lên cả dashboard. Không thụt đầu dòng và không để dòng trống trong mẫu: Superset đọc mẫu như
+# Markdown, dòng thụt 4 dấu cách thành khối mã.
+STYLE = """
+.rg-banner{display:flex;gap:16px;align-items:center;padding:14px 20px;border-radius:12px;border:1px solid;font-family:inherit}
+.rg-banner.rg-ok{background:#f0fdf4;border-color:#bbf7d0;color:#14532d}
+.rg-banner.rg-warn{background:#fff7ed;border-color:#fed7aa;color:#7c2d12}
+.rg-ico{font-size:30px;line-height:1}
+.rg-title{font-size:19px;font-weight:700;margin:0}
+.rg-sub{font-size:14px;margin-top:2px}
+.rg-date{margin-left:auto;text-align:right;font-size:13px;opacity:.8;white-space:nowrap}
+.rg-date b{display:block;font-size:17px;opacity:1}
+.rg-kpis{display:flex;gap:12px;flex-wrap:wrap}
+.rg-kpi{flex:1 1 170px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px 16px}
+.rg-kpi.rg-clean,.rg-kpi.rg-pin,.rg-kpi.rg-warn{border-top:4px solid #ea580c}
+.rg-kpi.rg-pin{border-top-color:#7c3aed}
+.rg-kpi.rg-warn{border-top-color:#dc2626}
+.rg-name{font-size:13px;color:#4b5563;min-height:34px}
+.rg-val{font-size:26px;font-weight:700;color:#111827;line-height:1.2;margin:2px 0}
+.rg-cmp{font-size:12px;color:#6b7280}
+.rg-pill{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.rg-pill.rg-full,.rg-pill.rg-pass{background:#f3f4f6;color:#4b5563}
+.rg-pill.rg-clean{background:#ffedd5;color:#9a3412}
+.rg-pill.rg-pin{background:#ede9fe;color:#5b21b6}
+.rg-pill.rg-warn{background:#fee2e2;color:#991b1b}
+.rg-table{width:100%;border-collapse:collapse;font-size:14px}
+.rg-table th{text-align:left;font-size:12px;color:#6b7280;font-weight:600;padding:8px 10px;border-bottom:1px solid #e5e7eb;background:#f9fafb}
+.rg-table td{padding:9px 10px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+.rg-table tr.rg-clean td,.rg-table tr.rg-pin td,.rg-table tr.rg-warn td{background:#fffaf5}
+.rg-table .rg-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rg-owner{font-size:12px;color:#6b7280}
+.rg-note{font-size:13px;color:#7c2d12;margin-top:4px;max-width:620px}
+"""
 
-KPI_HBS = """<table><tr>
-{{#each data}}<td>&emsp;</td><td><small>{{this.ten}}</small><h2>{{this.gia_tri}}</h2><small>{{this.tinh_trang}}</small></td>
-{{/each}}</tr></table>"""
+BANNER_HBS = """{{#with data.[0]}}<div class="rg-banner rg-{{muc}}"><div class="rg-ico">{{ico}}</div>
+<div><p class="rg-title">{{tieu_de}}</p><div class="rg-sub">{{mo_ta}}</div></div>
+<div class="rg-date">Số liệu đến ngày<b>{{ngay}}</b></div></div>{{/with}}"""
 
-STATUS_HBS = """<table>
-<thead><tr><th>Báo cáo&emsp;</th><th>Phụ trách&emsp;</th><th>Con số&emsp;</th><th>Tình trạng&emsp;</th><th>Số liệu đến ngày</th></tr></thead>
-<tbody>{{#each data}}<tr title="{{this.label}}"><td><b>{{this.ten}}</b>&emsp;</td><td>{{this.phong}}&emsp;</td>
-<td>{{this.gia_tri}}&emsp;</td><td>{{this.tinh_trang}}&emsp;</td><td>{{this.den_ngay}}</td></tr>{{/each}}</tbody></table>"""
+KPI_HBS = """<div class="rg-kpis">{{#each data}}<div class="rg-kpi rg-{{this.mode}}"><div class="rg-name">{{this.ten}}</div>
+<div class="rg-val">{{this.gia_tri}}</div><div class="rg-cmp">{{this.so_sanh}}</div>
+<span class="rg-pill rg-{{this.mode}}">{{this.tinh_trang}}</span></div>{{/each}}</div>"""
+
+STATUS_HBS = """<table class="rg-table"><thead><tr><th>Báo cáo</th><th class="rg-num">Con số</th><th>Tình trạng</th><th>Số liệu đến ngày</th></tr></thead>
+<tbody>{{#each data}}<tr class="rg-{{this.mode}}"><td><b>{{this.ten}}</b><div class="rg-owner">{{this.phong}}</div></td>
+<td class="rg-num">{{this.gia_tri}}</td><td title="{{this.label}}"><span class="rg-pill rg-{{this.mode}}">{{this.tinh_trang}}</span>{{#if this.ghi_chu}}<div class="rg-note">{{this.ghi_chu}}</div>{{/if}}</td>
+<td>{{this.den_ngay}}</td></tr>{{/each}}</tbody></table>"""
 
 
 def _flt(rid: str) -> list[dict]:
@@ -208,7 +289,7 @@ def build(url: str, password: str, ns: str, log=print) -> str:
         api.req("DELETE", f"/api/v1/dashboard/{d['id']}")
     reps = {r.id: r for r in load_reports(REPORTS)}
     pre = ""  # tên biểu đồ như ngoài đời, không tiền tố kỹ thuật
-    hbs = {"query_mode": "raw", "row_limit": 100, "adhoc_filters": [], "styleTemplate": ""}
+    hbs = {"query_mode": "raw", "row_limit": 100, "adhoc_filters": [], "styleTemplate": STYLE}
 
     def handlebars(name, sql, cols, tpl, order="thu_tu"):
         ds = h.dataset(api, db_id, ns, pre + name, sql)
@@ -219,12 +300,15 @@ def build(url: str, password: str, ns: str, log=print) -> str:
     c_banner = handlebars(
         "Tình trạng số liệu",
         banner_sql(),
-        ["ngay", "cot", "tu_ngay", "so_bao_cao"],
+        ["ngay", "muc", "ico", "tieu_de", "mo_ta"],
         BANNER_HBS,
         None,
     )
     c_kpi = handlebars(
-        "Chỉ số chính", kpi_sql(), ["thu_tu", "ten", "gia_tri", "tinh_trang"], KPI_HBS
+        "Chỉ số chính",
+        kpi_sql(),
+        ["thu_tu", "ten", "mode", "gia_tri", "tinh_trang", "so_sanh"],
+        KPI_HBS,
     )
     ds_trend = h.dataset(api, db_id, ns, pre + "Xu hướng theo ngày", trend_sql())
     c_trends = []
@@ -248,7 +332,7 @@ def build(url: str, password: str, ns: str, log=print) -> str:
                     "x_axis_time_format": "%d/%m",
                     "markerEnabled": True,
                     "markerSize": 4,
-                    "truncateYAxis": True,
+                    "truncateYAxis": False,
                     "zoomable": False,
                     "rich_tooltip": True,
                 },
@@ -285,14 +369,14 @@ def build(url: str, password: str, ns: str, log=print) -> str:
     c_status = handlebars(
         "Danh mục báo cáo",
         status_sql(),
-        ["thu_tu", "ten", "phong", "mode", "label", "gia_tri", "tinh_trang", "den_ngay"],
+        ["thu_tu", "ten", "phong", "mode", "ghi_chu", "label", "gia_tri", "tinh_trang", "den_ngay"],
         STATUS_HBS,
     )
     layout = [
-        [(c_banner, 12, 26)],
-        [(c_kpi, 12, 24)],
+        [(c_banner, 12, 22)],
+        [(c_kpi, 12, 33)],
         [(c_trends[0], 4, 50), (c_bars[0], 4, 50), (c_bars[1], 4, 50)],
-        [(c_status, 12, 50)],
+        [(c_status, 12, 92)],
     ]
     pos = {
         "DASHBOARD_VERSION_KEY": "v2",
@@ -335,7 +419,7 @@ def build(url: str, password: str, ns: str, log=print) -> str:
             "published": True,
             "roles": public,
             "position_json": json.dumps(pos, ensure_ascii=False),
-            "json_metadata": json.dumps({"refresh_frequency": 30}, ensure_ascii=False),
+            "json_metadata": json.dumps({"refresh_frequency": 0}, ensure_ascii=False),
         },
     )
     for cid in charts:

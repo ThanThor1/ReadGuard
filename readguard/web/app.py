@@ -1,6 +1,9 @@
-"""Trang theo dõi ReadGuard: FastAPI + Jinja, render phía server, không JavaScript, tự tải lại 30 giây.
+"""Trang theo dõi ReadGuard: FastAPI + Jinja, render phía server. Một đoạn script nhỏ hỏi `/phien-ban` vài giây một
+lần và chỉ tải lại trang khi dữ liệu đổi, giữ nguyên vị trí cuộn và các phần đang mở; tắt JavaScript thì trang tự tải
+lại 30 giây một lần như trước.
 
     /                         trang chính: tổng quan, sự cố, 16 báo cáo, lịch sử theo lô
+    /phien-ban                phiên bản dữ liệu (JSON), để trang biết khi nào cần tải lại
     /su-co/<mã>               chi tiết một sự cố
     /su-co/<mã>/xac-nhan      form "Xác nhận không phải lỗi" (GET hiện form, POST ghi)
     /su-co/<mã>/mo-lai        form "Mở lại"
@@ -22,12 +25,13 @@ import gc
 import hmac
 import json
 import os
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
 import pandas as pd
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from readguard.ops import actions as A
@@ -79,6 +83,20 @@ class IcebergSource:
 
     def incidents(self) -> pd.DataFrame:
         return self._df("gate_incidents")
+
+    def version(self) -> str:
+        """Phiên bản dữ liệu mà trang hiện: snapshot hiện tại của bốn bảng (chỉ đọc metadata, không quét dữ liệu).
+        Trang hỏi giá trị này vài giây một lần và chỉ tải lại khi nó đổi."""
+        parts = []
+        for name in ("report_results", "gate_incidents", "incident_actions", "report_settings"):
+            ident = f"{self.ns}.{name}"
+            if not self.cat.table_exists(ident):
+                parts.append("-")
+                continue
+            snap = self.cat.load_table(ident).current_snapshot()
+            parts.append(str(snap.snapshot_id) if snap else "0")
+        gc.collect()
+        return ".".join(parts)
 
 
 def report_names(reports) -> dict[str, tuple[str, str]]:
@@ -134,6 +152,29 @@ def make_app(source) -> FastAPI:
     kind = getattr(source, "detector", None)
     detector = V.DETECTOR_TEXT.get(kind, kind) if kind else None
 
+    def version() -> str:
+        """Phiên bản dữ liệu (xem `IcebergSource.version`). Nguồn không có hàm này (nguồn giả của test): suy từ lô
+        hiện tại và số thao tác/cài đặt đã ghi."""
+        if hasattr(source, "version"):
+            return str(source.version())
+        res = source.results()
+        store = getattr(source, "settings", None)
+        n_set = len(store.read()) if store is not None else 0
+        return (
+            f"{V.current_batch(res)}.{len(source.incidents())}.{len(source.store.read())}.{n_set}"
+        )
+
+    @app.middleware("http")
+    async def stamp(request: Request, call_next):
+        # Giờ dựng trang, hiện ở đầu trang ("cập nhật lúc …"): người vận hành biết số trên màn hình mới tới đâu.
+        request.state.now = datetime.now().strftime("%H:%M:%S")
+        return await call_next(request)
+
+    @app.get("/phien-ban")
+    def data_version():
+        """Phiên bản dữ liệu hiện tại, cho đoạn script tự cập nhật của trang (base.html)."""
+        return JSONResponse({"v": version()}, headers={"Cache-Control": "no-store"})
+
     def load():
         res = source.results()
         out = (res if len(res) else _empty_results()), source.incidents(), source.store.read()
@@ -145,6 +186,7 @@ def make_app(source) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request):
+        ver = version()
         res, inc, acts = load()
         names = getattr(source, "names", {})
         # Báo cáo có trang "Mức lệch chấp nhận được" (khi CG_WEB_REPORTS đổi mã thành tên thì chỉ theo hợp đồng)
@@ -154,15 +196,23 @@ def make_app(source) -> FastAPI:
         return TEMPLATES.TemplateResponse(
             request,
             "index.html",
-            {"p": V.build(res, inc, acts, names), "known": known, "detector": detector},
+            {
+                "p": V.build(res, inc, acts, names),
+                "known": known,
+                "detector": detector,
+                "ver": ver,
+            },
         )
 
     @app.get("/su-co/{iid}", response_class=HTMLResponse)
     def incident(request: Request, iid: str):
+        ver = version()
         res, inc, acts = load()
         d = V.incident_detail(res, inc, acts, iid, getattr(source, "names", {}), kind)
         return TEMPLATES.TemplateResponse(
-            request, "incident.html", {"d": d, "iid": iid, "detector": detector}
+            request,
+            "incident.html",
+            {"d": d, "iid": iid, "detector": detector, "ver": ver},
         )
 
     def form_page(request, iid, action, errors=None, actor="", reason="", status=200):

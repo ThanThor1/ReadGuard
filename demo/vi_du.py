@@ -71,7 +71,7 @@ CONFIG = {
             "price": {
                 "rows": "SELECT * FROM (SELECT b.*, (CAST(b.price AS DOUBLE) / CAST(b.qty AS DOUBLE)) "
                 "/ g.gia AS factor FROM {batch} b LEFT JOIN moc_gia g ON g.product = b.product "
-                "WHERE b.price IS NOT NULL AND b.qty IS NOT NULL) WHERE factor >= 5"
+                "WHERE b.price IS NOT NULL AND b.qty IS NOT NULL) WHERE factor >= 5 OR factor <= 0.2"
             },
         },
     },

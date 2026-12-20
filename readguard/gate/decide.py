@@ -129,11 +129,13 @@ def pass_label(
         f"Số trên dữ liệu hiện tại, gồm cả {so} ở {cols}: mọi cách hiểu các dòng đó cho kết quả lệch không quá "
         "mức cho phép."
     )
+    if rng is not None:
+        head = f"{head} Khoảng độ nhạy: {rng}."
     if detail:
         return f"{head} Kết quả theo từng cách hiểu: {detail}" + suffix
     if rng is None:
         return head
-    return f"{head} Khoảng độ nhạy: {rng}" + suffix
+    return head + suffix
 
 
 def warn_label(cols: str, n: int, why: str) -> str:

@@ -8,7 +8,7 @@ Repo có bốn folder, mỗi folder một môi trường riêng (`pyproject.toml
 |---|---|---|
 | [`readguard/`](readguard/) | Sản phẩm: sau mỗi lô dữ liệu, quyết định mỗi báo cáo hiển thị gì | [`readguard/overview.py`](readguard/overview.py) |
 | [`bench/`](bench/) | Benchmark: dữ liệu giả lập có đáp án, so sản phẩm với các cách làm khác | [`bench/overview.py`](bench/overview.py) |
-| [`demo/`](demo/) | Demo trên Iceberg + Trino + Superset (Docker) | [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md) |
+| [`demo/`](demo/) | Demo đủ đường ống Postgres → Debezium → Iceberg → ReadGuard → Superset (Docker) | [`demo/deploy/khoi_dong.sh`](demo/deploy/khoi_dong.sh) |
 | [`tests/`](tests/) | Kiểm thử, chia `tests/readguard`, `tests/bench`, `tests/demo` | [`tests/bench/test_hanh_trinh.py`](tests/bench/test_hanh_trinh.py) |
 
 ## Cài đặt và kiểm thử
@@ -152,7 +152,7 @@ $PY demo/docs/anh/chup_man_hinh.py                  # chạy hai màn demo, dự
 $PY -m pytest tests -m integration                  # T2, T3 ở 5 lô đầu (namespace cg_test)
 ```
 
-Kịch bản trình bày 5 phút, hai màn: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md). Kết quả T1–T5, chi phí
+Kết quả T1–T5, chi phí
 ở chế độ production và RAM: `archive/2026-11-18_pilot/PILOT.md` (mục "M7").
 Dừng hạ tầng: `cd demo/deploy && docker compose stop` (giữ dữ liệu) hoặc `down -v` (xóa dữ liệu).
 
@@ -174,8 +174,8 @@ dựng sau lô đầu tiên (http://localhost:18088/superset/dashboard/readguard
 http://localhost:18090/. Ba kịch bản chọn được (SF 0,1, 31 lô; lỗi lô 10–14, nguồn sửa lô 20), mỗi kịch bản cho thấy
 một cách đối xử: giá ghi gấp 1.000 lần (`base_unit`: FULL, PASS, CLEAN), giá bị nhân đôi (`unit__factor_2`: PIN), cờ
 trả hàng có giá trị lạ (`base_new_value`: CLEAN chỉ ở báo cáo đọc cờ). Kịch bản chọn được giữ qua lần khởi động lại;
-cấu hình khác vẫn đặt được bằng `DEMO_CONFIG`, `DEMO_SEED`, `DEMO_SF` trong `demo/deploy/.env`. Kịch bản trình bày:
-`demo/KICH_BAN_DEMO.md`. Tắt: `cd demo/deploy && docker compose stop`.
+cấu hình khác vẫn đặt được bằng `DEMO_CONFIG`, `DEMO_SEED`, `DEMO_SF` trong `demo/deploy/.env`. Quay về lô 9 nhanh (khoảng 1 phút) sau khi đã lưu bằng
+`demo/deploy/lo9.sh luu`: `demo/deploy/lo9.sh nap`. Tắt: `cd demo/deploy && docker compose stop`.
 
 Không dùng giao diện (từ máy, cần `.venv-cg`): `demo/deploy/duong_ong.sh reset | lo --next | lo --until 12 |
 trang-thai | dashboard | kiem-tra` (kiểm tra cầu nối với benchmark).
@@ -183,8 +183,7 @@ trang-thai | dashboard | kiem-tra` (kiểm tra cầu nối với benchmark).
 ## Dịch vụ, trang theo dõi, thao tác của người vận hành (M12)
 
 Container `readguard` trong `demo/deploy/` chạy dịch vụ (xử lý từng lô mới đã nạp vào namespace `cg_svc`) và trang
-theo dõi ở <http://localhost:18090/>. Kịch bản trình bày: [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md),
-"Màn 3"; ảnh chụp: `demo/docs/anh/m12/`.
+theo dõi ở <http://localhost:18090/>. Ảnh chụp: `demo/docs/anh/m12/`.
 
 Chạy ngoài container (cần extra web: `uv pip install --python .venv-cg/bin/python -e "./readguard[trino,web]"`):
 

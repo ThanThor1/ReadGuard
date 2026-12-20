@@ -1,0 +1,11 @@
+id: small_lines
+dashboard: sales
+kind: scalar
+keys: []
+threshold: 0.0
+owner_mode: auto
+hypothesis_overrides: {}
+sql: |
+  SELECT COUNT(*) AS v FROM lineitem WHERE l_extendedprice < 10000
+description: Số dòng hàng giá trị nhỏ (dưới 10 triệu đồng)
+owner: Phòng kinh doanh

@@ -320,3 +320,26 @@ def test_quyet_dinh_khong_phu_thuoc_cong_cu():
     for word in ("_open(", '"high"', '"low"', '"exact"', '"approx"', "_factor"):
         assert word not in gxsrc, word
     assert issubclass(SqlDetector, CheckDetector)
+
+
+def test_lo_co_gia_lon_sau_1000_dong_dau_khong_tran_decimal(monkeypatch):
+    """Lô nguồn sửa dữ liệu: đa số giá nhỏ, vài dòng giá ghi sai ×1000 xen giữa. DuckDB đoán kiểu cột Decimal của
+    pandas từ mẫu cách quãng (mặc định 1.000 dòng); dòng lớn rơi giữa hai điểm mẫu thì kiểu đoán quá hẹp và tràn
+    (từng làm dịch vụ dừng ở lô 20 của demo)."""
+    from decimal import Decimal
+
+    import pandas as pd
+
+    from readguard.detect import checks as C
+
+    monkeypatch.setattr(C.S, "MONITORS", [])
+    det = SqlDetector()
+    det.base = {}
+    gia = [Decimal("43410.11")] * 4000
+    gia[643] = Decimal("19642590.00")  # vị trí lẻ: không trùng điểm mẫu cách quãng
+    ev = pd.DataFrame({"_op": ["u"] * len(gia), "_lsn": range(len(gia)), "l_extendedprice": gia})
+    con = duckdb.connect()
+    det.observe(20, ev, con)
+    assert con.execute(f"SELECT max(l_extendedprice) FROM {C.LOT_TABLE}").fetchone()[0] == Decimal(
+        "19642590.00"
+    )

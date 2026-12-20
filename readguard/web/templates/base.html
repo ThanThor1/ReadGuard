@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{% if refresh %}<meta http-equiv="refresh" content="30">{% endif %}
+{% if refresh %}<noscript><meta http-equiv="refresh" content="30"></noscript>{% endif %}
 <title>{% block title %}ReadGuard{% endblock %}</title>
 <style>
   :root {
@@ -43,6 +43,7 @@
   .banner .ico { font-size:26px; line-height:1; }
   .banner b { font-size:17px; display:block; }
   .banner.bad { background:var(--bad-bg); border-color:var(--bad-line); color:var(--bad); }
+  .banner.warn { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn-ink); }
   .banner.ok { background:var(--ok-bg); border-color:var(--ok-line); color:var(--ok); }
   .band { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:16px; }
   .stat { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 16px; box-shadow:var(--shadow); }
@@ -107,6 +108,17 @@
   .okbox { background:var(--ok-bg); border:1px solid var(--ok-line); color:var(--ok); border-radius:var(--radius); padding:10px 16px; max-width:760px; margin:10px 0; }
   .now { display:flex; gap:12px; flex-wrap:wrap; margin:12px 0 4px; }
   .now .stat { min-width:180px; }
+  header.top .sub { display:flex; align-items:center; gap:8px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18); display:inline-block; }
+  .dot.off { background:#9ca3af; box-shadow:none; }
+  .toast { position:fixed; right:20px; bottom:20px; background:#111827; color:#fff; padding:10px 16px; border-radius:10px; box-shadow:0 6px 20px rgba(0,0,0,.25); font-size:14px; font-weight:600; opacity:0; transform:translateY(8px); transition:opacity .25s, transform .25s; pointer-events:none; }
+  .toast.show { opacity:1; transform:none; }
+  .todo { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--brand); border-radius:var(--radius); padding:12px 16px; margin:14px 0 0; box-shadow:var(--shadow); }
+  .todo .h { display:block; font-weight:700; margin-bottom:2px; }
+  .todo p { margin:2px 0; }
+  details.tech[open] summary { color:var(--ink); }
+  details.tech .explain { background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-top:4px; }
+  details.tech .explain div + div { margin-top:4px; }
   @media (max-width:560px) { main { padding:14px 12px 40px; } .cards { grid-template-columns:1fr; } .kv th { width:120px; } }
 </style>
 </head>
@@ -114,10 +126,46 @@
 <header class="top"><div class="in">
   <a class="logo" href="/"><i>🛡</i>ReadGuard</a>
   {% if detector %}<span class="det">Bộ phát hiện: <b>{{ detector }}</b></span>{% endif %}
-  <span class="sub">Theo dõi chất lượng số liệu báo cáo · tự làm mới mỗi 30 giây</span>
+  <span class="sub">{% if refresh %}<i class="dot" id="live" title="Đang theo dõi: trang tự cập nhật khi có lô mới"></i>Tự cập nhật khi có lô mới · {% endif %}số liệu lúc <span id="stamp">{{ request.state.now if request and request.state.now is defined else "" }}</span></span>
 </div></header>
 <main>
 {% block body %}{% endblock %}
 </main>
+{% if refresh %}
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+/* Tự cập nhật: hỏi /phien-ban mỗi 4 giây, chỉ tải lại khi dữ liệu đổi. Trước khi tải lại, nhớ vị trí cuộn và các
+   phần đang mở (details có id) để người đang đọc không bị mất chỗ. */
+(function () {
+  // Giờ dựng trang theo đồng hồ của người xem (máy chủ có thể chạy giờ UTC).
+  var st = document.getElementById("stamp");
+  if (st) st.textContent = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+  var KEY = "rg:" + location.pathname, V = {{ (ver or "")|tojson }}, live = document.getElementById("live");
+  try {
+    var s = JSON.parse(sessionStorage.getItem(KEY) || "null");
+    if (s) {
+      sessionStorage.removeItem(KEY);
+      s.open.forEach(function (id) { var d = document.getElementById(id); if (d) d.open = true; });
+      window.scrollTo(0, s.y);
+      var t = document.getElementById("toast");
+      t.textContent = "✓ Đã cập nhật số liệu mới";
+      t.classList.add("show");
+      setTimeout(function () { t.classList.remove("show"); }, 3500);
+    }
+  } catch (e) {}
+  function tick() {
+    fetch("/phien-ban", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      if (live) live.classList.remove("off");
+      if (V && j.v !== V) {
+        var open = [].map.call(document.querySelectorAll("details[open][id]"), function (d) { return d.id; });
+        sessionStorage.setItem(KEY, JSON.stringify({ open: open, y: window.scrollY }));
+        location.reload();
+      }
+    }).catch(function () { if (live) live.classList.add("off"); });
+  }
+  setInterval(tick, 4000);
+})();
+</script>
+{% endif %}
 </body>
 </html>

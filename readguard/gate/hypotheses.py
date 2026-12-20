@@ -2,7 +2,7 @@
 
 Mục đích: cổng không biết giá trị lỗi "đúng ra" là gì, nhưng biết một danh sách nhỏ các khả năng. Ví dụ 'X' trong
 cờ trả hàng (TPC-H, ví dụ của benchmark) có thể là 'A', 'N' hay 'R' (hoặc dòng đó không nên tính); giá nhân k thì đúng ra là giá chia k (hoặc giá
-thật sự tăng). Chạy báo cáo dưới từng khả năng (mỗi khả năng một view, `state/views.py`) rồi so (`deviation.py`):
+thật sự đổi); k < 1 là giá bị ghi nhỏ đi, chia k là nhân lại 1/k. Chạy báo cáo dưới từng khả năng (mỗi khả năng một view, `state/views.py`) rồi so (`deviation.py`):
 nếu mọi khả năng cho cùng kết quả thì báo cáo không phụ thuộc vào giá trị lỗi, cổng để chế độ pass.
 
     new_value    as:<v> cho mỗi v của lô 0, rồi drop
@@ -92,6 +92,9 @@ def describe(h: Hypothesis) -> str:
     if name == "drop":
         return "không tính các dòng nghi lỗi"
     if name.startswith("div:"):
+        k = float(name[4:])
+        if 0 < k < 1:
+            return f"các dòng nghi lỗi bị ghi thiếu {num(fmt_num(1 / k))} lần"
         return f"các dòng nghi lỗi bị ghi dư {num(name[4:])} lần"
     if name.startswith("as:"):
         return f"giá trị lạ thật ra là {name[3:]}"

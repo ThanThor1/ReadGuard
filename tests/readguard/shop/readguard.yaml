@@ -44,7 +44,7 @@ checks:
           SELECT b.*, (CAST(b.amount AS DOUBLE) / CAST(b.qty AS DOUBLE)) / g.gia AS factor
           FROM {batch} b LEFT JOIN moc_gia g ON g.product = b.product
           WHERE b.amount IS NOT NULL AND b.qty IS NOT NULL
-        ) WHERE factor >= 5
+        ) WHERE factor >= 5 OR factor <= 0.2
       lot: |
         WITH r AS (
           SELECT b._batch_id AS lo, (CAST(b.amount AS DOUBLE) / CAST(b.qty AS DOUBLE)) / g.gia AS r
@@ -53,7 +53,9 @@ checks:
             AND b.amount IS NOT NULL AND b.qty IS NOT NULL),
         t AS (SELECT lo, median(r) AS med FROM r GROUP BY lo)
         SELECT med AS factor FROM t
-        WHERE lo = {lot} AND {lot} >= 2 AND med > 1.05 AND (SELECT med FROM t WHERE lo = {lot} - 1) > 1.05
+        WHERE lo = {lot} AND {lot} >= 2
+          AND ((med > 1.05 AND (SELECT med FROM t WHERE lo = {lot} - 1) > 1.05)
+            OR (med < 1 / 1.05 AND (SELECT med FROM t WHERE lo = {lot} - 1) < 1 / 1.05))
     coupon:
       lot: |
         SELECT 1 AS lech FROM (

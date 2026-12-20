@@ -105,7 +105,7 @@ def test_nhan_tieng_viet(con):
     quả theo từng cách hiểu thay cho khoảng."""
     d, _ = _decide(con, "net_revenue", 0.05)
     assert d.label == (
-        "Số trên dữ liệu hiện tại, gồm cả 60 dòng nghi lỗi ở status: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Kết quả theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, gồm cả 60 dòng nghi lỗi ở status: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Khoảng độ nhạy: [846.000.000; 864.000.000]. Kết quả theo từng cách hiểu: "
         "nếu giá trị lạ thật ra là COMPLETED: 864.000.000 · nếu giá trị lạ thật ra là CANCELLED: 864.000.000 · "
         "nếu giá trị lạ thật ra là REFUNDED: 846.000.000 · nếu không tính các dòng nghi lỗi: 846.000.000 · "
         "nếu giữ nguyên dữ liệu hiện có: 864.000.000"

@@ -85,7 +85,7 @@ def test_pass_liet_ke_va_giu_hau_to_khong_bao_dam():
     d = _dec(rep, {"full": 1000.5, "div:1000": 1.5, "keep": 1000.5}, 1.0)
     assert d.mode == "pass" and d.range_guaranteed is False
     assert d.label == (
-        "Số trên dữ liệu hiện tại, gồm cả 319 dòng nghi lỗi ở price: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Kết quả theo từng cách hiểu: "
+        "Số trên dữ liệu hiện tại, gồm cả 319 dòng nghi lỗi ở price: mọi cách hiểu các dòng đó cho kết quả lệch không quá mức cho phép. Khoảng độ nhạy: [1,5; 1.000,5]. Kết quả theo từng cách hiểu: "
         "nếu các dòng nghi lỗi bị ghi dư 1.000 lần: 1,5 · nếu các dòng nghi lỗi là đúng: 1.000,5"
         + NOT_GUARANTEED
     )

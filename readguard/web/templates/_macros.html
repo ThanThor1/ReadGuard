@@ -58,8 +58,8 @@
   <div class="meta">Mã {{ c.incident_id }}</div>
   <div class="actions">
   <a class="btn light" href="/su-co/{{ quote(c.incident_id) }}">Xem chi tiết</a>
-  {% if c.status == "open" %}<a class="btn" href="/su-co/{{ quote(c.incident_id) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
-  {% if c.status == "accepted" %}<a class="btn light" href="/su-co/{{ quote(c.incident_id) }}/mo-lai">Mở lại</a>{% endif %}
+  {% if c.status == "open" and not c.pending %}<a class="btn" href="/su-co/{{ quote(c.incident_id) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
+  {% if c.status == "accepted" and not c.pending %}<a class="btn light" href="/su-co/{{ quote(c.incident_id) }}/mo-lai">Mở lại</a>{% endif %}
   </div>
 </div>
 {%- endmacro %}

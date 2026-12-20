@@ -9,7 +9,8 @@
 {% if d.info %}
 <div class="tablewrap"><table class="kv">
 <tr><th>Bảng.cột</th><td>{% if d.table %}{{ d.table }}.{% endif %}{{ d.info.column_name }}</td></tr>
-<tr><th>Kiểu lỗi</th><td>{{ d.drift }} (chắc chắn: {{ d.info.certainty }})</td></tr>
+<tr><th>Kiểu lỗi</th><td>{{ d.drift }}</td></tr>
+<tr><th>Độ chắc chắn</th><td>{{ d.certainty }} <span class="label">(mã: {{ d.info.certainty }})</span></td></tr>
 {% if d.rule %}<tr><th>Luật đã báo lỗi</th><td>{{ d.rule }}</td></tr>{% endif %}
 {% if d.vals %}<tr><th>Giá trị lạ</th><td>{{ M.values(d.vals) }}</td></tr>{% endif %}
 <tr><th>Từ lô</th><td>{{ d.info.start_batch }}</td></tr>
@@ -19,12 +20,26 @@
 </table></div>
 {% else %}<div class="empty">Không tìm thấy sự cố này trong gate_incidents.</div>{% endif %}
 {% for p in d.pending %}<div class="pending">Đang chờ áp dụng ở lô kế tiếp: {{ "xác nhận" if p.action == "accept" else "mở lại" }} bởi {{ p.actor }}</div>{% endfor %}
-<p>
-{% if d.accepted %}<a class="btn light" href="/su-co/{{ quote(iid) }}/mo-lai">Mở lại</a>
+{% if d.info and d.info.batch == d.B and not d.accepted and not d.pending %}
+<div class="todo"><span class="h">Bạn cần quyết định gì?</span>
+<p>Nếu đây là lỗi: không cần bấm gì. ReadGuard tiếp tục bảo vệ các báo cáo dưới đây và tự đóng sự cố khi nguồn sạch.</p>
+<p>Nếu thay đổi này là có chủ đích: bấm "Xác nhận không phải lỗi". Từ lô kế tiếp các báo cáo sẽ hiện số tính cả dữ liệu này.</p></div>
+{% endif %}
+<p style="margin-top:14px">
+{% if d.pending %}
+{% elif d.accepted %}<a class="btn light" href="/su-co/{{ quote(iid) }}/mo-lai">Mở lại</a>
 {% elif d.info and d.info.batch == d.B %}<a class="btn" href="/su-co/{{ quote(iid) }}/xac-nhan">Xác nhận không phải lỗi</a>{% endif %}
 </p>
 
-<h2>Báo cáo bị ảnh hưởng, tình trạng qua từng lô</h2>
+{% if d.now %}
+<h2>Báo cáo đang bị ảnh hưởng ở lô {{ d.B }}</h2>
+<div class="tablewrap"><table>
+<thead><tr><th style="min-width:230px">Báo cáo</th><th>Tình trạng</th><th>Vì sao · nhãn gửi kèm báo cáo</th></tr></thead>
+<tbody>{% for r in d.now %}<tr class="hit"><td><b>{{ M.name(r.report_id, d.names) }}</b>{% if r.owner %}<div class="label">{{ r.owner }}</div>{% endif %}</td><td>{{ M.tag(r.mode) }}</td><td>{{ r.plain }}{% if r.label %}<div class="label">{{ r.label }}</div>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+<h2>Tình trạng qua từng lô</h2>
 {% if d.reports %}{{ M.grid(d.reports, d.grid, d.batches, d.marks, d.names) }}{% else %}<div class="empty">Không có báo cáo nào đọc cột này.</div>{% endif %}
 
 <h2>Nhật ký thao tác</h2>

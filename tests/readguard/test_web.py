@@ -514,3 +514,26 @@ def test_luat_bang_loi():
     # sự cố 'low' của đổi đơn vị đến từ luật SQL lot (mức lô)
     assert "luật SQL lot" in V.rule_text("unit", "low", "gx")
     assert V.rule_text("unit", "low", None).startswith("luật mức lô:")
+
+
+def test_phien_ban_doi_khi_co_thao_tac_va_trang_mang_phien_ban(web):
+    """Trang tự cập nhật: `/phien-ban` đổi khi dữ liệu đổi (ở đây: có thao tác mới); trang mang sẵn phiên bản lúc dựng
+    và vẫn có làm mới 30 giây cho trình duyệt tắt JavaScript."""
+    url, store, _ = web
+    v1 = json.loads(get(url + "/phien-ban"))["v"]
+    html = get(url + "/")
+    assert json.dumps(v1) in html and "<noscript>" in html and "số liệu lúc" in html
+    A.request(store, INC, "accept", "Lan", "mã mới")
+    assert json.loads(get(url + "/phien-ban"))["v"] != v1
+
+
+def test_trang_su_co_noi_ro_viec_can_lam(web):
+    url, _, _ = web
+    html = get(f"{url}/su-co/{INC}")
+    assert "Bạn cần quyết định gì?" in html
+    assert "chắc chắn, chỉ ra đúng giá trị lạ" in html and "(mã: exact)" in html
+    assert (
+        "Báo cáo đang bị ảnh hưởng ở lô 3" in html
+        and "Đã bỏ 22 dòng nghi lỗi khỏi phép tính" in html
+    )
+    assert 'id="ct-return_rate"' in get(url + "/")

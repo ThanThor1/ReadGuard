@@ -23,7 +23,7 @@ tồn tại; benchmark không import demo. `tests/test_architecture.py` kiểm �
 3. [`readguard/state/views.py`](readguard/state/views.py): bảng các biến thể (cách nhìn dữ liệu) mà báo cáo chạy trên đó.
 4. [`bench/overview.py`](bench/overview.py): benchmark đánh giá sản phẩm thế nào.
 5. [`tests/bench/test_hanh_trinh.py`](tests/bench/test_hanh_trinh.py): vòng đời một sự cố, kể bằng test.
-6. [`demo/docs/KICH_BAN_DEMO.md`](demo/docs/KICH_BAN_DEMO.md): kịch bản trình bày trên Trino + Superset.
+6. [`demo/deploy/docker-compose.yml`](demo/deploy/docker-compose.yml): đường ống demo Postgres → Debezium → Iceberg → ReadGuard → Superset.
 
 Xem sản phẩm chạy mà không cần Docker: `python -m demo decide --batch 12` in quyết định của 16 báo cáo ở một lô.
 

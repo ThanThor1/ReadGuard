@@ -7,16 +7,19 @@
 {% set n_prot = p.counts["clean"] + p.counts["pin"] + p.counts["warn"] %}
 {% block body %}
 {% if p.open_cards %}
-<div class="banner bad"><span class="ico">⚠</span><div><b>Có {{ p.open_cards|length }} sự cố dữ liệu cần bạn xem</b>
-{{ hit|length }} báo cáo đang được xử lý tự động để không hiện số sai. Nếu thay đổi ở nguồn là hợp lệ, mở sự cố và bấm
-"Xác nhận không phải lỗi".</div></div>
+<div class="banner warn"><span class="ico">⚠</span><div><b>Có {{ p.open_cards|length }} sự cố dữ liệu cần bạn xem</b>
+{% if n_prot %}ReadGuard đang tự bảo vệ {{ n_prot }} báo cáo nên người xem dashboard không thấy số sai.{% else %}Các báo cáo chạm dữ liệu lạ vẫn cho kết quả trong mức cho phép, chưa báo cáo nào phải đổi số.{% endif %}
+Bạn không phải làm gì gấp.</div></div>
+<div class="todo"><span class="h">Việc của bạn</span>
+<p>• Nếu đây là <b>lỗi ở nguồn</b>: báo đội phụ trách nguồn sửa. Sự cố tự đóng khi dữ liệu sạch, các báo cáo tự về bình thường.</p>
+<p>• Nếu đây là <b>thay đổi có chủ đích</b> (ví dụ nguồn thêm mã mới): mở sự cố và bấm "Xác nhận không phải lỗi".</p></div>
 {% else %}
 <div class="banner ok"><span class="ico">✓</span><div><b>Mọi thứ bình thường</b>Không có sự cố đang mở, mọi báo cáo đang hiện số mới nhất.</div></div>
 {% endif %}
 
 <div class="band">
   <div class="stat"><div class="n">{{ p.batch if p.batch >= 0 else "—" }}</div><div class="l">Lô hiện tại</div><div class="d">Lô dữ liệu mới nhất đã xử lý</div></div>
-  <div class="stat"{% if p.open_cards %} style="background:var(--bad-bg);color:var(--bad)"{% endif %}><div class="n">{{ p.open_cards|length }}</div><div class="l">Sự cố đang mở</div><div class="d">Cột dữ liệu nguồn có thay đổi lạ</div></div>
+  <div class="stat"{% if p.open_cards %} style="background:var(--warn-bg);color:var(--warn-ink)"{% endif %}><div class="n">{{ p.open_cards|length }}</div><div class="l">Sự cố đang mở</div><div class="d">Cột dữ liệu nguồn có thay đổi lạ</div></div>
   <div class="stat" style="background:var(--ok-bg);color:var(--ok)"><div class="n">{{ n_new }}</div><div class="l">Báo cáo hiện số mới</div><div class="d">{% if p.counts["pass"] %}Gồm {{ p.counts["pass"] }} báo cáo có dữ liệu lạ nhưng không đổi kết quả{% else %}Tính trên dữ liệu mới nhất{% endif %}</div></div>
   <div class="stat"{% if n_prot %} style="background:var(--warn-bg);color:var(--warn-ink)"{% endif %}><div class="n">{{ n_prot }}</div><div class="l">Báo cáo đang được bảo vệ</div><div class="d">{% if n_prot %}{% set parts = [] %}{% for m in PROTECTED %}{% if p.counts[m] %}{% set _ = parts.append(p.counts[m]|string ~ " " ~ MODES[m][0]|lower) %}{% endif %}{% endfor %}{{ parts|join(" · ") }}{% else %}Không có báo cáo nào phải xử lý{% endif %}</div></div>
 </div>
@@ -32,26 +35,26 @@
 {% endif %}
 
 <h2>Báo cáo ở lô {{ p.batch }}</h2>
-<p class="hint">Báo cáo bị ảnh hưởng nằm trên cùng. Bấm "Chi tiết" để xem lý do kỹ thuật và nhãn mà người xem dashboard thấy.</p>
+<p class="hint">Báo cáo bị ảnh hưởng nằm trên cùng. Bấm "Chi tiết" để xem lý do kỹ thuật và nhãn gửi kèm báo cáo; bấm lần nữa để thu gọn.</p>
 {% macro rows(rs) %}{% for r in rs %}<tr{% if r.hit %} class="hit"{% endif %}>
 <td><b>{{ M.name(r.report_id, p.names) }}</b>{% if r.owner %}<div class="label">{{ r.owner }}</div>{% endif %}</td>
 <td>{{ M.tag(r.mode) }}</td>
 <td>{{ r.plain }}
-<details class="tech"><summary>Chi tiết</summary><div class="label">{{ r.reason }}</div>{% if r.label %}<div class="label">Nhãn trên dashboard: {{ r.label }}</div>{% endif %}<div class="label">Mã báo cáo: <code>{{ r.report_id }}</code> · chế độ: <code>{{ r.mode }}</code></div></details></td>
+<details class="tech" id="ct-{{ r.report_id }}"><summary>Chi tiết</summary><div class="explain"><div class="label">{{ r.reason }}</div>{% if r.label %}<div><span class="label">Nhãn gửi kèm báo cáo:</span> {{ r.label }}</div>{% endif %}<div class="label">Mã báo cáo: <code>{{ r.report_id }}</code> · chế độ: <code>{{ r.mode }}</code></div></div></details></td>
 <td>{{ r.read_batch }}</td>
 <td style="white-space:nowrap">{% if r.tau is defined and r.tau == r.tau and r.tau is not none %}{{ pct(r.tau) }}{% else %}—{% endif %}{% if r.report_id in known %} <a class="btn light" style="padding:2px 10px;font-size:12px" href="/bao-cao/{{ quote(r.report_id) }}" title="Chủ báo cáo chọn mức lệch chấp nhận được">Đổi</a>{% endif %}</td>
 </tr>{% endfor %}{% endmacro %}
 {% set head %}<thead><tr><th>Báo cáo</th><th>Tình trạng</th><th>Vì sao</th><th>Số liệu tới lô</th><th title="Chủ báo cáo chọn: lệch không quá mức này thì vẫn hiện số mới">Mức lệch cho phép</th></tr></thead>{% endset %}
 {% if hit %}
 <div class="tablewrap"><table>{{ head }}<tbody>{{ rows(hit) }}</tbody></table></div>
-{% if rest %}<details><summary>Báo cáo không bị ảnh hưởng ({{ rest|length }})</summary>
+{% if rest %}<details id="khong-anh-huong"><summary>Báo cáo không bị ảnh hưởng ({{ rest|length }})</summary>
 <div class="tablewrap"><table>{{ head }}<tbody>{{ rows(rest) }}</tbody></table></div></details>{% endif %}
 {% else %}
 <div class="tablewrap"><table>{{ head }}<tbody>{{ rows(rest) }}</tbody></table></div>
 {% endif %}
 
 <h2>Lịch sử theo lô</h2>
-<details><summary>Xem tình trạng của từng báo cáo qua các lô</summary>
+<details id="lich-su"><summary>Xem tình trạng của từng báo cáo qua các lô</summary>
 {{ M.grid(p.reports|map(attribute="report_id")|list, p.grid, p.batches, p.marks, p.names) }}
 </details>
 {% endblock %}

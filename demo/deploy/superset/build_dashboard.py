@@ -516,7 +516,7 @@ def main() -> None:
             "position_json": json.dumps(pos, ensure_ascii=False),
             "json_metadata": json.dumps(
                 {
-                    "refresh_frequency": 10,
+                    "refresh_frequency": 0,
                     "color_scheme": "",
                     "native_filter_configuration": [],
                     "label_colors": LABEL_COLORS,

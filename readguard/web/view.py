@@ -70,6 +70,19 @@ MODE_HELP = {
     "pin": "Chưa biết chắc dòng nào sai: tạm giữ số của lô trước sự cố.",
     "warn": "Hiện số chưa xử lý, kèm cảnh báo.",
 }
+# Độ chắc chắn của bộ phát hiện (`certainty`) → lời thường; mã gốc vẫn hiện trong ngoặc cho kỹ sư.
+CERTAINTY_TEXT = {
+    "exact": "chắc chắn, chỉ ra đúng giá trị lạ",
+    "high": "cao, chỉ ra được từng dòng sai",
+    "low": "thấp, chỉ thấy cả lô bất thường, chưa chỉ ra dòng nào",
+    "approx": "ước lượng",
+}
+
+
+def certainty_text(c: str | None) -> str:
+    return CERTAINTY_TEXT.get(c or "", c or "—")
+
+
 RECENT = 10  # "đã đóng gần đây": trong 10 lô
 SPIKE = 3.0  # bộ đếm bất thường: lô mới nhất gấp 3 lần trung vị các lô trước (kể từ lô hiệu lực)
 SPIKE_MIN = 10  # và ít nhất 10 dòng
@@ -381,7 +394,15 @@ def incident_detail(
     )
     page = build(res, inc, actions, names)
     grid = {r: page.grid.get(r, {}) for r in reps}
+    # Báo cáo mà sự cố đang chạm ở lô hiện tại, kèm tình trạng và câu giải thích (như bảng của trang chính).
+    now = [
+        r
+        for r in page.reports
+        if iid in ids(r.get("incident_ids")) or iid in ids(r.get("accepted_incidents"))
+    ]
     return {
+        "now": now,
+        "certainty": certainty_text(info["certainty"]) if info else "",
         "B": B,
         "info": info,
         "accepted": acc,

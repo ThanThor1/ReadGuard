@@ -16,8 +16,8 @@ hợp. Không chứng minh được thì `False` (thận trọng). Lập luận:
   trị của tổng đạt ở cách gán đồng nhất. Cột lỗi được xuất hiện ở: điều kiện WHERE (mỗi vế AND chỉ đọc cột lỗi), GROUP
   BY chỉ đọc cột lỗi, thừa số chỉ đọc cột lỗi của tích trong SUM, CASE WHEN <chỉ đọc cột lỗi> THEN <không đọc> [ELSE 0].
 - Giả thuyết kiểu **biến đổi** (`unit`: `div:k`, `keep`): giá trị sau biến đổi phụ thuộc từng dòng, nên chỉ nhận cột lỗi
-  là một thừa số trần của tích trong SUM (hoặc COUNT(cột)); không ở WHERE, GROUP BY, CASE. Với giá ≥ 0 và k ≥ 1, mọi
-  dòng có ROUND(x/k, 2) ≤ x, nên cùng thứ tự.
+  là một thừa số trần của tích trong SUM (hoặc COUNT(cột)); không ở WHERE, GROUP BY, CASE. Với giá ≥ 0, mọi dòng cùng
+  một chiều: k ≥ 1 thì ROUND(x/k, 2) ≤ x, k < 1 (giá ghi nhỏ đi) thì ROUND(x/k, 2) ≥ x, nên cùng thứ tự.
 - Nhiều sự cố cùng lúc: không tổ hợp chéo giả thuyết, nên không bảo đảm.
 """
 

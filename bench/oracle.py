@@ -12,7 +12,7 @@ import pandas as pd
 from bench.config import Config
 from readguard import schema as S
 from readguard.detect.base import BaseDetector, Incident, baseline
-from readguard.detect.checks import SqlRunner, fill, run_setup, table_rule
+from readguard.detect.checks import SqlRunner, fill, run_setup, table_rule, unit_certainty
 
 # Generator riêng của nhiễu precision/recall: Generator(seed + 7919).
 NOISE_SEED_OFFSET = 7919
@@ -44,7 +44,7 @@ class OracleDetector(BaseDetector):
         if t == "new_value":
             c = "exact"
         elif t == "unit":
-            c = "high" if self.spec.factor >= 10 else "low"
+            c = unit_certainty(self.spec.factor)
         else:
             c = "approx"
         # v2 (C5): không hạ mức chắc chắn theo p, r. Dòng lỗi chưa được đánh dấu lộ ra qua phần dư.

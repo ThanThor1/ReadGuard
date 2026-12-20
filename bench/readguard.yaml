@@ -45,7 +45,7 @@ detector: external   # benchmark truyền bộ phát hiện của mình (OracleD
 # UnexpectedRowsExpectation) và sql (chạy thẳng trên DuckDB): câu SQL trả về dòng nào thì dòng đó vi phạm.
 # {batch}: dữ liệu đang kiểm; {log}: nhật ký lineitem; {lot}: số lô.
 # Quy ước (theo GX): câu không có JOIN thì không đặt bí danh cho {batch} (GX tự đặt); có JOIN thì phải đặt.
-# Ngưỡng: đổi đơn vị ≥ 5 lần, trung vị lô > 1,05 hai lô liền; NULL vượt lô 0
+# Ngưỡng: đổi đơn vị ≥ 5 lần hoặc ≤ 1/5 (đối xứng theo log), trung vị lô > 1,05 (hoặc < 1/1,05) hai lô liền; NULL vượt lô 0
 # quá 0,10 (mở) / 0,01 (đóng).
 checks:
   setup:
@@ -70,7 +70,7 @@ checks:
           SELECT b.*, (CAST(b.l_extendedprice AS DOUBLE) / CAST(b.l_quantity AS DOUBLE)) / g.gia AS factor
           FROM {batch} b LEFT JOIN moc_gia g ON g.l_partkey = b.l_partkey
           WHERE b.l_extendedprice IS NOT NULL AND b.l_quantity IS NOT NULL
-        ) WHERE factor >= 5
+        ) WHERE factor >= 5 OR factor <= 0.2
       lot: |
         WITH r AS (
           SELECT b._batch_id AS lo,
@@ -80,8 +80,9 @@ checks:
             AND b.l_extendedprice IS NOT NULL AND b.l_quantity IS NOT NULL),
         t AS (SELECT lo, median(r) AS med FROM r GROUP BY lo)
         SELECT med AS factor FROM t
-        WHERE lo = {lot} AND {lot} >= 2 AND med > 1.05
-          AND (SELECT med FROM t WHERE lo = {lot} - 1) > 1.05
+        WHERE lo = {lot} AND {lot} >= 2
+          AND ((med > 1.05 AND (SELECT med FROM t WHERE lo = {lot} - 1) > 1.05)
+            OR (med < 1 / 1.05 AND (SELECT med FROM t WHERE lo = {lot} - 1) < 1 / 1.05))
     l_discount:
       lot: |
         SELECT 1 AS lech FROM (

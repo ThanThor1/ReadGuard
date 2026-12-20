@@ -17,13 +17,14 @@ Ranh giới Q1/Q2, tách thành hai lớp:
 
     kiểu         luật thất bại                        sự cố                      dòng nghi lỗi
     new_value    rows (trên sự kiện của lô)           mở, 'exact'                các dòng luật trả về
-    unit         rows                                 mở, 'high' (k ≥ 10) / 'low' các dòng luật trả về
+    unit         rows                                 mở, 'high' (|log10 k| ≥ 1) / 'low' các dòng luật trả về
                  lot  (trên nhật ký)                  mở, 'low'                  không có
     null_spike   lot                                  mở, 'approx'               -
                  rows (khi sự cố đang mở)             giữ mở                     các dòng luật trả về
 
-  Hệ số k của unit = 10^round(log10(trung vị cột `factor` mà luật trả về)); k < 10 thì 'low' vì khung nhìn sạch có
-  thể sai hơn số hiện tại khi lỗi làm lệch ít. Các cách hiểu thay thế cho bước PASS (tập giá trị lô 0,
+  Hệ số k của unit = 10^round(log10(trung vị cột `factor` mà luật trả về)), cả hai chiều: k = 1000 (ghi to) hay
+  k = 0,001 (ghi nhỏ). |log10 k| < 1 (0,1 < k < 10) thì 'low' vì khung nhìn sạch có thể sai hơn số hiện tại khi lỗi
+  làm lệch ít. Các cách hiểu thay thế cho bước PASS (tập giá trị lô 0,
   p05, p95) lấy từ nhật ký như mọi bộ phát hiện (`base.baseline`).
 
 Đóng sự cố và phần dư (`violations`) chạy lại luật `table` (hoặc `rows`) trên bảng hiện tại / khung nhìn sạch, qua
@@ -140,6 +141,9 @@ class CheckDetector(BaseDetector):
         if B == 0 or events.empty:
             return self.open_incidents(), self._suspects([])
         ev = events[events["_op"].isin(["c", "u"])]
+        # Cột Decimal của pandas: DuckDB đoán kiểu từ mẫu (mặc định 1.000 dòng đầu). Lô có giá nhỏ ở đầu và giá
+        # ghi sai ×1000 ở cuối (ví dụ lô nguồn sửa dữ liệu) sẽ bị đoán DECIMAL(8,2) rồi tràn: xem hết các dòng.
+        con.execute(f"SET pandas_analyze_sample = {max(len(ev), 1000)}")
         con.register("_cg_checks_ev", ev)
         con.execute(f"CREATE OR REPLACE TABLE main.{LOT_TABLE} AS SELECT * FROM _cg_checks_ev")
         con.unregister("_cg_checks_ev")
@@ -167,7 +171,7 @@ class CheckDetector(BaseDetector):
         n, rows = self.check(con, LOT_TABLE, rule["rows"], rows=True)
         if n:
             k = _factor([r.get("factor") for r in rows], col, "rows")
-            self._open(B, col, "unit", "high" if k >= 10 else "low", {"factor": k})
+            self._open(B, col, "unit", unit_certainty(k), {"factor": k})
             return self._marks(col, rows)
         if "lot" in rule:
             log = S.log_table("dirty", S.MONITORED_TABLE)
@@ -207,8 +211,16 @@ class SqlDetector(CheckDetector):
         super().__init__(SqlRunner())
 
 
+def unit_certainty(k: float) -> str:
+    """Mức chắc chắn của sự cố đổi đơn vị theo hệ số ước k, đối xứng theo log: k ≥ 10 hoặc k ≤ 0,1 → 'high'."""
+    return "high" if k > 0 and abs(math.log10(k)) >= 1 else "low"
+
+
 def _factor(values: list, col: str, key: str) -> float:
-    """10^round(log10(trung vị)) của cột `factor` mà luật unit trả về."""
+    """10^round(log10(trung vị)) của cột `factor` mà luật unit trả về; trả được cả k < 1 (giá ghi nhỏ đi)."""
     if any(v is None for v in values):
         raise ValueError(f"checks.rules.{col}.{key}: luật của kiểu unit phải trả cột `factor`")
-    return float(10 ** round(math.log10(float(np.median(np.array(values, dtype=float))))))
+    med = float(np.median(np.array(values, dtype=float)))
+    if not med > 0:
+        return 1.0  # giá 0 hoặc âm: không ước được hệ số, coi như không đổi đơn vị (giả thuyết tầm thường)
+    return float(10 ** round(math.log10(med)))

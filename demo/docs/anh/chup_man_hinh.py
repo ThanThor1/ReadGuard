@@ -1,4 +1,4 @@
-"""Chụp dashboard của hai màn demo (M7, demo/docs/KICH_BAN_DEMO.md) → demo/docs/anh/man<k>_lo<B>_*.png.
+"""Chụp dashboard của hai màn demo (M7) → demo/docs/anh/man<k>_lo<B>_*.png.
 
     .venv-cg/bin/python demo/docs/anh/chup_man_hinh.py [--man 1 2] [--chrome google-chrome]
 
