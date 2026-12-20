@@ -1,8 +1,71 @@
-# ReadGuard: cách ly theo từng báo cáo ở tầng đọc
+# ReadGuard: dữ liệu lỗi không làm sai báo cáo, cũng không làm dừng cả hệ thống
 
-Bản đồ code: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+ReadGuard là một **cổng đọc** đặt giữa kho dữ liệu và các báo cáo. Sau mỗi lô dữ liệu mới, nếu có lỗi, ReadGuard quyết
+định **riêng cho từng báo cáo** nên hiển thị con số nào, thay vì dừng cả đường ống như cách làm thường gặp.
 
-Repo có bốn folder, mỗi folder một môi trường riêng (`pyproject.toml`). Chiều phụ thuộc: `demo → bench → readguard`.
+![Trang quản trị ReadGuard khi có sự cố ở lô 10](demo/docs/anh/quan_tri_lo10_co_su_co.png)
+
+## Bài toán
+
+Phần lớn lỗi dữ liệu nguy hiểm không làm hỏng định dạng: một bản cập nhật ứng dụng quên chia cho 1.000, một mã mới
+xuất hiện trong cột cờ, một cột bỗng nhiều NULL. Dữ liệu vẫn đúng kiểu, không ràng buộc nào chặn lại, nhưng con số mang
+**nghĩa sai** và đi thẳng lên dashboard.
+
+Các công cụ kiểm tra chất lượng dữ liệu (Great Expectations, dbt tests, …) phát hiện được lỗi, nhưng sau đó chỉ có hai
+lựa chọn thô: để số sai đi tiếp, hoặc chặn cả đường ống, khiến mọi báo cáo cùng đứng lại, kể cả báo cáo không dính gì
+tới cột lỗi.
+
+## Cách ReadGuard xử lý
+
+ReadGuard nhận kết quả của bộ phát hiện lỗi (dòng nào nghi lỗi, lỗi có thể hiểu theo những cách nào), chạy từng báo cáo
+trên các cách hiểu đó, rồi chọn một trong năm chế độ, xét theo thứ tự:
+
+| Chế độ | Khi nào | Báo cáo hiển thị |
+|---|---|---|
+| `full` | Báo cáo không đọc cột lỗi (theo dòng dõi dữ liệu của câu SQL) | Số mới, như bình thường |
+| `pass` | Mọi cách hiểu lỗi cho kết quả lệch trong mức chủ báo cáo cho phép | Số mới, kèm khoảng độ nhạy [min; max] |
+| `warn` | Chủ báo cáo chọn "chỉ cảnh báo" | Số đang có trong kho, kèm cảnh báo |
+| `clean` | Chỉ ra được chính xác dòng nào lỗi | Số tính lại như thể các lần ghi sai chưa xảy ra |
+| `pin` | Không tách được dòng lỗi | Số của lô an toàn gần nhất |
+
+Mọi con số được điều chỉnh đều kèm **nhãn giải thích** bằng tiếng Việt gửi tới dashboard: người xem luôn biết số nào đã
+được xử lý và vì sao. Mức lệch cho phép và chế độ "chỉ cảnh báo" do **chủ báo cáo** đặt trên trang quản trị, áp dụng từ
+lô kế tiếp và được ghi lại ai đổi, vì sao. Sự cố tự đóng khi nguồn đã sạch.
+
+Ví dụ trong demo (giá ghi gấp 1.000 lần ở lô 10): doanh thu đúng là 15,48 tỷ; không có ReadGuard dashboard hiện
+38,6 tỷ (sai 149%); có ReadGuard hiện 15,46 tỷ (lệch 0,13%). Cùng lúc đó ba báo cáo không đọc cột giá vẫn chạy bình
+thường.
+
+## Kiến trúc
+
+```
+Ứng dụng bán hàng → Postgres → Debezium (CDC) → Iceberg (MinIO) ─┐
+                                                                 ├→ ReadGuard (Trino) → Superset
+                          Bộ phát hiện lỗi (Great Expectations) ─┘
+```
+
+- **Sản phẩm** (`readguard/`) không viết sẵn bảng, cột hay luật nào: mọi thứ khai báo trong `readguard.yaml` và các
+  file hợp đồng báo cáo. Chạy trên DuckDB (không cần hạ tầng) hoặc Trino + Iceberg.
+- **Benchmark** (`bench/`) sinh dữ liệu TPC-H có lỗi kèm đáp án đúng, so ReadGuard với ba cách làm thường gặp (chỉ cảnh báo,
+  ngắt lan truyền, loại bỏ bản ghi lỗi). Tóm tắt kết quả: [`experiments/TOM_TAT_THUC_NGHIEM.md`](experiments/TOM_TAT_THUC_NGHIEM.md).
+- **Demo** (`demo/`) dựng toàn bộ đường ống thật bằng Docker, có trang điều khiển để ghi từng lô và chọn kịch bản lỗi.
+
+## Chạy thử nhanh
+
+```bash
+demo/deploy/khoi_dong.sh      # build và bật mọi container (lần đầu cần mạng)
+```
+
+Rồi mở trang điều khiển <http://localhost:18095/>, chọn kịch bản "Giá ghi gấp 1.000 lần", bấm **Đặt lại và chạy**
+(chạy tới lô 9), rồi **Ghi lô tiếp theo** để đưa lô lỗi vào. Xem kết quả ở trang quản trị ReadGuard
+<http://localhost:18090/> và dashboard Superset <http://localhost:18088/> (`admin` / `admin`).
+
+Không cần Docker: `python -m demo decide --batch 12` in quyết định cho từng báo cáo ở một lô.
+
+## Cấu trúc repo
+
+Bản đồ code: [`ARCHITECTURE.md`](ARCHITECTURE.md). Bốn folder, mỗi folder một môi trường riêng (`pyproject.toml`),
+chiều phụ thuộc `demo → bench → readguard`.
 
 | Folder | Là gì | Đọc trước |
 |---|---|---|
